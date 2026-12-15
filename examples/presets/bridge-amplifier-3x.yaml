@@ -1,0 +1,122 @@
+project:
+  name: bridge-amplifier-3x
+  description: >
+    Bridge-type displacement amplifier reference geometry on an 80x40 steel
+    plate. A vertical actuator force at the central pad is converted, via two
+    diagonal compliant bridges, into horizontal motion at the right-side
+    output platform; mirrored on the left by symmetry. Targets 3x amplification
+    so a 0.1 mm input stroke yields 0.3 mm output stroke. Yield safety factor
+    1.5 (steel), parasitic ratio >= 50.
+
+    NOTE: bridge-amplifier topologies are seeded directly via the
+    bridge_amplifier_fixed/parametric templates because the cut-set encoding
+    cannot evolve them from random initialisation yet.
+
+units: mm
+
+plate:
+  outline: [[0, 0], [80, 0], [80, 40], [0, 40]]
+  thickness: 5
+  material:
+    name: steel
+    young_modulus_gpa: 200
+    poisson_ratio: 0.30
+    yield_mpa: 250
+
+regions:
+  fixed_mount:
+    shape: rectangle
+    xy: [35, 0]
+    size: [10, 8]
+  moving_platform:
+    shape: rectangle
+    xy: [60, 16]
+    size: [18, 8]
+  actuator_pad:
+    shape: rectangle
+    xy: [35, 18]
+    size: [10, 4]
+  # NOTE: no actuator_allowed_area on the bridge. With mirror_axis: y at x=40,
+  # the bridge's central pad must lie ON the symmetry axis — AP-search would
+  # only conflict with the V-arm template's geometry. The pad above is at
+  # x=35-45 (centered on 40), where the dual-V converges.
+  # Phase 3 #15 — declarative mechanical end-stop. One bumper declared on the
+  # right side; symmetry y at x=40 mirrors it to a second bumper on the left.
+  # Platform spans x=[60,78], y=[16,24]; bumper sits at x=[78.45,79.95] so
+  # the gap to the platform's right edge is 0.45 mm = 1.5 × target_stroke
+  # (0.3 mm). When the platform travels right by 0.45 mm it contacts the
+  # bumper, providing a hard mechanical limit before the flexure yields.
+  end_stops:
+    - anchor_xy: [80, 20]
+      bumper_xy: [78.45, 18]
+      bumper_size: [1.5, 4]
+      gap_mm: 0.45
+
+symmetry:
+  mirror_axis: y
+  at_x: 40
+
+fab:
+  method: wire_edm
+  min_web_thickness: 0.5
+  min_cut_radius: 0.1
+  # Phase 3 #15 — emit U-cut bumpers to mechanically limit over-travel.
+  # Bumper sits to the right of the moving_platform (x=60..78) with a
+  # ~0.45 mm gap (= 1.5 × target_stroke 0.3 mm). The platform contacts
+  # the bumper before the flexure can yield. Mirrored automatically by
+  # symmetry to give a left-side bumper as well.
+  use_end_stops: true
+  end_stop_cut_width_mm: 0.4
+
+motion:
+  # Bridge amplifier: vertical actuator compression at the central pad is
+  # converted, by the V-shaped diagonal arms, into horizontal motion at the
+  # output platform. Input and output DOFs MUST be perpendicular for the
+  # amplification ratio = 1/tan(arm_angle) relationship to apply.
+  intended_dof: x
+  actuator_dof: y
+  target_stroke: 0.3
+  max_actuator_force_n: 10
+  amplification_ratio: 3.0
+
+fitness:
+  parasitic_ratio_min: 50
+  yield_safety_factor: 1.5
+  weights:
+    parasitic_ratio_log: 0.5
+    stroke_achievement: 1.5
+    stress_margin: 0.5
+    amplification: 2.0
+    rotational_stiffness_log: 0.3
+
+optimizer:
+  population: 30
+  generations: 15
+  mutation_rate: 0.3
+  crossover_rate: 0.6
+  workers: auto
+
+pipeline:
+  evaluators:
+    - method: fea
+      enabled: true
+      score_weight: 1.0
+      validation_only: false
+      target_mesh_size: 4.0
+    - method: bcm
+      enabled: true
+      score_weight: 0.0
+      validation_only: true
+      promote_top_n: 3
+  parser_fallback: fea_only
+  seeders:
+    - template: bridge_amplifier_fixed
+      enabled: true
+      count: 10
+      v_angle_deg: 30
+    - template: bridge_amplifier_parametric
+      enabled: true
+      count: 15
+    - template: random
+      enabled: true
+      count: 5

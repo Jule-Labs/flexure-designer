@@ -1,0 +1,30 @@
+{
+  "version": "v1",
+  "entries": [
+    {
+      "id": "p11_mirrored",
+      "tree_path": "docs/experiments/artifacts/proposer-gym-fixtures/p11_2dof_mirrored_winner.json",
+      "process": "wire_edm",
+      "label": "INVALID",
+      "expected_checks": ["crossing"],
+      "notes": "User-rejected 2-DOF winner; couplers cross opposite-side blades. (motion_clearance/grounding added in Part 2.)"
+    },
+    {
+      "id": "simple_guide_1to1",
+      "tree_path": "docs/experiments/artifacts/manufacturability-corpus/simple_guide.json",
+      "process": "wire_edm",
+      "label": "VALID",
+      "expected_checks": [],
+      "notes": "Clean 1:1 parallel guide; must pass the Part-1 rest-state checks."
+    },
+    {
+      "id": "printed_compact_flexure",
+      "tree_path": "docs/experiments/artifacts/manufacturability-corpus/printed_compact_flexure.json",
+      "format": "composition",
+      "process": "wire_edm",
+      "label": "VALID",
+      "expected_checks": [],
+      "notes": "User's hand-built compact (1:1 aspect, 81x80mm) flexure: exported, 3D-printed, works in simulation. ORACLE-LABELED VALID. Was failed ONLY by the over-strict mount_tab_blocked check (demoted to advisory warning 2026-06-15) — an interior mount is grounded by being bolted to the base, not by an auto-frame tab. Pins the false-positive fix."
+    }
+  ]
+}

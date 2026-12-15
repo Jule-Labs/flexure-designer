@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Flexure Designer — Gen 2</title>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+         margin: 0; padding: 24px; background: #0e1015; color: #e8e8ec; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px 0; font-weight: 600; }
+  .sub { color: #8b8e98; font-size: 13px; margin-bottom: 24px; }
+  form { display: grid; grid-template-columns: auto 1fr auto; gap: 12px 16px;
+         align-items: center; padding: 16px; background: #181a22;
+         border: 1px solid #262834; border-radius: 8px; margin-bottom: 20px; }
+  label { font-size: 13px; color: #b6b9c4; }
+  input[type=number] { width: 100%; padding: 6px 10px; background: #0e1015;
+                       border: 1px solid #2a2d3b; border-radius: 4px; color: #e8e8ec; font-family: inherit; }
+  .unit { color: #8b8e98; font-size: 13px; }
+  button { grid-column: 1 / -1; padding: 10px 20px; background: #4287f5;
+           color: white; border: 0; border-radius: 4px; cursor: pointer;
+           font-size: 14px; font-weight: 600; }
+  button:hover { background: #5a96f8; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .loading { display: none; padding: 32px; background: #181a22; border: 1px solid #262834;
+             border-radius: 8px; text-align: center; margin-bottom: 20px; }
+  .loading.active { display: block; }
+  .loading .spinner { display: inline-block; width: 20px; height: 20px;
+                      border: 3px solid #2a2d3b; border-top-color: #4287f5;
+                      border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; margin-right: 12px; }
+  .loading .timer { font-variant-numeric: tabular-nums; font-size: 18px; color: #e8e8ec; }
+  .loading .hint { color: #8b8e98; font-size: 13px; margin-top: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .results { display: none; }
+  .results.active { display: block; }
+
+  .tabs { display: flex; border-bottom: 1px solid #262834; margin-bottom: 16px; }
+  .tab { padding: 10px 20px; cursor: pointer; color: #8b8e98; border-bottom: 2px solid transparent; }
+  .tab.active { color: #e8e8ec; border-bottom-color: #4287f5; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .design-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  .design-grid img { width: 100%; image-rendering: pixelated; background: #2a2d3b; border-radius: 6px; }
+  .design-grid h3 { font-size: 13px; color: #8b8e98; margin: 0 0 8px 0; font-weight: 500; }
+
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 24px; }
+  .metric { background: #181a22; border: 1px solid #262834; border-radius: 6px; padding: 12px 14px; }
+  .metric .label { font-size: 12px; color: #8b8e98; }
+  .metric .value { font-size: 20px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .metric .feasible { color: #4ade80; }
+  .metric .infeasible { color: #fbbf24; }
+
+  .deform-container { background: #181a22; border: 1px solid #262834; border-radius: 8px; padding: 16px; }
+  .deform-controls { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; font-size: 13px; color: #b6b9c4; }
+  .deform-controls input[type=range] { width: 200px; }
+  .deform-controls button { padding: 4px 10px; background: #2a2d3b; color: #e8e8ec;
+                            border: 1px solid #3a3d4b; border-radius: 4px;
+                            font-size: 12px; cursor: pointer; grid-column: auto; }
+  .deform-controls button:hover { background: #3a3d4b; }
+  .deform-svg { background: #0e1015; border-radius: 4px; user-select: none; }
+  .deform-svg .cell { fill: #e8e8ec; stroke: #404352; stroke-width: 0.05; }
+  .deform-svg .mount { fill: #4287f5; opacity: 0.3; }
+  .deform-svg .input-port { fill: #4ade80; opacity: 0.3; }
+  .deform-svg .handle { fill: #fbbf24; stroke: #1a1d28; stroke-width: 0.4; cursor: ns-resize; }
+  .deform-svg .handle:hover { fill: #fde047; }
+
+  pre { background: #0e1015; border: 1px solid #262834; padding: 12px; border-radius: 6px;
+        overflow: auto; font-size: 12px; color: #b6b9c4; max-height: 400px; }
+
+  .error { background: #2a1a1a; border: 1px solid #5a2a2a; color: #fca5a5;
+           padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<h1>Flexure Designer — Gen 2</h1>
+<div class="sub">WLI Z-stage testbed, Al 6061-T6, 80 × 80 × 5 mm. Density-based topology synthesis.</div>
+<div class="sub"><a href="/v2a/" style="color:#4287f5; text-decoration:none;">→ V2(a) compound parallelogram testbed</a></div>
+
+<form id="run-form">
+  <label for="force_n">Actuator force</label>
+  <input id="force_n" type="number" name="force_n" value="50" min="5" max="500" step="5" />
+  <span class="unit">N</span>
+
+  <label for="volume_target">Volume target (active physical)</label>
+  <input id="volume_target" type="number" name="volume_target" value="0.40" min="0.10" max="0.80" step="0.05" />
+  <span class="unit">fraction</span>
+
+  <label for="target_stroke_um">Target stroke</label>
+  <input id="target_stroke_um" type="number" name="target_stroke_um" value="10" min="1" max="100" step="1" />
+  <span class="unit">µm</span>
+
+  <label for="robust">Robust (three-field)</label>
+  <input id="robust" type="checkbox" name="robust" />
+  <span class="unit">slower (~3×) but tolerance-aware</span>
+
+  <label for="testbed">Testbed</label>
+  <select id="testbed" name="testbed">
+    <option value="symmetric" selected>Symmetric (centered input + output)</option>
+    <option value="asymmetric">Asymmetric (off-center input, exercises CC adjoint)</option>
+  </select>
+  <span class="unit"></span>
+
+  <button type="submit">Generate flexure</button>
+</form>
+
+<div id="loading" class="loading">
+  <div><span class="spinner"></span><span class="timer">0.0 s</span></div>
+  <div class="hint">Backend running 4-stage β continuation. Typical runtime ~70 s (single-field) or ~3 min (robust mode) on 40×40 grid.</div>
+</div>
+
+<div id="error" class="error" style="display:none;"></div>
+
+<div id="results" class="results">
+  <div class="tabs">
+    <div class="tab active" data-tab="design">Design</div>
+    <div class="tab" data-tab="deform">Deform</div>
+    <div class="tab" data-tab="details">Details</div>
+  </div>
+
+  <div id="tab-design" class="tab-panel active">
+    <div class="design-grid">
+      <div>
+        <h3>Physical density</h3>
+        <img id="img-density" alt="density"/>
+      </div>
+      <div>
+        <h3>Binary (threshold 0.5)</h3>
+        <img id="img-binary" alt="binary"/>
+      </div>
+    </div>
+    <div class="metrics" id="metrics"></div>
+  </div>
+
+  <div id="tab-deform" class="tab-panel">
+    <div class="deform-container">
+      <div class="deform-controls">
+        <span>Grab the yellow handle and drag in <em>any</em> direction. Structure deforms in real time via linear FEA superposition.</span>
+        <label>Visual scale: <input id="deform-scale" type="range" min="1" max="500" value="100"/> <span id="deform-scale-val">100×</span></label>
+        <button id="deform-reset" type="button">Reset force</button>
+        <span id="deform-force-readout" style="font-variant-numeric: tabular-nums; color: #b6b9c4;">Fx = 0.0 N    Fy = 50.0 N</span>
+        <span id="deform-rigidity-readout" style="font-variant-numeric: tabular-nums; color: #b6b9c4; margin-left: auto;" title="Lower is better. Tilt = max−min y-displacement across output port. Lateral compliance = mean(u_y) at output per N of lateral force.">tilt — µm   |   lat compl. — µm/N</span>
+      </div>
+      <svg id="deform-svg" class="deform-svg" viewBox="0 0 80 80" width="600" height="600"></svg>
+    </div>
+  </div>
+
+  <div id="tab-details" class="tab-panel">
+    <h3>Per-stage history</h3>
+    <pre id="stages-pre"></pre>
+    <h3>Run config</h3>
+    <pre id="config-pre"></pre>
+  </div>
+</div>
+
+<script>
+const form = document.getElementById('run-form');
+const loading = document.getElementById('loading');
+const timer = loading.querySelector('.timer');
+const errorBox = document.getElementById('error');
+const results = document.getElementById('results');
+
+let timerInterval = null;
+let timerStart = 0;
+
+function startTimer() {
+  timerStart = performance.now();
+  timer.textContent = '0.0 s';
+  timerInterval = setInterval(() => {
+    const elapsed = (performance.now() - timerStart) / 1000;
+    timer.textContent = elapsed.toFixed(1) + ' s';
+  }, 100);
+}
+function stopTimer() {
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  errorBox.style.display = 'none';
+  results.classList.remove('active');
+  loading.classList.add('active');
+  startTimer();
+  const submitBtn = form.querySelector('button[type=submit]');
+  submitBtn.disabled = true;
+
+  const target_um = parseFloat(form.target_stroke_um.value);
+  const body = {
+    force_n: parseFloat(form.force_n.value),
+    volume_target: parseFloat(form.volume_target.value),
+    target_stroke_mm: target_um / 1000.0,
+    robust: form.robust.checked,
+    testbed: form.testbed.value,
+  };
+
+  try {
+    const resp = await fetch('/gen2/run', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`HTTP ${resp.status}: ${text}`);
+    }
+    const data = await resp.json();
+    renderResults(data);
+  } catch (err) {
+    errorBox.textContent = 'Run failed: ' + err.message;
+    errorBox.style.display = 'block';
+  } finally {
+    stopTimer();
+    loading.classList.remove('active');
+    submitBtn.disabled = false;
+  }
+});
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+function renderResults(data) {
+  // --- Design tab ---
+  document.getElementById('img-density').src = data.images.density_png_b64;
+  document.getElementById('img-binary').src = data.images.binary_png_b64;
+
+  const m = data.metrics;
+  const stroke_um = (m.intended_stroke_mm || 0) * 1000;
+  const stroke_target_um = data.config.target_stroke_mm * 1000;
+  const band_lo = stroke_target_um * 0.9;
+  const band_hi = stroke_target_um * 1.1;
+  const stroke_in_band = stroke_um >= band_lo && stroke_um <= band_hi;
+  const stress_safe = (m.max_stress_mpa || 0) < 138;
+  const grayness_ok = (m.grayness || 1) < 0.10;
+
+  const metricsHtml = `
+    <div class="metric">
+      <div class="label">Stroke</div>
+      <div class="value ${stroke_in_band ? 'feasible' : 'infeasible'}">
+        ${stroke_um.toFixed(2)} µm
+      </div>
+      <div class="label">target ${stroke_target_um.toFixed(0)} ± 10%</div>
+    </div>
+    <div class="metric">
+      <div class="label">Cross-coupling</div>
+      <div class="value">${(m.cross_coupling_ratio || 0).toExponential(2)}</div>
+    </div>
+    <div class="metric">
+      <div class="label">Platform tilt (peak-to-peak)</div>
+      <div class="value">${(m.tilt_pp_um !== undefined ? m.tilt_pp_um : NaN).toFixed(2)} µm</div>
+      <div class="label">lower is better</div>
+    </div>
+    <div class="metric">
+      <div class="label">Lateral compliance</div>
+      <div class="value">${(m.lateral_compliance_um_per_n !== undefined ? m.lateral_compliance_um_per_n : NaN).toFixed(2)} µm/N</div>
+      <div class="label">lower is better</div>
+    </div>
+    <div class="metric">
+      <div class="label">Max stress</div>
+      <div class="value ${stress_safe ? 'feasible' : 'infeasible'}">${(m.max_stress_mpa || 0).toFixed(1)} MPa</div>
+      <div class="label">allowable 138 MPa</div>
+    </div>
+    <div class="metric">
+      <div class="label">Volume fraction</div>
+      <div class="value">${(m.volume_fraction || 0).toFixed(3)}</div>
+    </div>
+    <div class="metric">
+      <div class="label">Grayness</div>
+      <div class="value ${grayness_ok ? 'feasible' : 'infeasible'}">${(m.grayness || 0).toFixed(3)}</div>
+      <div class="label">${grayness_ok ? 'binary' : 'partial'}</div>
+    </div>
+    <div class="metric">
+      <div class="label">Runtime</div>
+      <div class="value">${data.elapsed_s.toFixed(1)} s</div>
+    </div>
+  `;
+  document.getElementById('metrics').innerHTML = metricsHtml;
+
+  // --- Details tab ---
+  document.getElementById('stages-pre').textContent = JSON.stringify(data.stages, null, 2);
+  document.getElementById('config-pre').textContent = JSON.stringify(data.config, null, 2);
+
+  // --- Deform tab ---
+  setupDeform(data.deformation);
+  const tiltVal = (data.metrics.tilt_pp_um !== undefined ? data.metrics.tilt_pp_um.toFixed(2) : '—');
+  const latVal = (data.metrics.lateral_compliance_um_per_n !== undefined ? data.metrics.lateral_compliance_um_per_n.toFixed(2) : '—');
+  document.getElementById('deform-rigidity-readout').textContent = `tilt ${tiltVal} µm   |   lat compl. ${latVal} µm/N`;
+
+  results.classList.add('active');
+}
+
+function setupDeform(def) {
+  const svg = document.getElementById('deform-svg');
+  const [W, H] = def.domain_mm;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = '';
+
+  // Mount overlay (drawn first so cells overlay it)
+  const m = def.mount;
+  const mountRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  mountRect.setAttribute('x', m.x_min_mm);
+  mountRect.setAttribute('y', H - m.y_max_mm);
+  mountRect.setAttribute('width', m.x_max_mm - m.x_min_mm);
+  mountRect.setAttribute('height', m.y_max_mm - m.y_min_mm);
+  mountRect.setAttribute('class', 'mount');
+  svg.appendChild(mountRect);
+
+  // Input port overlay
+  const ip = def.input_port;
+  const ipRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  ipRect.setAttribute('x', ip.x_min_mm);
+  ipRect.setAttribute('y', H - ip.y_max_mm);
+  ipRect.setAttribute('width', ip.x_max_mm - ip.x_min_mm);
+  ipRect.setAttribute('height', ip.y_max_mm - ip.y_min_mm);
+  ipRect.setAttribute('class', 'input-port');
+  svg.appendChild(ipRect);
+
+  // Solid cells — render as polygons so we can deform per-node
+  const nelx = def.nelx, nely = def.nely;
+  const cs = def.cell_size_mm;
+  const nodeIdx = (i, j) => j * (nelx + 1) + i;
+  const cellPolys = [];
+  for (const c of def.cells) {
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    poly.setAttribute('class', 'cell');
+    cellPolys.push({elem: poly, ej: c.ej, ei: c.ei});
+    svg.appendChild(poly);
+  }
+
+  // Drag handle (yellow circle at input-port bottom-center, visible inside the
+  // design domain — placing at port y_max would clip against the SVG top edge).
+  const hx_phys = (ip.x_min_mm + ip.x_max_mm) / 2;
+  const hy_phys = ip.y_min_mm;
+  const handleNodeI = Math.round(hx_phys / cs);
+  const handleNodeJ = Math.round(hy_phys / cs);
+  const handle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  handle.setAttribute('cx', hx_phys);
+  handle.setAttribute('cy', H - hy_phys);
+  handle.setAttribute('r', 2.0);
+  handle.setAttribute('class', 'handle');
+  svg.appendChild(handle);
+
+  // Cache the handle node's per-force displacement matrix D (2×2, mm/N):
+  //   D[0,0] = ux per unit Fx,   D[0,1] = ux per unit Fy
+  //   D[1,0] = uy per unit Fx,   D[1,1] = uy per unit Fy
+  const handleNode = def.nodes[nodeIdx(handleNodeI, handleNodeJ)];
+  const D = [
+    [handleNode.ux_per_fx, handleNode.ux_per_fy],
+    [handleNode.uy_per_fx, handleNode.uy_per_fy],
+  ];
+  const det = D[0][0] * D[1][1] - D[0][1] * D[1][0];
+
+  // State: applied force (N), persistent across drags. Default = production load
+  // (Fy = applied_force_n, Fx = 0). Visualisation scale is independent.
+  // Fallback: if the server didn't ship applied_force_n (old version), default to 50.
+  const defaultForceN = (typeof def.applied_force_n === 'number') ? def.applied_force_n : 50.0;
+  let forceX = 0.0;
+  let forceY = defaultForceN;
+  // Auto-calibrate visual scale so default-load max displacement is ~10% of domain.
+  // Without this, low-density-cluster spikes in the per-force fields can push
+  // cells far off-canvas at fixed-100× zoom.
+  const targetVisibleMm = 0.10 * H;
+  const maxProdDisp = Math.max(def.max_disp_mm || 0.01, 1e-6);
+  let viewMult = Math.max(1, Math.min(500, Math.round(targetVisibleMm / maxProdDisp)));
+  const MAX_FORCE_N = 500.0;
+
+  const slider = document.getElementById('deform-scale');
+  const sliderVal = document.getElementById('deform-scale-val');
+  const forceReadout = document.getElementById('deform-force-readout');
+  const resetBtn = document.getElementById('deform-reset');
+
+  function deformedXY(node) {
+    const dx = forceX * node.ux_per_fx + forceY * node.ux_per_fy;
+    const dy = forceX * node.uy_per_fx + forceY * node.uy_per_fy;
+    return {
+      x: node.x_mm + viewMult * dx,
+      y_phys: node.y_mm + viewMult * dy,
+    };
+  }
+
+  function render() {
+    for (const cp of cellPolys) {
+      const {ej, ei, elem} = cp;
+      const corners = [
+        {i: ei,     j: ej},
+        {i: ei + 1, j: ej},
+        {i: ei + 1, j: ej + 1},
+        {i: ei,     j: ej + 1},
+      ];
+      const pts = corners.map(({i, j}) => {
+        const p = deformedXY(def.nodes[nodeIdx(i, j)]);
+        return `${p.x},${H - p.y_phys}`;
+      }).join(' ');
+      elem.setAttribute('points', pts);
+    }
+    const hp = deformedXY(handleNode);
+    handle.setAttribute('cx', hp.x);
+    handle.setAttribute('cy', H - hp.y_phys);
+    forceReadout.textContent = `Fx = ${forceX.toFixed(1)} N    Fy = ${forceY.toFixed(1)} N`;
+  }
+
+  // Visual-scale slider (independent of force). Initialized to the auto-calibrated
+  // viewMult so the slider position matches the default state.
+  slider.value = String(viewMult);
+  sliderVal.textContent = viewMult.toFixed(0) + '×';
+  slider.addEventListener('input', () => {
+    viewMult = parseFloat(slider.value);
+    sliderVal.textContent = viewMult.toFixed(0) + '×';
+    render();
+  });
+
+  // Reset button: snap force back to the production load.
+  resetBtn.addEventListener('click', () => {
+    forceX = 0.0;
+    forceY = def.applied_force_n;
+    render();
+  });
+
+  // Drag-to-actuate (Gen 1 model, biaxial).
+  // On mousedown, capture origin force + cursor position. On mousemove, the
+  // cursor delta in physical mm at the handle equals viewMult · D · ΔF, so
+  // ΔF = D⁻¹ · (cursor_delta / viewMult). New force = origin + ΔF, clamped.
+  let dragging = false;
+  let originForce = null;
+  let originCursorPhys = null;
+
+  function svgPhysFromEvent(e) {
+    const rect = svg.getBoundingClientRect();
+    const x_svg = (e.clientX - rect.left) * (W / rect.width);
+    const y_svg = (e.clientY - rect.top) * (H / rect.height);
+    return { x: x_svg, y_phys: H - y_svg };
+  }
+
+  handle.addEventListener('mousedown', (e) => {
+    if (Math.abs(det) < 1e-18) return;  // singular at this node — bail
+    dragging = true;
+    originCursorPhys = svgPhysFromEvent(e);
+    originForce = { Fx: forceX, Fy: forceY };
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const cur = svgPhysFromEvent(e);
+    // Cursor delta in physical mm at the handle position.
+    const dx_mm = (cur.x      - originCursorPhys.x)      / viewMult;
+    const dy_mm = (cur.y_phys - originCursorPhys.y_phys) / viewMult;
+    // Solve D · [ΔFx, ΔFy] = [dx_mm, dy_mm]
+    const dFx = ( D[1][1] * dx_mm - D[0][1] * dy_mm) / det;
+    const dFy = (-D[1][0] * dx_mm + D[0][0] * dy_mm) / det;
+    let newFx = originForce.Fx + dFx;
+    let newFy = originForce.Fy + dFy;
+    newFx = Math.max(-MAX_FORCE_N, Math.min(MAX_FORCE_N, newFx));
+    newFy = Math.max(-MAX_FORCE_N, Math.min(MAX_FORCE_N, newFy));
+    forceX = newFx;
+    forceY = newFy;
+    render();
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+
+  render();
+}
+</script>
+
+</body>
+</html>

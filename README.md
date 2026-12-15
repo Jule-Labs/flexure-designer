@@ -1,0 +1,38 @@
+# Flexure Designer
+
+Flexure Designer helps you design planar compliant mechanisms, which move by bending thin sections of material. Generate a guide or lever reducer from mounting and motion points, size a stage with a full-width moving face, or build and simulate your own mechanism in Freeform.
+
+**Version 0.1.0 · Jule Labs research preview**
+
+![The three-position indexer in the Freeform workspace](docs/images/indexer.png)
+
+## Run locally
+
+Use `uv` with Python 3.12 or 3.13. Run these commands from the project directory.
+
+```sh
+uv sync --locked --extra dev
+uv run flexure-designer serve
+```
+
+Open [Start here](http://127.0.0.1:8078/studio#start) in your browser. The preview runs on your computer. Standard design, simulation and export workflows require no external service.
+
+## Try a design
+
+- [Three-position indexer](http://127.0.0.1:8078/builder#indexer). Play the motion, then compare the open frame and closed S-curve to see how the frame affects the predicted rest positions.
+- [Folded 15:1 reducer](http://127.0.0.1:8078/studio?example=folded15). Explore a point design, run verification and inspect the cut outline.
+- [Slotted moving stage](http://127.0.0.1:8078/stage?example=marginRail). Compare plate contours and inspect predicted travel, clearance and actuator load.
+
+Save editable projects as `.flexure.json` files. Supported workflows export nominal SVG or DXF outlines for review. Numerical checks screen designs before fabrication. Review the [validation evidence and model limits](docs/validation.md) before relying on the results.
+
+[User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+## Installation notes
+
+The preview was tested locally on macOS. The locked Gmsh package also includes Linux x86-64 wheels for glibc systems. On Ubuntu install `libglu1-mesa` if Gmsh cannot load `libGLU.so.1`. Native Windows is unverified and the legacy archive verifier uses Unix file locking.
+
+Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **Project** in the running app. Open **Force & travel**, then **Check these dimensions** to refresh the results.
+
+## License
+
+Flexure Designer is distributed under [GNU GPL version 3](LICENSE). Dependencies retain their own licenses. See [third-party notes](THIRD_PARTY.md).

@@ -1,0 +1,39 @@
+{
+  "_comment": "Deliberately disconnected fixture: two elements share no node. validate_connectivity must return (False, diagnostic). Phase H solver code that consumes this must not crash silently.",
+  "nodes": [
+    {"name": "anchor_a", "x_mm": 0.0, "y_mm": 0.0, "role": "mount", "fixed": true},
+    {"name": "tip_a", "x_mm": 20.0, "y_mm": 0.0, "role": "input", "fixed": false},
+    {"name": "anchor_b", "x_mm": 100.0, "y_mm": 0.0, "role": "mount", "fixed": true},
+    {"name": "tip_b", "x_mm": 120.0, "y_mm": 0.0, "role": "output", "fixed": false}
+  ],
+  "elements": [
+    {
+      "name": "blade_a",
+      "node_a": "anchor_a",
+      "node_b": "tip_a",
+      "E_mpa": 68900.0,
+      "area_mm2": 0.5,
+      "inertia_mm4": 0.0104,
+      "length_mm": 20.0,
+      "family": "parallel_blade",
+      "blade_count": 1
+    },
+    {
+      "name": "blade_b",
+      "node_a": "anchor_b",
+      "node_b": "tip_b",
+      "E_mpa": 68900.0,
+      "area_mm2": 0.5,
+      "inertia_mm4": 0.0104,
+      "length_mm": 20.0,
+      "family": "parallel_blade",
+      "blade_count": 1
+    }
+  ],
+  "input_port": "tip_a",
+  "output_port": "tip_b",
+  "motion_transforms": [],
+  "witness_motion_transforms": [],
+  "mode": "parametric",
+  "model_warnings": ["test fixture: deliberately disconnected"]
+}

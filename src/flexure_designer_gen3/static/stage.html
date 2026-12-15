@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Moving stage · Flexure Designer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%232659dd' rx='5'/%3E%3Cpath d='M4 5H20V19H4ZM4 8H10L14 16H20' fill='none' stroke='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/studio.css">
+  <link rel="stylesheet" href="/static/stage.css">
+  <link rel="stylesheet" href="/static/stage-interfaces.css">
+  <link rel="stylesheet" href="/static/stage-wizard.css">
+  <link rel="stylesheet" href="/static/workspaces.css">
+  <script src="/static/workspaces.js"></script>
+  <script defer src="/static/stage.js"></script>
+  <script defer src="/static/stage-interfaces.js"></script>
+  <script defer src="/static/stage-assessment.js"></script>
+  <script defer src="/static/stage-stock.js"></script>
+  <script defer src="/static/stage-project.js"></script>
+  <script defer src="/static/stage-wizard.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 19V5h7l3 3h8v11H3zm0 0 3-8h14"/></symbol>
+    <symbol id="icon-save" viewBox="0 0 24 24"><path d="M5 4h12l3 3v13H4V4h1zm11 0v6H8V4m0 16v-6h8v6"/></symbol>
+    <symbol id="icon-panel" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M9 4v4m6 2v4m-5 2v4"/></symbol>
+    <symbol id="icon-layers" viewBox="0 0 24 24"><path d="m12 4 9 5-9 5-9-5zm-9 9 9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6l8-3z"/><path d="m8 12 3 3 5-5"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="icon-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5z"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+    <symbol id="icon-table" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 10h18M3 15h18M9 5v14"/></symbol>
+  </svg>
+
+  <header>
+    <div class="workspace-bar">
+      <div class="workspace-bar-inner">
+        <div class="workspace-brand">
+          <span class="workspace-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM5 9h5m4 6h5M10 9l4 6M10 5v4m4 6v4"/></svg></span>
+          <span>Flexure <strong>Designer</strong></span>
+        </div>
+        <nav class="workspace-nav" aria-label="Workspaces">
+          <a href="/studio"><svg class="workspace-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17 10 7m4 0 4 10M8 17h8M11 5h2M4 17h2m12 0h2"/></svg><span>Point design</span></a>
+          <a role="link" aria-disabled="true" aria-current="page"><svg class="workspace-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 19h16M7 5v4l10 6v4M17 5v4L7 15v4"/></svg><span>Moving stage</span></a>
+          <a href="/builder"><svg class="workspace-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v6H4zM14 13h6v6h-6zM10 8h4a3 3 0 0 1 3 3v2"/></svg><span>Freeform builder</span></a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage-workspace">
+    <header class="workspace-header">
+      <div>
+        <div class="stage-title"><h1>Design a stage</h1><span class="stage-tag">Experimental</span></div>
+        <p class="stage-intro">Fix one plate face and design the opposite face to translate as a stage.</p>
+      </div>
+      <div class="project-actions">
+        <button id="new-design" type="button" class="button primary">New design</button>
+        <button type="button" class="button" id="load-button"><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg> Open stage</button>
+        <button type="button" class="button" id="save-button"><svg class="icon" aria-hidden="true"><use href="#icon-save"></use></svg> Save stage</button>
+        <input type="file" id="load-file" accept=".json,application/json" hidden>
+      </div>
+    </header>
+
+    <div class="stage-bench">
+      <section class="card stage-inputs" aria-labelledby="setup-heading">
+        <header class="card-header">
+          <svg class="icon section-icon" aria-hidden="true"><use href="#icon-panel"></use></svg>
+          <h2 id="setup-heading">Stage setup</h2>
+        </header>
+        <form id="stage-form" novalidate>
+          <div class="stage-fields" id="stage-fields" inert>
+            <fieldset class="stage-group">
+              <legend>Fixed face</legend>
+              <div class="face-selector" id="face-selector" aria-describedby="face-summary">
+                <label class="face-choice top"><input type="radio" name="fixed_face" value="top"><span>Top</span></label>
+                <label class="face-choice left"><input type="radio" name="fixed_face" value="left"><span>Left</span></label>
+                <div class="face-plate" aria-hidden="true">
+                  <svg viewBox="0 0 100 48" preserveAspectRatio="xMidYMid meet"><path id="face-arrow" d="M50 35V13m-7 7 7-7 7 7"/></svg>
+                </div>
+                <label class="face-choice right"><input type="radio" name="fixed_face" value="right"><span>Right</span></label>
+                <label class="face-choice bottom"><input type="radio" name="fixed_face" value="bottom" checked><span>Bottom</span></label>
+              </div>
+              <p class="face-summary" id="face-summary"><strong>Bottom</strong> fixed <span aria-hidden="true">·</span> <strong>Top</strong> moving</p>
+              <button type="button" class="button" id="stage-interfaces">Input placement &amp; keep-outs…</button>
+              <p class="face-summary" id="stage-interface-summary"></p>
+            </fieldset>
+          </div>
+          <div class="stage-form-footer">
+            <button type="submit" class="button primary" id="generate-button"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg> Generate designs</button>
+            <p class="stage-status" id="stage-status" role="status"></p>
+          </div>
+        </form>
+      </section>
+
+      <section class="card stage-preview" aria-labelledby="preview-heading">
+        <header class="card-header stage-preview-header">
+          <svg class="icon section-icon" aria-hidden="true"><use href="#icon-layers"></use></svg>
+          <h2 id="preview-heading">Geometry preview</h2>
+          <span class="stage-view-label">Top view · mm</span>
+        </header>
+        <label class="stage-switch" id="switch-design" hidden>
+          <span>Compare</span>
+          <select id="quick-design" aria-label="Show a ranked design"></select>
+        </label>
+        <div class="drawing stage-drawing" id="stage-drawing">
+          <div class="drawing-placeholder" id="drawing-placeholder">Generate designs to preview the fixed face, moving face and flexures.</div>
+          <svg id="stage-geometry" class="geometry stage-geometry" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Generated stage geometry" hidden></svg>
+          <div class="view-tools" role="group" aria-label="Viewport controls" id="view-tools" hidden>
+            <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg></button>
+            <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="#icon-minus"></use></svg></button>
+            <button type="button" id="fit-view" title="Fit view" aria-label="Fit view"><svg class="icon" aria-hidden="true"><use href="#icon-fit"></use></svg></button>
+          </div>
+        </div>
+        <div class="preview-footer">
+          <div class="legend" aria-label="Geometry legend">
+            <span><i class="swatch fixed-face"></i> Fixed face</span>
+            <span><i class="swatch output"></i> Moving face</span>
+            <span id="legend-drive"><i class="swatch input"></i> Input</span>
+            <span id="legend-stack" hidden><i class="swatch stack"></i> Piezo stack</span>
+            <span id="legend-slider" hidden><i class="swatch slider"></i> Guided seat</span>
+            <span id="legend-crank" hidden><i class="swatch crank"></i> Pivoted lever</span>
+            <span id="legend-drive-seat" hidden><i class="swatch drive-seat"></i> Drive seat</span>
+            <span id="legend-reaction-seat" hidden><i class="swatch reaction-seat"></i> Reaction seat</span>
+            <span><i class="swatch stage-flexures"></i> Flexures</span>
+          </div>
+          <span class="stage-preview-name" id="preview-name"></span>
+          <div class="stage-copy-actions" id="stage-copy-actions" hidden>
+            <button type="button" class="button primary" id="stock-stage" title="Preview and export wire-cut plates, or compare layouts">Slotted plate &amp; DXF</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card stage-results" aria-labelledby="measurements-heading">
+        <header class="card-header">
+          <svg class="icon section-icon" aria-hidden="true"><use href="#icon-table"></use></svg>
+          <h2 id="measurements-heading">Moving face measurements</h2>
+        </header>
+        <div class="stage-unloaded" id="measurements-placeholder">Travel, lateral drift, tilt and bow are measured along the moving face.</div>
+        <div class="stage-measurements" id="stage-measurements" hidden></div>
+
+        <div class="stage-crosscheck">
+          <div class="stage-crosscheck-title">
+            <svg class="icon section-icon" aria-hidden="true"><use href="#icon-shield"></use></svg>
+            <h2>Plate cross-check</h2>
+          </div>
+          <p class="stage-crosscheck-caption">Run the plate model for the selected design and compare it with the beam estimate.</p>
+          <button type="button" class="button" id="crosscheck-button" aria-controls="crosscheck-result" disabled><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg> Run plate cross-check</button>
+          <button type="button" class="button" id="check-ranked" disabled>Find first plate match</button>
+          <p class="stage-status" id="crosscheck-status" role="status"></p>
+          <div id="crosscheck-result" hidden></div>
+          <div id="stage-project-history" hidden></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card alternatives stage-alternatives" aria-labelledby="alternatives-heading">
+      <header class="card-header alternatives-header">
+        <div>
+          <h2 id="alternatives-heading">Ranked alternatives</h2>
+          <span class="alternative-count" id="alternative-count"></span>
+        </div>
+        <button type="button" class="button" id="download-results" disabled><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Download results</button>
+      </header>
+      <div class="table-wrap">
+        <table class="alternatives-table" id="alternatives-table" aria-labelledby="alternatives-heading" hidden>
+          <thead id="alternatives-head"></thead>
+          <tbody id="alternatives-body"></tbody>
+        </table>
+        <p id="alternatives-placeholder" class="alternatives-placeholder">Generate designs to compare stage layouts.</p>
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <dialog id="stock-dialog" aria-labelledby="stock-heading">
+    <header>
+      <div>
+        <h2 id="stock-heading">Slotted plate</h2>
+        <p id="stock-name"></p>
+      </div>
+      <div class="stage-copy-actions">
+        <button type="button" class="button" id="stock-project">Project</button>
+        <button type="button" class="button" id="stock-close" autofocus>Close</button>
+      </div>
+    </header>
+    <p id="stock-error" role="alert" hidden></p>
+    <div id="stock-content" hidden>
+      <div class="stock-layout">
+        <section>
+          <h3 id="stock-layout-name" hidden></h3>
+          <svg id="stock-preview" role="img" aria-label="Plate outline with through cuts"></svg>
+          <div class="stage-copy-actions">
+            <label><input id="stock-original" type="checkbox"> Show original outline</label>
+            <button type="button" class="button" id="stock-edit">Edit slotted links in Freeform</button>
+          </div>
+          <p id="stock-fill"></p>
+          <div id="stock-clearance" hidden></div>
+          <div id="stock-tradeoffs" hidden>
+            <h3>Compare finalists</h3>
+            <div class="stage-copy-actions">
+              <label>Try a spread limit (µm/N) <input type="number" id="stock-limit" min="0" max="1000000" step="any" required></label>
+              <button type="button" class="button" id="stock-reset-limit">Use brief</button>
+            </div>
+            <p id="stock-scenario" aria-live="polite"></p>
+            <div id="stock-matrix"></div>
+          </div>
+          <details id="stock-project-history" hidden></details>
+          <div id="stock-stress" hidden>
+            <svg id="stock-detail" role="img" aria-label="Magnified neck with the peak stress sample marked"></svg>
+            <div>
+              <h3>Peak sampled neck stress</h3>
+              <strong id="stock-peak"></strong>
+              <p id="stock-location"></p>
+              <p>Orange marks the highest sample under drive. The detail spans 8 mm. Preload is excluded.</p>
+            </div>
+          </div>
+          <h3>Wire EDM drawing</h3>
+          <div class="stage-copy-actions">
+            <label>Kerf (mm) <input id="stock-kerf" type="number" step="any" min="0.001" max="5" value="0.25" required></label>
+            <button type="button" class="button primary" id="stock-dxf">Download DXF</button>
+            <button type="button" class="button" id="stock-svg">Download SVG</button>
+          </div>
+          <div id="stock-screen" role="status"></div>
+          <p>Closed profiles in mm. Set wire compensation and threading in CAM. The kerf screen checks planar access only. Downloads are for review, even if the motion check fails.</p>
+        </section>
+        <section aria-label="Slotted plate search and comparison">
+          <div class="stock-search">
+            <h3>Optimize slotted geometry</h3>
+            <div class="stage-copy-actions">
+              <label for="stock-scope">Search scope</label>
+              <select id="stock-scope" aria-describedby="stock-scope-help">
+                <option value="profile">Current layout</option>
+                <option value="layouts">Compare layouts</option>
+                <option value="explore">Explore dimensions across layouts</option>
+              </select>
+            </div>
+            <p id="stock-scope-help">Compare layouts tunes the original first. Explore dimensions shares the same budget across layouts earlier and varies the guides and links. Fixed interfaces stay locked.</p>
+            <div class="stage-copy-actions">
+              <label for="stock-objective">Objective</label>
+              <select id="stock-objective">
+                <option value="rotation">Higher rotational stiffness</option>
+                <option value="force">Lower drive force</option>
+                <option value="spread">Lower loaded travel spread</option>
+              </select>
+            </div>
+            <div class="stage-copy-actions">
+              <button type="button" class="button primary" id="stock-optimize">Optimize plate</button>
+              <button type="button" class="button" id="stock-stop" hidden>Stop</button>
+            </div>
+            <progress id="stock-progress" aria-label="Plate search progress" hidden></progress>
+            <p id="stock-search-status" role="status"></p>
+          </div>
+          <fieldset id="stock-options" hidden>
+            <legend id="stock-options-heading">Plate options</legend>
+            <div id="stock-option-list"></div>
+          </fieldset>
+          <details id="stock-architectures" hidden>
+            <summary id="stock-architectures-summary">Layouts searched</summary>
+            <ul id="stock-architectures-list"></ul>
+          </details>
+          <p id="stock-profile"></p>
+          <h3>Plate comparison</h3>
+          <button type="button" class="button" id="stock-check">Compare plates</button>
+          <p id="stock-status" role="status"></p>
+          <div id="stock-results"></div>
+          <details id="stock-sensitivity" hidden>
+            <summary>Test a neck width tolerance</summary>
+            <p>Rebuild all flexure necks at the same width error in each direction. This tests systematic errors only. The nominal design stays unchanged.</p>
+            <div class="stage-copy-actions">
+              <label>Width ± (µm) <input id="stock-width" type="number" value="10" min="0.001" max="100" step="any" required></label>
+              <button type="button" class="button" id="stock-test-width">Check both widths</button>
+            </div>
+            <div id="stock-width-results" aria-live="polite"></div>
+          </details>
+          <p>Neck stress is a local, incremental estimate. It excludes preload and fatigue. Check out-of-plane stiffness and nonlinear motion separately.</p>
+        </section>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

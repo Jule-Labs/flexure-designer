@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Point design · Flexure Designer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%232659dd' rx='5'/%3E%3Cpath d='M4 5H20V19H4ZM4 8H10L14 16H20' fill='none' stroke='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/studio.css">
+  <link rel="stylesheet" href="/static/workspaces.css">
+  <script src="/static/workspaces.js"></script>
+  <script defer src="/static/studio.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-points" viewBox="0 0 24 24"><path d="M8 6h8m2 2-4 8m-4 2H8"/><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="6" cy="18" r="2"/></symbol>
+    <symbol id="icon-guide" viewBox="0 0 24 24"><path d="M5 5v14m14-14v14M5 8h14M5 16h14M2 5h4M2 19h4m12-14h4m-4 14h4"/></symbol>
+    <symbol id="icon-lever" viewBox="0 0 24 24"><path d="m3 17 18-9M4 13v8m16-17v8m-8 1 4 7H8z"/></symbol>
+    <symbol id="icon-panel" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M9 4v4m6 2v4m-5 2v4"/></symbol>
+    <symbol id="icon-save" viewBox="0 0 24 24"><path d="M5 4h12l3 3v13H4V4h1zm11 0v6H8V4m0 16v-6h8v6"/></symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 19V5h7l3 3h8v11H3zm0 0 3-8h14"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5z"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+    <symbol id="icon-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zm0 8h16M12 4v16"/></symbol>
+    <symbol id="icon-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6l8-3z"/><path d="m8 12 3 3 5-5"/></symbol>
+    <symbol id="icon-layers" viewBox="0 0 24 24"><path d="m12 4 9 5-9 5-9-5zm-9 9 9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
+    <symbol id="icon-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></symbol>
+    <symbol id="icon-hole" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
+  </svg>
+
+  <header>
+    <div class="workspace-bar">
+      <div class="workspace-bar-inner">
+        <div class="workspace-brand">
+          <span class="workspace-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM5 9h5m4 6h5M10 9l4 6M10 5v4m4 6v4"/></svg></span>
+          <span>Flexure <strong>Designer</strong></span>
+        </div>
+        <nav class="workspace-nav" aria-label="Workspaces">
+          <a role="link" aria-disabled="true" aria-current="page"><svg class="workspace-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17 10 7m4 0 4 10M8 17h8M11 5h2M4 17h2m12 0h2"/></svg><span>Point design</span></a>
+          <a href="/stage"><svg class="workspace-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 19h16M7 5v4l10 6v4M17 5v4L7 15v4"/></svg><span>Moving stage</span></a>
+          <a href="/builder"><svg class="workspace-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v6H4zM14 13h6v6h-6zM10 8h4a3 3 0 0 1 3 3v2"/></svg><span>Freeform builder</span></a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="workspace-header">
+      <div>
+        <h1>Design studio</h1>
+        <div class="mechanism-tabs" role="tablist" aria-label="Mechanism">
+          <button type="button" class="mechanism-tab" id="auto-tab" role="tab" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="#icon-points"></use></svg> Design from points</button>
+          <button type="button" class="mechanism-tab" id="guide-tab" role="tab" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-guide"></use></svg> Translation guide</button>
+          <button type="button" class="mechanism-tab" id="reducer-tab" role="tab" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-lever"></use></svg> Lever reducer</button>
+        </div>
+      </div>
+      <div class="project-actions">
+        <button type="button" class="button" id="load-button"><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg> Open brief</button>
+        <button type="button" class="button" id="save-button"><svg class="icon" aria-hidden="true"><use href="#icon-save"></use></svg> Save brief</button>
+        <input type="file" id="load-file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+
+    <div class="workbench" id="mechanism-panel" role="tabpanel" aria-labelledby="auto-tab">
+      <aside class="card inputs" aria-labelledby="inputs-heading">
+        <div class="card-header">
+          <svg class="icon section-icon" aria-hidden="true"><use href="#icon-panel"></use></svg>
+          <h2 id="inputs-heading">Design constraints</h2>
+        </div>
+        <form id="constraints" novalidate>
+          <div class="form-fields" id="form-fields"></div>
+          <div class="form-footer">
+            <button type="submit" class="button primary" id="generate-button"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg> Generate designs</button>
+            <p class="form-status" id="form-status" role="status"></p>
+          </div>
+        </form>
+      </aside>
+
+      <section class="card preview" aria-labelledby="preview-heading">
+        <div class="card-header preview-header">
+          <div class="preview-title">
+            <svg class="icon section-icon" aria-hidden="true"><use href="#icon-layers"></use></svg>
+            <h2 id="preview-heading">Geometry preview</h2>
+          </div>
+          <span class="view-label">Top view <span aria-hidden="true">·</span> mm</span>
+        </div>
+        <div class="sketch-controls" id="sketch-controls" hidden>
+          <div class="sketch-toolbar" role="group" aria-label="Sketch tools">
+            <button type="button" class="button" id="new-sketch"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> New sketch</button>
+            <div class="sketch-tools" role="group" aria-label="Canvas editing tools">
+              <button type="button" class="sketch-tool" data-tool="input"><i class="swatch input"></i> Place input</button>
+              <button type="button" class="sketch-tool" data-tool="output"><i class="swatch output"></i> Place output</button>
+              <button type="button" class="sketch-tool" data-tool="hole"><svg class="icon" aria-hidden="true"><use href="#icon-hole"></use></svg> Mounting hole</button>
+              <button type="button" class="sketch-tool" data-tool="move"><svg class="icon" aria-hidden="true"><use href="#icon-move"></use></svg> Move</button>
+            </div>
+            <button type="button" class="button primary" id="design-for-me"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg> Design for me</button>
+            <button type="submit" form="constraints" class="button primary" id="optimize-button"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg> Optimize designs</button>
+          </div>
+          <div class="sketch-status">
+            <p id="sketch-step" role="status"></p>
+            <button type="button" class="button" id="remove-sketch-hole" hidden>Delete hole</button>
+          </div>
+          <div class="placement-guidance" id="placement-guidance" hidden>
+            <span class="placement-key"><i aria-hidden="true"></i> Layout room estimate</span>
+            <p id="placement-message" role="status"></p>
+            <button type="button" class="button" id="repair-placement" hidden></button>
+          </div>
+        </div>
+        <div class="drawing" id="drawing">
+          <div class="drawing-placeholder" id="drawing-placeholder" role="status">Generating geometry…</div>
+          <svg id="geometry" class="geometry" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dimensioned flexure geometry"></svg>
+          <output class="canvas-coordinate" id="canvas-coordinate" aria-hidden="true" hidden></output>
+          <span class="placement-pointer-hint" id="placement-pointer-hint" aria-hidden="true" hidden></span>
+          <div class="motion-controls" id="motion-controls" hidden>
+            <label title="Interpolated linear beam motion at true scale"><input id="show-motion" type="checkbox"> Beam motion</label>
+            <button type="button" class="animate" id="animate" hidden>Play</button>
+            <label class="motion-slider" id="motion-slider" hidden>
+              <input id="motion-position" type="range" min="0" max="100" step="1" value="100" aria-label="Percent of input stroke">
+              <output id="motion-amount" for="motion-position">100%</output>
+            </label>
+          </div>
+          <div class="view-tools" role="group" aria-label="Viewport controls">
+            <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg></button>
+            <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="#icon-minus"></use></svg></button>
+            <button type="button" id="fit-view" title="Fit view" aria-label="Fit view"><svg class="icon" aria-hidden="true"><use href="#icon-fit"></use></svg></button>
+            <button type="button" id="toggle-grid" title="Toggle grid" aria-label="Toggle grid" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-grid"></use></svg></button>
+          </div>
+        </div>
+        <div class="preview-footer">
+          <div class="legend" aria-label="Geometry legend">
+            <span><i class="swatch solid"></i> Plate</span>
+            <span><i class="swatch ground"></i> Ground</span>
+            <span><i class="swatch input"></i> Input</span>
+            <span><i class="swatch output"></i> Output</span>
+            <span id="motion-legend" hidden><i class="swatch motion"></i> Deformed</span>
+          </div>
+          <span class="preview-detail" id="preview-detail"></span>
+        </div>
+        <div class="quick-alternative" id="quick-alternative" hidden>
+          <div><strong id="active-layout"></strong><p id="active-footprint"></p></div>
+          <label for="pick-alternative" class="field-label">Preview design</label>
+          <select id="pick-alternative"></select>
+        </div>
+      </section>
+
+      <aside class="card verification" aria-labelledby="verification-heading">
+        <div class="card-header">
+          <svg class="icon section-icon" aria-hidden="true"><use href="#icon-shield"></use></svg>
+          <h2 id="verification-heading">Verification</h2>
+        </div>
+        <div class="verification-body" id="verification-body"></div>
+        <div class="verification-footer">
+          <button type="button" class="button" id="verify-button" disabled><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg> Run verification</button>
+          <div class="export-actions" id="export-actions"></div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="card alternatives" aria-labelledby="alternatives-heading">
+      <header class="card-header alternatives-header">
+        <div>
+          <h2 id="alternatives-heading">Ranked alternatives</h2>
+          <span class="alternative-count" id="alternative-count"></span>
+        </div>
+        <span class="ranking-label" id="ranking-label"></span>
+      </header>
+      <div class="table-wrap">
+        <table class="alternatives-table" id="alternatives-table">
+          <thead id="alternatives-head"></thead>
+          <tbody id="alternatives-body"></tbody>
+        </table>
+        <p id="alternatives-placeholder" class="alternatives-placeholder" role="status">Evaluating candidates…</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

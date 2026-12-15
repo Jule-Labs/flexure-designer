@@ -1,0 +1,380 @@
+"""Studio verification and export contract. Use a slow integration test for real meshes."""
+
+from io import StringIO
+
+import ezdxf
+import pytest
+from fastapi.testclient import TestClient
+
+from flexure_designer_gen3 import studio_routes
+from flexure_designer_gen3.builder import studio
+from flexure_designer_gen3.builder.design_bench import DesignScorecard, Num
+from flexure_designer_gen3.builder.lowering import _cb_flags, compliant_body_model
+from flexure_designer_gen3.server import app
+
+client = TestClient(app)
+GUIDE = {
+    "kind": "guide",
+    "axis": "y",
+    "width": 100,
+    "height": 100,
+    "x": 45,
+    "y": 50,
+    "span": 30,
+    "reach": 26,
+    "length": 14,
+    "stroke": 1,
+    "ratio": 1,
+    "tolerance": 5,
+    "max_force": 30,
+    "min_cross": 200,
+    "min_z": 3,
+    "max_drift": 0.1,
+    "max_stress": 750,
+    "holes": [],
+}
+PAYLOAD = {"spec": GUIDE, "thickness": 0.35, "depth": 6, "arm": None}
+
+
+def _card(*, verdict="pass", **overrides):
+    values = {
+        "G3.actuation_force_n": 28,
+        "G2.k_realized_over_beam": 1.01,
+        "G2.finite_stroke_parasitic": 0.00001,
+        "G2.realized_parasitic_ratio": 0.00002,
+        "G2.realized_ratio_in_over_out": 0.998,
+        "G3.corrected_stress_mpa": 704,
+        "G2.audit_signed_ratio": 0.999,
+        **overrides,
+    }
+    inputs = {k: Num(v, "", "closed-form") for k, v in values.items() if v is not None}
+    return DesignScorecard("studio", "full", verdict, inputs)
+
+
+@pytest.fixture(autouse=True)
+def clear_export_cache():
+    studio_routes._plates.clear()
+    yield
+    studio_routes._plates.clear()
+
+
+def test_studio_and_builder_are_both_available():
+    assert "studio.js" in client.get("/studio").text
+    assert 'href="/studio"' in client.get("/builder").text
+    assert client.get("/static/studio.js").status_code == 200
+
+
+def test_model_choice_is_local_even_on_error(monkeypatch):
+    monkeypatch.setenv("FD_BEAM_BODY_MODEL", "A")
+    with pytest.raises(RuntimeError), compliant_body_model():
+        assert _cb_flags() == set("ABC")
+        raise RuntimeError
+    assert _cb_flags() == {"A"}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"ratio": -1},
+        {"stroke": True},
+        {"extra_field": 2},
+        {"max_force": "NaN"},
+        {"holes": [{"x": 5, "y": 1, "diameter": -2}]},
+    ],
+)
+def test_bad_brief_rejected(changes):
+    r = client.post("/api/studio/search", json={**GUIDE, **changes})
+    assert r.status_code == 422 and isinstance(r.json()["detail"], str)
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({"G3.corrected_stress_mpa": None}, "incomplete"),
+        ({"G2.realized_parasitic_ratio": None}, "incomplete"),
+        ({"G2.audit_signed_ratio": -1}, "fails"),
+        ({"G2.realized_ratio_in_over_out": 1.2}, "fails"),
+        ({"G2.realized_parasitic_ratio": 0.02}, "fails"),
+        ({"G2.k_realized_over_beam": 1.5}, "fails"),
+        ({"verdict": "error"}, "incomplete"),
+        ({"verdict": "fail"}, "fails"),
+    ],
+)
+def test_pass_needs_all_evidence(changes, expected):
+    candidate = {"output_k": {"x": 5000, "y": 10, "z": 35}, "notes": [], "checks": []}
+    studio._full_checks(studio.Brief(**GUIDE), candidate, _card(**changes))
+    assert candidate["status"] == expected
+
+
+def test_missing_z_floor_prevents_export_even_if_benchmark_passes(monkeypatch):
+    monkeypatch.setattr(studio, "bounded_evaluate", lambda *a, **kw: _card())
+    data = {**PAYLOAD, "depth": 3}
+    r = client.post("/api/studio/verify", json=data)
+    assert r.json()["status"] == "fails"
+    assert client.post("/api/studio/export/dxf", json=data).status_code == 409
+
+
+def _check_download(data):
+    r = client.post("/api/studio/export/dxf", json=data)
+    assert r.status_code == 200
+    doc = ezdxf.read(StringIO(r.text))
+    assert doc.units == ezdxf.units.MM
+    polys = list(doc.modelspace())
+    assert len(polys) > 4 and all(e.closed for e in polys)
+    points = [p for e in polys for p in e.get_points("xy")]
+    assert max(x for x, y in points) == pytest.approx(data["spec"]["width"])
+    assert max(y for x, y in points) == pytest.approx(data["spec"]["height"])
+    svg = client.post("/api/studio/export/svg", json=data)
+    assert svg.status_code == 200 and 'fill-rule="evenodd"' in svg.text
+
+
+def test_verification_is_bound_to_inputs_and_revoked_on_recheck(monkeypatch):
+    url = "/api/studio/export/svg"
+    assert client.post(url, json=PAYLOAD).status_code == 409
+    monkeypatch.setattr(studio, "bounded_evaluate", lambda *a, **kw: _card())
+    assert client.post("/api/studio/verify", json=PAYLOAD).json()["status"] == "pass"
+    _check_download(PAYLOAD)
+    assert client.post(url, json={**PAYLOAD, "depth": 5}).status_code == 409
+    assert client.post(url, json={**PAYLOAD, "spec": {**GUIDE, "x": 44}}).status_code == 409
+    assert client.post(url, json={**PAYLOAD, "status": "pass"}).status_code == 422
+    monkeypatch.setattr(studio, "bounded_evaluate", lambda *a, **kw: _card(verdict="error"))
+    assert client.post("/api/studio/verify", json=PAYLOAD).json()["status"] == "incomplete"
+    assert client.post(url, json=PAYLOAD).status_code == 409
+
+
+@pytest.mark.slow
+def test_guide_end_to_end():
+    r = client.post("/api/studio/verify", json=PAYLOAD)
+    assert r.json()["status"] == "pass", r.json()["notes"]
+    _check_download(PAYLOAD)
+
+
+def test_bad_ratio_bands_and_zero_slot_limit():
+    for changes in ({"kind": "reducer", "ratio": 1.1, "tolerance": 90}, {"tolerance": 1e-20}):
+        assert client.post("/api/studio/search", json={**GUIDE, **changes}).status_code == 422
+    checks = studio._checks(studio.Brief(**GUIDE), {"x": 3000, "y": 1, "z": 4}, 1, 25, 400, 0.01)
+    assert studio._rank(checks)[0] == 0
+    checks.append(studio._check("slots", "Fusing gaps", 2, "<=", 0, "", "Geometry"))
+    assert studio._rank(checks)[0] == 1
+
+
+def test_absolute_stiffness_and_rotation_are_independent_requirements():
+    s = studio.Brief(
+        **GUIDE, max_travel_n_mm=9, min_z_n_mm=31, min_cross_n_mm=2500, max_rotation_deg=0.01
+    )
+    assert s.requirements().parasitic_rotation_max_rad == pytest.approx(0.000174532925)
+    candidate = {"output_k": {"x": 3000, "y": 10, "z": 30}, "notes": [], "checks": []}
+    studio._full_checks(s, candidate, _card())
+    assert candidate["status"] == "incomplete"  # no rotation reading
+    studio._full_checks(s, candidate, _card(**{"G2.output_rotation_rad": 0.001}))
+    by_key = {row["key"]: row for row in candidate["checks"]}
+    assert candidate["status"] == "fails"
+    assert by_key["k_travel"]["ok"] is False
+    assert by_key["k_cross"]["ok"] is True
+    assert by_key["k_z"]["ok"] is False
+    assert by_key["rotation"]["ok"] is False
+
+
+@pytest.mark.slow
+def test_reducer_end_to_end():
+    spec = {
+        **GUIDE,
+        "kind": "reducer",
+        "width": 250,
+        "height": 70,
+        "x": 60,
+        "y": 24,
+        "span": 98,
+        "reach": 60,
+        "length": 41.3,
+        "ratio": 15,
+        "tolerance": 10,
+        "max_force": 5,
+        "min_cross": 5,
+        "min_z": 0.5,
+        "max_drift": 5,
+        "max_rotation_deg": 0.15,
+    }
+    result = client.post("/api/studio/search", json=spec).json()
+    best = result["candidates"][0]
+    data = {"spec": spec, **{k: best[k] for k in ("thickness", "arm", "depth")}}
+    checked = client.post("/api/studio/verify", json=data).json()
+    assert checked["status"] == "pass", checked["notes"]
+    assert checked["anchors"] == best["anchors"]
+    _check_download(data)
+
+
+@pytest.mark.parametrize("fmt,technique", [("svg", "slot_plate_fdm"), ("dxf", "slot_plate_edm")])
+def test_builder_reports_invalid_hole_instead_of_substituting_a_corner(fmt, technique):
+    comp = studio.Selection.model_validate(PAYLOAD).build()
+    body = studio.composition_to_dict(comp)
+    body["mounting_holes"] = [{"id": "off_plate", "x_mm": -20, "y_mm": 4, "diameter_mm": 3.2}]
+    r = client.post(f"/api/builder/export/{fmt}?technique={technique}", json=body)
+    assert r.status_code == 422 and "off_plate" in r.json()["detail"]
+
+
+def _folded(ratio=15):
+    spec = {k: v for k, v in GUIDE.items() if k not in ("x", "y", "span", "reach", "length")}
+    return dict(
+        spec,
+        kind="auto",
+        width=130,
+        height=52,
+        ratio=ratio,
+        tolerance=10,
+        max_force=5,
+        min_cross=5,
+        min_z=0.5,
+        max_drift=5,
+        points={
+            "a": {"x": 109, "y": 13},
+            "b": {"x": 69, "y": 38},
+            "input": {"x": 39, "y": 19},
+            "output": {"x": 13, "y": 34},
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "edits",
+    [
+        {"x": 80},
+        {"points": None},
+        {"kind": "guide"},
+        {"kind": "reducer"},
+        {"width": 90},
+        {"ratio": 1},
+        {"axis": "x"},
+    ],
+)
+def test_points_cannot_be_ignored_or_mixed_with_legacy_dimensions(edits):
+    assert client.post("/api/studio/search", json={**_folded(), **edits}).status_code == 422
+
+
+def test_suggest_leaves_motion_ports_and_mounting_holes_untouched():
+    spec = _folded()
+    spec["points"]["a"]["x"] = 200
+    spec["holes"] = [{"x": 6, "y": 6, "diameter": 3.2}, {"x": 124, "y": 46, "diameter": 3.2}]
+    assert client.post("/api/studio/search", json=spec).status_code == 422
+    response = client.post("/api/studio/suggest", json=spec)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    points = result["points"]
+    assert points["a"]["x"] < spec["width"]
+    for role in ("input", "output"):
+        assert points[role] == spec["points"][role]
+    assert result["candidates"][0]["status"] == "candidate"
+    for c in result["candidates"]:
+        assert c["layout"] == "Folded two-lever reducer"
+        assert [(a["x"], a["y"]) for a in c["anchors"]] == [
+            (points[k]["x"], points[k]["y"]) for k in ("a", "b", "input", "output")
+        ]
+        holes = c["composition"]["mounting_holes"]
+        assert [(h["x_mm"], h["y_mm"]) for h in holes] == [(6, 6), (124, 46)]
+
+
+def test_incompatible_motion_ports_cannot_be_fixed_by_moving_supports():
+    spec = _folded()
+    spec["points"]["output"]["y"] = spec["points"]["input"]["y"]
+    response = client.post("/api/studio/suggest", json=spec)
+    assert response.status_code == 422 and "travel" in response.json()["detail"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("ratio", [15, 10])
+def test_folded_presets_verify_meshes_and_export_exact_plate(ratio):
+    spec = _folded(ratio)
+    result = client.post("/api/studio/search", json=spec).json()
+    best = result["candidates"][0]
+    assert best["layout"] == "Folded two-lever reducer"
+    data = {"spec": spec, **{k: best[k] for k in ("thickness", "arm", "depth")}}
+    assert client.post("/api/studio/export/dxf", json=data).status_code == 409
+    checked = client.post("/api/studio/verify", json=data).json()
+    assert checked["status"] == "pass", checked["notes"]
+    assert checked["anchors"] == best["anchors"]
+    assert checked["path"] == best["path"]
+    _check_download(data)
+    spec["points"]["a"]["x"] -= 1
+    assert client.post("/api/studio/export/dxf", json=data).status_code == 409
+
+
+def _motion_targets():
+    return {k: v for k, v in _folded().items() if k not in ("kind", "points")}
+
+
+def test_automatic_routes_never_discard_constraints():
+    targets = _motion_targets()
+    motion = {**targets, "input": {"x": 39, "y": 19}, "output": {"x": 13, "y": 34}}
+    # An explicit port must never get silently replaced during automatic layout.
+    for url, data in [
+        ("design", motion),
+        ("design", {**targets, "width": 25}),
+        ("optimize", targets),
+        ("optimize", {**motion, "a": {"x": 50, "y": 20}}),
+        ("optimize", {**motion, "output": motion["input"]}),
+        ("optimize", {**motion, "output": {"x": 1, "y": 20}}),
+    ]:
+        response = client.post("/api/studio/" + url, json=data)
+        assert response.status_code == 422 and response.json()["detail"]
+
+
+def test_restore_recomputes_exact_off_grid_size_without_granting_export():
+    design = {"spec": _folded(), "thickness": 0.5, "arm": 3.817, "depth": 3}
+    response = client.post("/api/studio/restore", json=design)
+    assert response.status_code == 200
+    [candidate] = response.json()["candidates"]
+    assert candidate["arm"] == design["arm"]
+    assert not candidate["verified"]
+    assert client.post("/api/studio/export/dxf", json=design).status_code == 409
+    assert client.post("/api/studio/restore", json={**design, "verified": True}).status_code == 422
+
+
+@pytest.mark.slow
+def test_automatic_folds_require_only_targets_and_can_verify_and_export():
+    targets = _motion_targets()
+    response = client.post("/api/studio/design", json=targets)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["tried"] > result["layouts_tried"] > 1
+    best = result["candidates"][0]
+    assert best["layout"] == "Folded two-lever reducer"
+    assert best["status"] == "candidate"
+    assert 0 < best["footprint_mm2"] < targets["width"] * targets["height"]
+    data = {
+        "spec": dict(targets, points=best["points"], kind="auto"),
+        **{k: best[k] for k in ("thickness", "arm", "depth")},
+    }
+    restored = client.post("/api/studio/restore", json=data).json()["candidates"][0]
+    assert restored["composition"] == best["composition"]
+    checked = client.post("/api/studio/verify", json=data).json()
+    assert checked["status"] == "pass", checked["notes"]
+    assert checked["path"] == best["path"]
+    _check_download(data)
+
+
+def test_mirrored_handoff_draws_the_same_lever_in_builder():
+    import json
+
+    spec = _folded()
+    for point in spec["points"].values():
+        point["x"] = spec["width"] - point["x"]
+    selection = studio.Selection(spec=spec, arm=3.82, thickness=0.5, depth=3)
+    comp = selection.build()
+    for lever in (comp.modules[0], comp.modules[-1]):
+        response = client.get(
+            "/api/builder/geometry",
+            params={
+                "module_id": lever.module_id,
+                "x_mm": lever.x_mm,
+                "y_mm": lever.y_mm,
+                "rotation_deg": lever.rotation_deg,
+                "mirror_x": lever.mirror_x,
+                "params_json": json.dumps(lever.parameters),
+            },
+        )
+        assert response.status_code == 200
+        xs = [x for ring in response.json()["outline"] for x, _ in ring]
+        if lever.rotation_deg == 0:
+            assert max(xs) == pytest.approx(spec["points"]["input"]["x"])
+        else:
+            assert max(xs) == pytest.approx(spec["points"]["output"]["x"])

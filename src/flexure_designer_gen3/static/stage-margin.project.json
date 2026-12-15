@@ -1,0 +1,62 @@
+{
+  "format": "flexure-designer-stage",
+  "version": 1,
+  "spec": {
+    "width": 130.0,
+    "height": 60.0,
+    "fixed": "bottom",
+    "family": "inclined",
+    "orientation": "explore",
+    "input_angle": 0.0,
+    "return_angle": 0.0,
+    "pair_path": "crank",
+    "crank_direction": "auto",
+    "pair_seats": "guided",
+    "stack_angle": 45.0,
+    "max_stack_side": 2.0,
+    "mismatch_pct": 0.0,
+    "guidance": "auto",
+    "drive": "piezo",
+    "depth": 4.0,
+    "stroke": 0.02,
+    "ratio": 0.3333333333333333,
+    "tolerance": 10.0,
+    "min_web": 0.2,
+    "max_force": 100.0,
+    "max_drift": 5.0,
+    "max_input_drift": 5.0,
+    "max_stress": 750.0,
+    "min_cross": 5.0,
+    "min_rotation": 1500.0,
+    "min_z": 0.5,
+    "max_tilt": 100.0,
+    "max_bow": 1.0,
+    "max_spread": 25.0,
+    "payload_n": 0.0,
+    "max_seat_rotation": 0.0,
+    "max_seat_skew": 1.0,
+    "stack_length": 30.0,
+    "stack_width": 6.0,
+    "stack_k": 40000.0,
+    "preload": 20.0,
+    "interfaces": null
+  },
+  "selected": "0ca6592b4098ea73510e",
+  "slottedPlate": {
+    "id": "0ca6592b4098ea73510e",
+    "kerf": 0.25,
+    "objective": "rotation",
+    "scope": "explore",
+    "variant": {
+      "profile": {
+        "radius": 0.16,
+        "gap": 0.65,
+        "neck_fraction": 0.175,
+        "waist_floor": 0.21,
+        "center_width": 3.35
+      },
+      "layout": "c2643408e0cd4ca8be9a",
+      "angle_delta": 0.0
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "tree": {
+    "type": "node",
+    "op": "mirror",
+    "outer": {
+      "type": "node",
+      "op": "nest_chained",
+      "outer": {
+        "type": "leaf",
+        "kind": "lever",
+        "params": {
+          "blade_len_mm": 0.0,
+          "blade_t_mm": 0.0,
+          "span_mm": 0.0,
+          "motion_axis": "x",
+          "input_arm_mm": 100.0,
+          "output_arm_mm": 1.04,
+          "hinge_len_mm": 8.0,
+          "hinge_t_mm": 0.9
+        },
+        "label": "reducer_lever"
+      },
+      "inner": {
+        "type": "node",
+        "op": "nest_chained",
+        "outer": {
+          "type": "leaf",
+          "kind": "compound_parallelogram",
+          "params": {
+            "blade_len_mm": 12.0,
+            "blade_t_mm": 1.0,
+            "span_mm": 16.0,
+            "motion_axis": "y",
+            "input_arm_mm": 12.0,
+            "output_arm_mm": 0.9,
+            "hinge_len_mm": 12.0,
+            "hinge_t_mm": 0.0
+          },
+          "label": "final_compound"
+        },
+        "inner": {
+          "type": "leaf",
+          "kind": "guide",
+          "params": {
+            "blade_len_mm": 20.0,
+            "blade_t_mm": 0.85,
+            "span_mm": 10.0,
+            "motion_axis": "y",
+            "input_arm_mm": 0.0,
+            "output_arm_mm": 0.0,
+            "hinge_len_mm": 0.0,
+            "hinge_t_mm": 0.0
+          },
+          "label": "cleaner"
+        },
+        "coupler_len_mm": 16.0,
+        "coupler_t_mm": 0.85,
+        "fold_deg": 0.0,
+        "lateral_offset_mm": -9.0,
+        "label": "cg"
+      },
+      "coupler_len_mm": 12.0,
+      "coupler_t_mm": 0.85,
+      "fold_deg": 0.0,
+      "lateral_offset_mm": 0.0,
+      "label": "lcg"
+    },
+    "inner": null
+  }
+}

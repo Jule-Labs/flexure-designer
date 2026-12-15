@@ -1,0 +1,287 @@
+"use strict";
+
+const freeformProject = (() => {
+  const analysisFields = [
+    "modal-payload-kg", "rb-process", "rq-payload", "rq-min-hz", "rq-min-cyc", "rq-max-stress",
+    "rq-min-yield", "rq-R", "dt-actuator", "dt-sensor", "dt-out-res", "dt-min-bw", "dt-sf",
+    "dt-act-force", "dt-act-stroke", "dt-act-res", "dt-sen-range", "dt-sen-res", "fab-technique",
+  ];
+  const sourceKinds = ["freeform", "stage", "studio", "interfaces", "sketch", "import", "example", "generated"];
+  const checkNames = ["validation", "preview", "yield", "requirements", "drivetrain", "plateRatio",
+    "tuning", "tuningPlate", "interfaces"];
+  let source = null;
+  let history = {};
+  let archived = {};
+  const checked = new Map();
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const object = value => !!value && typeof value === "object" && !Array.isArray(value);
+  const validId = value => typeof value === "string" && value.length > 0 && !/[^\w.:-]/.test(value) &&
+    !Object.hasOwn(Object.prototype, value);
+  const xy = value => [value.x_mm, value.y_mm].every(Number.isFinite);
+
+  function nextSerial(ids) {
+    let serial = 1;
+    for (const id of ids) {
+      const suffix = Number(/_(\d+)$/.exec(id)?.[1]);
+      if (Number.isSafeInteger(suffix) && suffix < Number.MAX_SAFE_INTEGER) serial = Math.max(serial, suffix + 1);
+    }
+    return serial;
+  }
+
+  function checkComposition(value) {
+    const optionalList = (name, check) => value[name] == null ||
+      (Array.isArray(value[name]) && value[name].every(check));
+    const params = value => object(value) && Object.entries(value).every(([key, val]) =>
+      validId(key) && (Number.isFinite(val) || typeof val === "boolean" ||
+        (typeof val === "string" && /^[\w. -]+$/.test(val))));
+    const acceptable = object(value) && object(value.envelope) &&
+      [value.envelope.width_mm, value.envelope.height_mm].every(n => Number.isFinite(n) && n > 0) &&
+      (value.label == null || typeof value.label === "string") &&
+      ["snap_tolerance_mm", "input_stroke_tolerance_frac"].every(key => value[key] == null || Number.isFinite(value[key])) &&
+      Array.isArray(value.modules) && value.modules.every(module => object(module) &&
+        validId(module.instance_id) && validId(module.module_id) && xy(module) &&
+        (module.rotation_deg == null || Number.isFinite(module.rotation_deg)) &&
+        (module.label == null || typeof module.label === "string") &&
+        params(module.parameters) &&
+        (module.extra_snap_points == null || (Array.isArray(module.extra_snap_points) &&
+          module.extra_snap_points.every(point => object(point) && validId(point.id) &&
+            [point.local_x_mm, point.local_y_mm].every(Number.isFinite))))) &&
+      Array.isArray(value.anchors) && value.anchors.every(anchor => object(anchor) && validId(anchor.id) &&
+        ["mount", "input", "output"].includes(anchor.role) && xy(anchor) &&
+        ["force_axis", "motion_axis"].every(key => anchor[key] == null || ["x", "y"].includes(anchor[key])) &&
+        ["max_stroke_mm", "force_n", "parasitic_budget_mm"].every(key => anchor[key] == null || Number.isFinite(anchor[key]))) &&
+      optionalList("groups", group => object(group) && validId(group.id) &&
+        (group.label == null || typeof group.label === "string") &&
+        Array.isArray(group.instance_ids) && group.instance_ids.every(validId)) &&
+      optionalList("connections", connection => object(connection) && validId(connection.from_endpoint) &&
+        validId(connection.to_endpoint) && (connection.via_connector_instance == null || validId(connection.via_connector_instance))) &&
+      optionalList("mounting_holes", hole => object(hole) && validId(hole.id) && xy(hole) &&
+        (hole.diameter_mm == null || Number.isFinite(hole.diameter_mm)));
+    if (!acceptable) throw new Error("The project contains an invalid Freeform composition.");
+  }
+
+  function checkReference(reference) {
+    if (reference == null) return;
+    if (!object(reference) || (reference.path != null && !stageReference.isDrawing(reference)) ||
+        (reference.tuning != null && (!object(reference.tuning.spec) || !validId(reference.tuning.id))) ||
+        (reference.coupled != null && (!Array.isArray(reference.coupled) ||
+          reference.coupled.some(group => !Array.isArray(group) || !group.every(validId))))) {
+      throw new Error("The project contains an invalid stage reference.");
+    }
+  }
+
+  function geometryKey(composition = state.composition) {
+    const {label, groups, modules, ...geometry} = composition;
+    return JSON.stringify({...geometry, modules: modules.map(({label, ...module}) => module)}, (_, value) =>
+      object(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+  }
+
+  function analysisSettings() {
+    const fields = Object.fromEntries(analysisFields.map(id => [id, document.getElementById(id).value]));
+    const inputStrokes = Object.fromEntries(state.composition.anchors
+      .filter(anchor => anchor.role === "input" && Number.isFinite(state.inputStrokes[anchor.id]))
+      .map(anchor => [anchor.id, state.inputStrokes[anchor.id]]));
+    return {...piezoSlider.settings(), fields, inputStroke: state.inputStroke, inputStrokes, realizedProcess: state.realizedProcess};
+  }
+
+  function settings() {
+    return {tuning: freeformTune.save(), analysis: analysisSettings()};
+  }
+
+  function restoreAnalysis(value) {
+    for (const id of analysisFields) {
+      const field = document.getElementById(id);
+      const setting = value?.fields?.[id];
+      if (typeof setting !== "string") continue;
+      if (field.tagName !== "SELECT" || [...field.options].some(option => option.value === setting)) {
+        field.value = setting;
+      }
+    }
+    _dtToggleCustom();
+    state.inputStrokes = Object.fromEntries(state.composition.anchors
+      .filter(anchor => anchor.role === "input" && Number.isFinite(value?.inputStrokes?.[anchor.id]))
+      .map(anchor => {
+        const limit = anchor.max_stroke_mm > 0 ? anchor.max_stroke_mm : 5;
+        return [anchor.id, Math.max(-limit, Math.min(limit, value.inputStrokes[anchor.id]))];
+      }));
+    piezoSlider.configure(value);
+    const slider = document.getElementById("input-slider");
+    slider.value = Number.isFinite(value?.inputStroke) ? value.inputStroke : 0;
+    state.inputStroke = slider.valueAsNumber;
+    document.getElementById("slider-readout").textContent =
+      (state.inputStroke >= 0 ? "+" : "") + state.inputStroke.toFixed(piezoSlider.source() ? 5 : 3);
+    if (["wire_edm", "fdm"].includes(value?.realizedProcess)) state.realizedProcess = value.realizedProcess;
+  }
+
+  function rememberSource(kind, extra = {}) {
+    source = copy({
+      kind, composition: state.composition, interfaceBrief: interfaceEditor.save(),
+      reference: stageReference.capture(), settings: settings(), ...extra,
+    });
+    updateStatus();
+  }
+
+  function reset() {
+    forceDesign.reset();
+    source = null;
+    history = {};
+    archived = {};
+    checked.clear();
+    updateStatus();
+  }
+
+  function capture() {
+    return copy({
+      composition: state.composition, source, reference: stageReference.capture(), settings: settings(),
+      interfaceBrief: interfaceEditor.save(), analysis: {history, archived},
+      forceStudy: forceDesign.capture(),
+    });
+  }
+
+  function record(name, inputs, result, composition = state.composition) {
+    history[name] = copy({inputs, result});
+    checked.set(name, geometryKey(composition));
+    if (name === "validation") {
+      if (source && !comparisonNeeded() &&
+          (source.analysis?.validation?.inputs?.payload_kg ?? inputs.payload_kg) === inputs.payload_kg) {
+        source.analysis ??= {};
+        source.analysis.validation = history.validation;
+      }
+      updateStatus();
+    }
+  }
+
+  function hasTransferredChecks() {
+    return !!(source?.reference || source?.pointSource || source?.interfaceSearch);
+  }
+
+  function comparisonNeeded() {
+    return !!source && (geometryKey() !== geometryKey(source.composition));
+  }
+
+  function validationPayload() {
+    const value = document.getElementById("modal-payload-kg").valueAsNumber;
+    return Number.isFinite(value) && value >= 0 ? value : 0.5;
+  }
+
+  function validationCurrent() {
+    return checked.get("validation") === geometryKey() &&
+      history.validation?.inputs?.payload_kg === validationPayload();
+  }
+
+  function updateStatus() {
+    const label = document.getElementById("stage-project-status");
+    if (label && stageReference.active()) {
+      label.textContent = comparisonNeeded() ? "Edited · original checks need review" : "Original stage retained";
+    }
+    const validationStatus = document.getElementById("project-validation-status");
+    validationStatus.hidden = !(history.validation || archived.validation) || validationCurrent();
+  }
+
+  function describe() {
+    const changed = comparisonNeeded();
+    const briefEdited = !!source && JSON.stringify(source.interfaceBrief) !== JSON.stringify(interfaceEditor.save());
+    const metrics = [{label: "Builder validation", value: validationCurrent() ? "Current geometry" :
+      history.validation || archived.validation ? "Historical · rerun validation" : "Awaiting validation"}];
+    if (source?.reference?.path) {
+      metrics.push({label: "Original plate", value: "Contour and actuator pockets retained"},
+        {label: "Stage checks", value: source.reference.tuning
+          ? "Plate comparison supports linked thickness changes. Landings, outline and actuator definitions remain source geometry."
+          : "Only the reference drawing and its stage settings transfer."});
+    }
+    if (source?.pointSource || source?.interfaceSearch) {
+      metrics.push({label: "Source checks", value: "Point and beam estimates describe the source. Plate fit and stiffness checks require a new model."});
+    }
+    if (briefEdited) metrics.push({label: "Interfaces", value: "Brief edited"});
+    const records = Object.keys({...archived, ...history}).length;
+    if (records) metrics.push({label: "Saved analyses", value: `${records} check records`});
+    return {
+      name: state.composition.label || source?.reference?.name || "Freeform design",
+      status: changed ? hasTransferredChecks() ? "Edited · source checks need review" :
+        "Edited" : briefEdited ? "Brief edited" : source ? "Source retained" : "Editable composition",
+      metrics,
+    };
+  }
+
+  function forkSource() {
+    if (!source) return null;
+    return copy({
+      composition: source.composition, source, reference: source.reference,
+      settings: source.settings, interfaceBrief: source.interfaceBrief, analysis: {archived: source.analysis ?? {}},
+    });
+  }
+
+  async function restore(data) {
+    if (!object(data)) throw new Error("The project is missing Freeform data.");
+    checkComposition(data.composition);
+    checkReference(data.reference);
+    if (data.source != null) {
+      if (!object(data.source) || !sourceKinds.includes(data.source.kind)) throw new Error("The Freeform source is invalid.");
+      checkComposition(data.source.composition);
+      checkReference(data.source.reference);
+    }
+
+    const project = copy(data);
+    _loadCompositionIntoState(project.composition, {deferChecks: true});
+    source = project.source ?? null;
+    stageReference.restore(project.reference);
+    interfaceEditor.restore(project.interfaceBrief);
+    freeformTune.restore(project.settings?.tuning);
+    forceDesign.restore(project.forceStudy);
+    restoreAnalysis(project.settings?.analysis);
+    const records = {...project.analysis?.archived, ...project.analysis?.history};
+    archived = Object.fromEntries(checkNames.filter(key => object(records[key])).map(key => [key, records[key]]));
+    state.nextGroupCounter = nextSerial(state.composition.groups.map(group => group.id));
+    nextInstanceCounter = nextSerial(state.composition.modules.map(module => module.instance_id));
+    updateStatus();
+    sizeViewport();
+    redraw();
+    renderRightPane();
+    if (state.composition.modules.length) {
+      schedulePrbm();
+      if (!stageReference.editable() || state.composition.anchors.some(anchor => anchor.role === "input")) {
+        runValidate().catch(error => console.warn("Validation failed:", error));
+      }
+    }
+  }
+
+  function setThickness(instanceId, mm) {
+    if (!Number.isFinite(mm) || mm <= 0) throw new Error("Enter a positive thickness in millimetres.");
+    const coupled = stageReference.source()?.coupled ?? source?.reference?.coupled ?? [];
+    const ids = new Set([instanceId]);
+    let size;
+    do {
+      size = ids.size;
+      for (const group of coupled) {
+        if (group.some(id => ids.has(id))) group.forEach(id => ids.add(id));
+      }
+    } while (ids.size > size);
+    const modules = state.composition.modules.filter(module => ids.has(module.instance_id));
+    const gauge = module => module.module_id === "fixed_guided_blade" ? "thickness_mm" :
+      module.module_id === "notch_hinge" ? "notch_thickness_mm" : null;
+    if (!modules.length || modules.length !== ids.size || modules.some(module => !gauge(module))) {
+      throw new Error("The selected flexure or a linked partner is missing.");
+    }
+    const locked = new Set(freeformTune.save().locked);
+    if (modules.some(module => locked.has(module.instance_id))) throw new Error("Unlock the linked flexures in Tune flexures before editing.");
+    if (modules.every(module => module.parameters[gauge(module)] === mm)) return false;
+    pushHistory();
+    for (const module of modules) module.parameters[gauge(module)] = mm;
+    state.editJustHappened = true;
+    _afterHistoryRestore();
+    return true;
+  }
+
+  function drawMap(map, select) {
+    return freeformTune.drawFlexureMap(map, "Select a flexure to edit", (id, hit) => {
+      hit.onclick = () => select(id);
+    });
+  }
+
+  function register() {
+    document.getElementById("modal-payload-kg").addEventListener("input", updateStatus);
+    flexureWorkspace.registerProject({capture, restore, describe, forkSource, setThickness, drawMap});
+  }
+
+  return {register, rememberSource, reset, record, geometryKey, updateStatus, validationPayload};
+})();

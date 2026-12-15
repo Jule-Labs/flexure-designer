@@ -1,0 +1,109 @@
+project:
+  name: bridge-amplifier
+  description: >
+    Bridge-type displacement amplifier reference geometry.
+    A vertical actuator force at the central pad is converted, via two
+    diagonal compliant bridges, into horizontal motion at the right-side
+    output platform. Mirrored on the left by symmetry. Target amplification
+    ratio: 3x (so 0.1 mm input stroke yields 0.3 mm output stroke).
+
+    NOTE: this YAML is a v1.3 reference target — the GA cannot yet evolve
+    bridge-amplifier topologies via cut-set encoding (that's v1.4 territory
+    once MechanismGraph + topology parser ship). This file exists so the
+    spec validator and renderer can be exercised against an amplifier-class
+    geometry before the optimizer can solve it.
+
+units: mm
+
+plate:
+  outline: [[0, 0], [80, 0], [80, 40], [0, 40]]
+  thickness: 5
+  material:
+    name: steel
+    young_modulus_gpa: 200
+    poisson_ratio: 0.30
+    yield_mpa: 250
+
+regions:
+  fixed_mount:
+    shape: rectangle
+    xy: [35, 0]
+    size: [10, 8]
+  moving_platform:
+    shape: rectangle
+    xy: [60, 16]
+    size: [18, 8]
+  actuator_pad:
+    shape: rectangle
+    xy: [35, 18]
+    size: [10, 4]
+  actuator_allowed_area:
+    shape: rectangle
+    xy: [6, 24]
+    size: [18, 8]
+
+symmetry:
+  mirror_axis: y
+  at_x: 40
+
+fab:
+  method: wire_edm
+  min_web_thickness: 0.5
+  min_cut_radius: 0.1
+
+motion:
+  intended_dof: x
+  actuator_dof: y
+  target_stroke: 0.3
+  max_actuator_force_n: 10
+  amplification_ratio: 3.0
+
+fitness:
+  parasitic_ratio_min: 50
+  yield_safety_factor: 1.5
+  weights:
+    parasitic_ratio_log: 0.5
+    stroke_achievement: 1.5
+    stress_margin: 0.5
+    amplification: 2.0
+    rotational_stiffness_log: 0.3
+
+optimizer:
+  population: 30
+  generations: 15
+  mutation_rate: 0.3
+  crossover_rate: 0.6
+  workers: auto
+
+# Pipeline: FEA primary scoring (mechanism-level physics, ground-truth oracle)
+# with BCM as a fast validation_only sanity check on top-3 candidates.
+#
+# BCM cannot be primary scoring: it treats each neck as an independent
+# fixed-guided beam in parallel, which is a heuristic, not a graph-level
+# mechanism solve. Until BCM does proper kinetostatic assembly it stays
+# secondary. PRBM multi-body doesn't yet handle 6-body graphs, so we
+# skip it for the bridge case.
+pipeline:
+  evaluators:
+    - method: fea
+      enabled: true
+      score_weight: 1.0
+      validation_only: false
+      target_mesh_size: 4.0
+    - method: bcm
+      enabled: true
+      score_weight: 0.0
+      validation_only: true
+      promote_top_n: 3
+  parser_fallback: fea_only
+  seeders:
+    - template: bridge_amplifier_fixed
+      enabled: true
+      count: 10
+      v_angle_deg: 30
+    - template: bridge_amplifier_parametric
+      enabled: true
+      count: 15
+    - template: random
+      enabled: true
+      count: 5

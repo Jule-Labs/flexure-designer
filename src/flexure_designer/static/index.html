@@ -1,0 +1,4330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flexure Designer</title>
+  <script src="https://cdn.jsdelivr.net/npm/js-yaml@4/dist/js-yaml.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: #1a1d27;
+      border-bottom: 1px solid #2d3147;
+      padding: 14px 24px;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    header h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #a78bfa;
+      letter-spacing: -0.3px;
+    }
+
+    header p {
+      color: #64748b;
+      font-size: 13px;
+    }
+
+    .header-titles { display: flex; align-items: baseline; gap: 12px; flex: 1; }
+    .how-it-works {
+      font-size: 12px; color: #94a3b8; background: #11141d;
+      border: 1px solid #2d3147; border-radius: 6px; padding: 4px 10px; max-width: 480px;
+    }
+    .how-it-works > summary {
+      cursor: pointer; color: #a78bfa; font-weight: 600;
+      list-style: none; user-select: none; padding: 2px 0;
+    }
+    .how-it-works > summary::-webkit-details-marker { display: none; }
+    .how-it-works ol { margin: 6px 0 4px 20px; padding: 0; }
+    .how-it-works li { margin: 2px 0; line-height: 1.45; }
+
+    /* ---- Hero metrics tiles ---- */
+    #hero-metrics { display: none; gap: 12px; margin: 6px 0 12px; }
+    #hero-metrics.visible { display: flex; }
+    .hero-tile {
+      flex: 1; background: #11141d; border: 1px solid #2d3147;
+      border-left: 4px solid #4b5563; border-radius: 8px; padding: 14px 16px; min-width: 0;
+    }
+    .hero-tile.good { border-left-color: #22c55e; background: #0f1c14; }
+    .hero-tile.warn { border-left-color: #eab308; background: #1c180c; }
+    .hero-tile.bad  { border-left-color: #ef4444; background: #1c1014; }
+    .hero-label {
+      font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+      color: #94a3b8; font-weight: 600; margin-bottom: 6px;
+    }
+    .hero-value {
+      font-size: 36px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.05;
+      color: #f8fafc; font-variant-numeric: tabular-nums;
+    }
+    .hero-tile.good .hero-value { color: #6ee7a8; }
+    .hero-tile.warn .hero-value { color: #fcd34d; }
+    .hero-tile.bad  .hero-value { color: #fca5a5; }
+    .hero-sub { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+
+    /* ---- Demo toast ---- */
+    #demo-toast {
+      position: fixed; top: 16px; right: 16px;
+      background: #1e293b; border: 1px solid #6366f1; color: #e0e7ff;
+      padding: 10px 14px; border-radius: 6px; font-size: 13px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.4); z-index: 9999; display: none;
+    }
+    #demo-toast.visible { display: block; }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 460px 1fr;
+      gap: 0;
+      min-height: 0;
+    }
+
+    .left-pane {
+      border-right: 1px solid #2d3147;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .right-pane {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    /* ---- Section headers ---- */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 220px;
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-family: "Fira Code", "Cascadia Code", monospace;
+      font-size: 11px;
+      line-height: 1.6;
+      padding: 10px;
+      resize: vertical;
+    }
+
+    textarea:focus { outline: none; border-color: #6366f1; }
+
+    .params-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    input[type=number] {
+      width: 100%;
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 5px;
+      color: #e2e8f0;
+      padding: 6px 8px;
+      font-size: 13px;
+    }
+
+    input[type=number]:focus { outline: none; border-color: #6366f1; }
+
+    input[type=range] {
+      width: 100%;
+      accent-color: #6366f1;
+      cursor: pointer;
+    }
+
+    input[type=checkbox] {
+      accent-color: #6366f1;
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    select {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 5px;
+      color: #e2e8f0;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    select:focus { outline: none; border-color: #6366f1; }
+
+    button#start-btn {
+      background: #6366f1;
+      border: none;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 20px;
+      cursor: pointer;
+      transition: background 0.15s;
+      width: 100%;
+    }
+
+    button#start-btn:hover { background: #4f46e5; }
+    button#start-btn:disabled { background: #374151; color: #6b7280; cursor: not-allowed; }
+
+    /* ---- Pipeline config panel ---- */
+    #pipeline-config-panel {
+      background: #141620;
+      border: 1px solid #2d3147;
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .pipeline-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .pipeline-section-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .btn-small {
+      background: #1e2233;
+      border: 1px solid #3d4263;
+      border-radius: 5px;
+      color: #a78bfa;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      cursor: pointer;
+      transition: background 0.1s;
+      white-space: nowrap;
+    }
+
+    .btn-small:hover { background: #2a2f4a; }
+
+    .btn-danger {
+      color: #f87171;
+      border-color: #4a2525;
+    }
+
+    .btn-danger:hover { background: #2a1a1a; }
+
+    /* Evaluator rows */
+    .evaluator-list, .seeder-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .evaluator-row, .seeder-row {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 6px;
+      padding: 8px 10px;
+      cursor: grab;
+      user-select: none;
+      transition: border-color 0.1s;
+    }
+
+    .evaluator-row:hover, .seeder-row:hover { border-color: #4a4f72; }
+    .evaluator-row.drag-over { border-color: #6366f1; border-style: dashed; }
+
+    .evaluator-row-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .drag-handle {
+      color: #4b5563;
+      font-size: 14px;
+      cursor: grab;
+      padding: 0 2px;
+      line-height: 1;
+    }
+
+    .method-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .method-badge.fea { background: #1e3a5f; color: #60a5fa; }
+    .method-badge.prbm { background: #2d1f4a; color: #c084fc; }
+
+    .evaluator-row-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .ctrl-group .ctrl-label { white-space: nowrap; }
+
+    .weight-value {
+      font-size: 11px;
+      color: #e2e8f0;
+      width: 26px;
+      text-align: center;
+    }
+
+    .weight-slider { width: 70px; }
+
+    .promote-n-input {
+      width: 46px;
+      padding: 3px 5px;
+      font-size: 11px;
+    }
+
+    /* Parser fallback radios */
+    .fallback-group {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin: 6px 0;
+    }
+
+    .fallback-group label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: #94a3b8;
+      text-transform: none;
+      letter-spacing: 0;
+      cursor: pointer;
+      margin-bottom: 0;
+    }
+
+    /* Refresh hint */
+    .yaml-sync-hint {
+      font-size: 11px;
+      color: #4b5563;
+      font-style: italic;
+    }
+
+    /* ---- Designer panel ---- */
+    #designer-panel {
+      background: #141620;
+      border: 1px solid #2d3147;
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .designer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .designer-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: #94a3b8;
+      white-space: nowrap;
+    }
+
+    .validation-pill {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 2px 8px;
+      border: 1px solid #374151;
+      background: #1a1d27;
+      color: #94a3b8;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      font-size: 10px;
+    }
+
+    .validation-pill.ok { color: #6ee7b7; border-color: #14532d; background: #10261b; }
+    .validation-pill.checking { color: #fbbf24; border-color: #5f4b14; background: #251f0f; }
+    .validation-pill.error { color: #fca5a5; border-color: #6b2525; background: #2a1717; }
+    .validation-pill.unavailable { color: #cbd5e1; border-color: #475569; background: #1c2430; }
+
+    /* Feasibility advisor (spec-time physics check) */
+    .feasibility-panel {
+      display: none;
+      margin: 8px 0 6px 0;
+      padding: 8px 10px;
+      border: 1px solid #374151;
+      border-radius: 6px;
+      background: #161924;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .feasibility-panel.visible { display: block; }
+    .feasibility-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+    }
+    .feasibility-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+      flex-shrink: 0;
+    }
+    .feasibility-panel.green   .feasibility-dot { background: #22c55e; }
+    .feasibility-panel.yellow  .feasibility-dot { background: #facc15; }
+    .feasibility-panel.red     .feasibility-dot { background: #ef4444; }
+    .feasibility-panel.unknown .feasibility-dot { background: #6b7280; }
+    .feasibility-panel.green   { border-color: #14532d; background: #0f1d18; }
+    .feasibility-panel.yellow  { border-color: #5f4b14; background: #1f1a0f; }
+    .feasibility-panel.red     { border-color: #6b2525; background: #1f1414; }
+    .feasibility-panel.unknown { border-color: #374151; background: #131722; }
+    .feasibility-stroke {
+      color: #94a3b8;
+      font-weight: 400;
+      margin-left: 4px;
+    }
+    .feasibility-suggestions {
+      margin: 4px 0 0 16px;
+      padding: 0;
+      color: #cbd5e1;
+    }
+    .feasibility-suggestions li { margin: 2px 0; }
+
+    .designer-stage {
+      background: #141620;
+      border: 1px solid #2d3147;
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .designer-stage-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .designer-viewport {
+      background: #0f1117;
+      border: 1px solid #2d3147;
+      border-radius: 6px;
+      min-height: min(62vh, 620px);
+      aspect-ratio: 1.35 / 1;
+      overflow: hidden;
+    }
+
+    #designer-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .designer-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    details.designer-section {
+      border-top: 1px solid #24293d;
+      padding-top: 8px;
+    }
+
+    details.designer-section:first-child {
+      border-top: none;
+      padding-top: 0;
+    }
+
+    .designer-section-title {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.55px;
+      margin-bottom: 8px;
+    }
+
+    .designer-section-title::-webkit-details-marker { display: none; }
+
+    .designer-section-title::after {
+      content: "▾";
+      color: #64748b;
+      font-size: 10px;
+      transition: transform 0.12s;
+    }
+
+    details.designer-section:not([open]) .designer-section-title::after {
+      transform: rotate(-90deg);
+    }
+
+    .help-block { font-size: 12px; color: #94a3b8; line-height: 1.55; }
+    .help-block h4 {
+      margin: 10px 0 4px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #cbd5e1;
+    }
+    .help-block ul { margin: 4px 0 8px 16px; padding: 0; }
+    .help-block li { margin: 2px 0; }
+    .help-block code {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 3px;
+      padding: 0 4px;
+      font-family: "Fira Code", monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .help-block kbd {
+      display: inline-block;
+      padding: 0 4px;
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 3px;
+      font-family: "Fira Code", monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    .designer-grid {
+      display: grid;
+      gap: 6px;
+    }
+
+    .designer-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .designer-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .designer-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+    .mini-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .mini-field label {
+      margin: 0;
+      font-size: 10px;
+      letter-spacing: 0.45px;
+    }
+
+    .mini-field input,
+    .mini-field select {
+      width: 100%;
+      min-width: 0;
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 5px;
+      color: #e2e8f0;
+      padding: 5px 7px;
+      font-size: 12px;
+    }
+
+    .mini-field input:focus,
+    .mini-field select:focus {
+      outline: none;
+      border-color: #6366f1;
+    }
+
+    .region-block {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 6px;
+      padding: 8px;
+    }
+
+    .region-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .region-name {
+      font-size: 11px;
+      font-weight: 700;
+      color: #cbd5e1;
+      text-transform: uppercase;
+      letter-spacing: 0.45px;
+    }
+
+    .region-shape {
+      min-width: 92px;
+    }
+
+    .hole-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hole-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+      gap: 6px;
+      align-items: end;
+    }
+
+    .mini-button-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .validation-errors {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #fca5a5;
+    }
+
+    .validation-errors ul {
+      margin-top: 6px;
+      padding-left: 16px;
+    }
+
+    .validation-errors li + li {
+      margin-top: 4px;
+    }
+
+    .designer-note {
+      font-size: 11px;
+      color: #64748b;
+    }
+
+    .designer-draggable {
+      cursor: move;
+    }
+
+    .designer-draggable:hover {
+      filter: brightness(1.18);
+    }
+
+    /* ---- Region resize handles (corners of selected rect region) ---- */
+    .region-corner {
+      fill: #0f1117;
+      stroke: #cbd5e1;
+      stroke-width: 0.18;
+      cursor: nwse-resize;
+    }
+    .region-corner.ne, .region-corner.sw { cursor: nesw-resize; }
+
+    /* ---- Force/motion/stiff arrows (canvas overlay) ---- */
+    /* Shafts are visual only — clicks pass through to region beneath.
+       Drag via the .arrow-handle circles instead. */
+    .arrow-shaft.force  { stroke: #ef4444; stroke-width: 0.4; pointer-events: none; }
+    .arrow-shaft.motion { stroke: #22c55e; stroke-width: 0.22; pointer-events: none; }
+    .arrow-shaft.stiff  {
+      stroke: #60a5fa;
+      stroke-width: 0.18;
+      stroke-dasharray: 0.6,0.4;
+      opacity: 0.85;
+      pointer-events: none;
+    }
+    .arrow-handle {
+      fill: #141620;
+      stroke: currentColor;
+      stroke-width: 0.15;
+      cursor: grab;
+    }
+    .arrow-handle:hover { fill: currentColor; }
+    .arrow-handle:active { cursor: grabbing; }
+    .arrow-handle.force  { color: #ef4444; }
+    .arrow-handle.motion { color: #22c55e; }
+    .arrow-label {
+      font-family: "Fira Code", "Cascadia Code", monospace;
+      pointer-events: none;
+      text-anchor: middle;
+    }
+    .arrow-label.force  { fill: #ef4444; }
+    .arrow-label.motion { fill: #22c55e; }
+    .arrow-label.stiff  { fill: #60a5fa; }
+
+    /* Designer viewport overlay legend + HUD */
+    .designer-viewport { position: relative; }
+    #designer-legend {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      background: rgba(20, 22, 32, 0.85);
+      border: 1px solid #2d3147;
+      border-radius: 5px;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.55;
+      pointer-events: none;
+      z-index: 2;
+    }
+    #designer-legend .swatch {
+      display: inline-block;
+      width: 14px;
+      height: 3px;
+      vertical-align: middle;
+      margin-right: 6px;
+      border-radius: 1px;
+    }
+    #designer-legend kbd {
+      display: inline-block;
+      padding: 0 4px;
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 3px;
+      font-family: "Fira Code", monospace;
+      font-size: 10px;
+      color: #cbd5e1;
+    }
+    #designer-hud {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      background: rgba(20, 22, 32, 0.85);
+      border: 1px solid #2d3147;
+      border-radius: 5px;
+      padding: 5px 9px;
+      font-size: 11px;
+      color: #94a3b8;
+      font-family: "Fira Code", monospace;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .region.error-flash {
+      filter: drop-shadow(0 0 4px rgba(248, 113, 113, 0.7));
+    }
+
+    @media (max-width: 1100px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      .left-pane {
+        border-right: none;
+        border-bottom: 1px solid #2d3147;
+      }
+    }
+
+    @media (max-width: 740px) {
+      .designer-grid.cols-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .designer-grid.cols-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* ---- Right pane: status / chart ---- */
+    .status-box {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .status-line {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 5px;
+    }
+
+    .status-line span {
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+
+    #score-display {
+      font-size: 22px;
+      font-weight: 700;
+      color: #a78bfa;
+      margin: 4px 0 2px;
+    }
+
+    .chart-container {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .chart-container h3 {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .legend-dot {
+      width: 20px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    #chart-svg {
+      width: 100%;
+      height: 160px;
+      display: block;
+    }
+
+    /* ---- Evaluator breakdown ---- */
+    .breakdown-container {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .breakdown-container h3 {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 12px;
+    }
+
+    #score-bar-chart-svg {
+      width: 100%;
+      height: 130px;
+      display: block;
+      margin-bottom: 10px;
+    }
+
+    .evaluator-detail {
+      border-top: 1px solid #2d3147;
+      padding: 8px 0 2px;
+      cursor: pointer;
+    }
+
+    .evaluator-detail-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+
+    .evaluator-detail-header:hover { color: #e2e8f0; }
+
+    .evaluator-detail-name {
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .evaluator-detail-score {
+      font-weight: 700;
+      color: #a78bfa;
+    }
+
+    .evaluator-detail-body {
+      display: none;
+      margin-top: 6px;
+    }
+
+    .evaluator-detail-body.open { display: block; }
+
+    .breakdown-dl {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 3px 14px;
+      font-size: 12px;
+    }
+
+    .breakdown-dl dt { color: #64748b; }
+    .breakdown-dl dd { color: #e2e8f0; margin: 0; font-family: monospace; }
+
+    /* ---- Result area ---- */
+    .result-container {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .result-container h3 {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+    }
+
+    #result-svg-container svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 4px;
+    }
+
+    .download-links {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .download-links a {
+      background: #1e2233;
+      border: 1px solid #2d3147;
+      color: #a78bfa;
+      padding: 6px 12px;
+      border-radius: 6px;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+
+    .download-links a:hover { background: #2a2f4a; }
+
+    #error-box {
+      background: #2d1b1b;
+      border: 1px solid #6b2525;
+      border-radius: 8px;
+      padding: 12px;
+      color: #fca5a5;
+      font-size: 13px;
+      display: none;
+    }
+
+    #idle-hint {
+      color: #4b5563;
+      font-size: 13px;
+      text-align: center;
+      padding: 40px 0;
+    }
+
+    .divider {
+      border: none;
+      border-top: 1px solid #2d3147;
+      margin: 4px 0;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-titles">
+    <h1>Flexure Designer</h1>
+    <p>Topology-aware compliant mechanism design via evolutionary search</p>
+    <nav style="display:flex;gap:4px;margin-left:12px;">
+      <a href="/gen2/" style="color:#94a3b8;text-decoration:none;font-size:12px;padding:3px 8px;border-radius:4px;border:1px solid #2d3147;">Gen 2</a>
+      <a href="/v2a/" style="color:#94a3b8;text-decoration:none;font-size:12px;padding:3px 8px;border-radius:4px;border:1px solid #2d3147;">V2(a)</a>
+      <a href="/gen3/" style="color:#a78bfa;text-decoration:none;font-size:12px;padding:3px 8px;border-radius:4px;border:1px solid #4c1d95;font-weight:600;">Gen 3</a>
+      <a href="/gen3/about" style="color:#94a3b8;text-decoration:none;font-size:12px;padding:3px 8px;border-radius:4px;border:1px solid #2d3147;">About</a>
+    </nav>
+  </div>
+  <details class="how-it-works">
+    <summary>How it works</summary>
+    <ol>
+      <li><b>Define a spec</b> — plate, regions, motion target, force.</li>
+      <li><b>GA evolves cuts</b> — mutates the geometry across generations.</li>
+      <li><b>FEA verifies physics</b> — stroke, stiffness, peak stress.</li>
+      <li><b>Oracle ranks</b> — feasibility first, then composite score.</li>
+    </ol>
+  </details>
+</header>
+
+<main>
+  <!-- ================================================================== LEFT PANE -->
+  <div class="left-pane">
+
+    <!-- Pipeline Config Panel -->
+    <div id="pipeline-config-panel">
+      <div class="pipeline-section-head">
+        <span class="pipeline-section-title">Pipeline Config</span>
+        <button class="btn-small" id="refresh-from-yaml-btn" title="Re-parse YAML and update panel">Refresh from YAML</button>
+      </div>
+
+      <!-- Evaluators -->
+      <div class="section-header" style="margin-bottom:4px">
+        <span class="section-title" style="font-size:10px">Evaluators</span>
+        <button class="btn-small" id="add-evaluator-btn">+ Add</button>
+      </div>
+      <div class="evaluator-list" id="evaluator-list"></div>
+
+      <!-- Parser fallback -->
+      <div style="margin-bottom:8px">
+        <div class="section-title" style="font-size:10px;margin-bottom:4px">Parser Fallback</div>
+        <div class="fallback-group" id="fallback-group">
+          <label><input type="radio" name="parser_fallback" value="penalty" /> Penalty</label>
+          <label><input type="radio" name="parser_fallback" value="fea_only" /> FEA only</label>
+          <label><input type="radio" name="parser_fallback" value="hybrid" /> Hybrid</label>
+        </div>
+      </div>
+
+      <!-- Seeders -->
+      <div class="section-header" style="margin-bottom:4px">
+        <span class="section-title" style="font-size:10px">Seeders</span>
+        <button class="btn-small" id="add-seeder-btn">+ Add</button>
+      </div>
+      <div class="seeder-list" id="seeder-list"></div>
+    </div>
+
+    <!-- Designer -->
+    <div id="designer-panel">
+      <div class="designer-head">
+        <span class="pipeline-section-title">Designer</span>
+        <div class="designer-status">
+          <span id="validation-pill" class="validation-pill">Idle</span>
+        </div>
+      </div>
+      <div class="designer-controls" id="designer-controls"></div>
+      <div class="validation-errors" id="validation-errors"></div>
+    </div>
+
+    <!-- YAML Editor -->
+    <div>
+      <div class="section-header">
+        <label for="yaml-input" style="margin-bottom:0">Spec YAML</label>
+        <span class="yaml-sync-hint" id="yaml-sync-hint"></span>
+      </div>
+      <textarea id="yaml-input" spellcheck="false" placeholder="Paste your YAML spec here..."></textarea>
+    </div>
+
+    <!-- Run-time tuning -->
+    <div>
+      <label>Run-time tuning</label>
+      <div>
+        <label for="param-mesh" style="margin-top:0">Mesh size</label>
+        <input type="number" id="param-mesh" value="3.0" min="0.5" max="10" step="0.5" />
+      </div>
+    </div>
+
+    <div id="feasibility-panel" class="feasibility-panel" role="status" aria-live="polite">
+      <div class="feasibility-head">
+        <span class="feasibility-dot"></span>
+        <span id="feasibility-title">Feasibility</span>
+        <span id="feasibility-stroke" class="feasibility-stroke"></span>
+      </div>
+      <ul id="feasibility-suggestions" class="feasibility-suggestions"></ul>
+    </div>
+
+    <div style="display:flex; gap:8px; align-items:center">
+      <button id="start-btn" style="flex:1">Start evolution</button>
+      <select id="preset-select" class="btn-small" title="Load a curated preset spec into the editor"
+              style="max-width:170px">
+        <option value="">Load preset…</option>
+      </select>
+      <button id="demo-btn" class="btn-small" title="Load the toy spec and run with sane defaults">Demo</button>
+    </div>
+  </div>
+
+  <!-- ================================================================== RIGHT PANE -->
+  <div class="right-pane">
+    <div class="designer-stage">
+      <div class="designer-stage-head">
+        <span class="pipeline-section-title">Spec Preview</span>
+      </div>
+      <div class="designer-viewport">
+        <svg id="designer-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="designer-hud"></div>
+        <div id="designer-legend">
+          <div><span class="swatch" style="background:#ef4444"></span>force <span id="legend-force-scale">(drag tip = N)</span></div>
+          <div><span class="swatch" style="background:#22c55e"></span>motion <span id="legend-motion-scale">(drag tip = mm)</span></div>
+          <div title="Blue dashed bars + arc on the moving platform mark parasitic DOFs that should NOT move. Derived from motion.intended_dof (the one DOF that IS supposed to move). The fitness score penalises platforms that move along these stiff axes."><span class="swatch" style="background:#60a5fa"></span>stiff = parasitic DOFs to lock</div>
+          <div style="margin-top:3px"><kbd>g</kbd> grid &middot; <kbd>s</kbd> symmetry &middot; <kbd>Shift</kbd> no-snap &middot; <kbd>Esc</kbd> deselect &middot; <kbd>?</kbd> help</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="idle-hint">Enter a spec and click <strong>Start evolution</strong> to begin.</div>
+
+    <div id="status-area" style="display:none">
+      <div class="status-box">
+        <div class="status-line">Status: <span id="status-text">—</span> · <span id="run-timer" style="color:#94a3b8">00:00</span></div>
+        <div class="status-line">Generation: <span id="gen-text">—</span></div>
+        <div id="score-display">—</div>
+        <div class="status-line" style="margin:0">Best score so far</div>
+        <div id="backend-warning" style="display:none; margin-top:8px; padding:6px 9px; background:#2a1717; border:1px solid #6b2525; border-radius:4px; color:#fca5a5; font-size:12px"></div>
+      </div>
+    </div>
+
+    <div id="chart-area" style="display:none">
+      <div class="chart-container">
+        <h3>Score per generation</h3>
+        <div class="chart-legend" id="chart-legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#a78bfa"></div>
+            <span>Best</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#34d399"></div>
+            <span>Mean</span>
+          </div>
+        </div>
+        <svg id="chart-svg" viewBox="0 0 600 160" preserveAspectRatio="none">
+          <text id="chart-empty" x="300" y="85" text-anchor="middle" fill="#4b5563" font-size="13">Waiting for data…</text>
+          <polyline id="chart-line-best"  points="" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+          <polyline id="chart-line-mean"  points="" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5,3" />
+        </svg>
+      </div>
+    </div>
+
+    <div id="error-box"></div>
+
+    <!-- Per-evaluator score breakdown (shown after run) -->
+    <div id="breakdown-area" style="display:none">
+      <div class="breakdown-container">
+        <h3>Per-Evaluator Score Breakdown</h3>
+        <svg id="score-bar-chart-svg" viewBox="0 0 600 130" preserveAspectRatio="none"></svg>
+        <div id="evaluator-detail-list"></div>
+      </div>
+    </div>
+
+    <div id="result-area" style="display:none">
+      <div class="result-container">
+        <h3>Best Candidate</h3>
+        <div id="hero-metrics">
+          <div class="hero-tile" id="hero-stroke">
+            <div class="hero-label">Stroke</div>
+            <div class="hero-value" id="hero-stroke-value">—</div>
+            <div class="hero-sub" id="hero-stroke-sub">—</div>
+          </div>
+          <div class="hero-tile" id="hero-ratio">
+            <div class="hero-label">Stiffness ratio</div>
+            <div class="hero-value" id="hero-ratio-value">—</div>
+            <div class="hero-sub" id="hero-ratio-sub">off-axis stiffer</div>
+          </div>
+          <div class="hero-tile" id="hero-safety">
+            <div class="hero-label">Stress safety</div>
+            <div class="hero-value" id="hero-safety-value">—</div>
+            <div class="hero-sub" id="hero-safety-sub">safety margin</div>
+          </div>
+        </div>
+        <div id="oracle-verdict" style="display:none; margin:6px 0 10px; padding:10px 12px; border-radius:6px; font-size:12px; line-height:1.45;">
+          <div id="oracle-summary" style="font-weight:600; margin-bottom:6px"></div>
+          <details id="oracle-details" style="margin-top:4px">
+            <summary style="cursor:pointer; color:#94a3b8; font-size:11px; user-select:none">Why?</summary>
+            <ul id="oracle-checks" style="margin:6px 0 0 18px; padding:0; list-style:disc"></ul>
+          </details>
+        </div>
+        <div id="best-ap-line" style="display:none; margin:4px 0 8px; padding:6px 10px; border-radius:5px; background:#0c1a26; border:1px solid #1e3a52; font-size:12px; color:#7dd3fc;">
+          <span style="font-weight:600; letter-spacing:.04em; text-transform:uppercase; font-size:10.5px; margin-right:6px;">GA-picked AP</span>
+          <span id="best-ap-coords" style="color:#bae6fd; font-family:'JetBrains Mono', monospace;">—</span>
+        </div>
+        <div id="engineering-metrics" style="display:none; margin:6px 0 10px; padding:10px 12px; border-radius:6px; background:#0f1422; border:1px solid #1e2a40; font-size:12px;">
+          <div style="font-weight:600; color:#cbd5e1; margin-bottom:8px; letter-spacing:.04em; text-transform:uppercase; font-size:11px">Engineering metrics</div>
+          <div id="engineering-metrics-list" style="display:flex; flex-direction:column; gap:6px"></div>
+        </div>
+        <div id="result-svg-container"></div>
+        <div style="margin:6px 0 4px; font-size:12px; color:#94a3b8; display:flex; align-items:center; gap:8px">
+          <label style="cursor:pointer; user-select:none">
+            <input type="checkbox" id="heatmap-toggle" style="vertical-align:middle; margin-right:4px">
+            Show stress heatmap
+          </label>
+          <span id="heatmap-status" style="color:#6b7280; font-size:11px"></span>
+        </div>
+        <div class="download-links">
+          <a id="dl-svg" href="#">Download SVG</a>
+          <a id="dl-stl" href="#">Download STL</a>
+          <a id="dl-dxf" href="#">Download DXF</a>
+        </div>
+        <div id="before-after-wrap" style="margin-top:14px; display:none">
+          <button type="button" id="before-after-toggle"
+                  style="background:#1e293b; color:#cbd5e1; border:1px solid #2d3147;
+                         border-radius:6px; padding:6px 12px; font-size:12px; cursor:pointer;
+                         letter-spacing:.04em; text-transform:uppercase">
+            Show before / after
+          </button>
+          <div id="before-after-panel" style="display:none; margin-top:10px; padding:12px;
+                                              border:1px solid #2d3147; border-radius:6px;
+                                              background:#0f1422">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+              <div>
+                <div style="font-weight:600; color:#cbd5e1; font-size:11px;
+                            letter-spacing:.04em; text-transform:uppercase; margin-bottom:6px">
+                  Generation 0
+                </div>
+                <div id="before-svg-container"
+                     style="background:#0a0d14; border:1px solid #1e2a40; border-radius:4px;
+                            padding:6px; min-height:120px"></div>
+              </div>
+              <div>
+                <div style="font-weight:600; color:#cbd5e1; font-size:11px;
+                            letter-spacing:.04em; text-transform:uppercase; margin-bottom:6px">
+                  Final
+                </div>
+                <div id="after-svg-container"
+                     style="background:#0a0d14; border:1px solid #1e2a40; border-radius:4px;
+                            padding:6px; min-height:120px"></div>
+              </div>
+            </div>
+            <div id="before-after-score"
+                 style="margin-top:10px; text-align:center; font-size:13px; color:#cbd5e1;
+                        font-weight:600; letter-spacing:.02em"></div>
+          </div>
+        </div>
+        <div id="deform-viewer-wrap" style="margin-top:14px; display:none">
+          <h4 style="margin:8px 0 6px; color:#cbd5e1; font-size:13px; letter-spacing:.04em; text-transform:uppercase">
+            Live deformation
+          </h4>
+          <iframe id="deform-viewer-iframe"
+                  src="about:blank"
+                  style="width:100%; height:520px; border:1px solid #2d3147; border-radius:6px; background:#0f1117"
+                  title="Drag-to-deform result viewer">
+          </iframe>
+          <div style="margin-top:6px; font-size:11px; color:#94a3b8">
+            Drag the moving platform handle to apply a virtual force — the mesh deforms via linear scaling
+            of the FEA displacement field.
+            <a id="deform-viewer-popout" href="#" target="_blank" rel="noopener"
+               style="color:#60a5fa; margin-left:6px">Open in own tab ↗</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="demo-toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // =========================================================
+  // STATE
+  // =========================================================
+  const EXAMPLE_YAML_URL = "/api/example-yaml";
+  let pollTimer = null;
+  let timerInterval = null;
+  let runStartedAt = null;
+  let pollErrorCount = 0;
+  let currentRunId = null;
+  let _specDoc = null;
+
+  // Pipeline panel state — parallel arrays for evaluators and seeders
+  // Mutated by panel widgets; serialised back into YAML.
+  let _evaluators = [];  // [{method, enabled, score_weight, validation_only, promote_top_n}]
+  let _seeders = [];     // [{template, enabled, count}]
+  let _fallback = "penalty";
+
+  // Designer state mirrors the geometry / motion sections of the YAML.
+  let _designerState = null;
+
+  // View state for canvas overlays (grid, symmetry, selection).
+  let _designerView = {
+    showGrid: false,
+    showSymmetry: true,
+    selected: null,         // { kind: 'region', name: 'fixed_mount' } etc.
+    errorRegions: new Set(),
+    errorMessage: "",
+  };
+
+  // Scaling constants for force/motion arrow lengths in plate-coord mm.
+  const FORCE_MM_PER_N  = 4.0;
+  const MOTION_MM_PER_MM = 8.0;
+  const SNAP_AXIS_DEG = 10;
+  const SNAP_GRID_DEG = 15;
+
+  // Drag state
+  let _dragSrcIndex = null;
+  let _dragType = null; // "evaluator" | "seeder"
+
+  // Validation state
+  let _validationTimer = null;
+  let _validationSeq = 0;
+  let _validationState = { status: "idle", message: "Idle", errors: [] };
+  let _designerDrag = null;
+  let _designerDocumentEventsAttached = false;
+
+  // Known seeder templates (fetched from /api/templates)
+  let _knownTemplates = ["parallel_double_blade", "bridge_amplifier_fixed",
+                         "bridge_amplifier_parametric", "random", "blank"];
+
+  // =========================================================
+  // SMALL HELPERS
+  // =========================================================
+  function clone(obj) {
+    return obj == null ? obj : JSON.parse(JSON.stringify(obj));
+  }
+
+  function isFiniteNumber(v) {
+    return typeof v === "number" && Number.isFinite(v);
+  }
+
+  function toNumber(v, fallback) {
+    const n = typeof v === "string" ? parseFloat(v) : Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function roundMaybe(v, digits = 4) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0;
+    const factor = Math.pow(10, digits);
+    return Math.round(n * factor) / factor;
+  }
+
+  function escapeHtml(v) {
+    return String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function rectBounds(outline) {
+    if (!Array.isArray(outline) || outline.length === 0) {
+      return { minx: 0, miny: 0, maxx: 80, maxy: 80 };
+    }
+    const xs = outline.map(p => Array.isArray(p) ? Number(p[0]) : 0);
+    const ys = outline.map(p => Array.isArray(p) ? Number(p[1]) : 0);
+    return {
+      minx: Math.min(...xs),
+      miny: Math.min(...ys),
+      maxx: Math.max(...xs),
+      maxy: Math.max(...ys),
+    };
+  }
+
+  function defaultPlateState() {
+    return {
+      x: 0,
+      y: 0,
+      width: 80,
+      height: 80,
+      thickness: 5,
+      material: {
+        name: "custom",
+        young_modulus_gpa: 2.0,
+        poisson_ratio: 0.4,
+        yield_mpa: 50,
+      },
+    };
+  }
+
+  function defaultRegionState(name, plate) {
+    const w = plate.width;
+    const h = plate.height;
+    const baseW = Math.max(8, w * 0.7);
+    const mountH = Math.max(4, h * 0.1);
+    const platformH = Math.max(4, h * 0.1);
+    if (name === "fixed_mount") {
+      return {
+        shape: "rectangle",
+        x: plate.x + w * 0.125,
+        y: plate.y,
+        w: baseW,
+        h: mountH,
+        raw: {},
+      };
+    }
+    if (name === "moving_platform") {
+      return {
+        shape: "rectangle",
+        x: plate.x + w * 0.125,
+        y: plate.y + h - platformH,
+        w: baseW,
+        h: platformH,
+        raw: {},
+      };
+    }
+    return {
+      shape: "circle",
+      cx: plate.x + w * 0.5,
+      cy: plate.y + h * 0.85,
+      r: Math.max(2, Math.min(w, h) * 0.05),
+      raw: {},
+    };
+  }
+
+  function defaultDesignerStateFromDoc(doc) {
+    const plateBounds = rectBounds(doc?.plate?.outline);
+    const plate = {
+      x: plateBounds.minx,
+      y: plateBounds.miny,
+      width: plateBounds.maxx - plateBounds.minx || 80,
+      height: plateBounds.maxy - plateBounds.miny || 80,
+      thickness: toNumber(doc?.plate?.thickness, 5),
+      material: clone(doc?.plate?.material) || {},
+    };
+    if (!plate.material || typeof plate.material !== "object") plate.material = {};
+    // Phase 5 #18: surface ``material.preset`` in the structured form so users
+    // can pick a named preset without hand-editing YAML. We retain the per-
+    // field overrides because the pydantic ``Material._expand_preset``
+    // validator lets explicit fields win over preset values.
+    plate.material.preset = plate.material.preset ?? "";
+    plate.material.name = plate.material.name ?? "custom";
+    plate.material.young_modulus_gpa = toNumber(plate.material.young_modulus_gpa, 2.0);
+    plate.material.poisson_ratio = toNumber(plate.material.poisson_ratio, 0.4);
+    plate.material.yield_mpa = toNumber(plate.material.yield_mpa, 50);
+
+    const readRegion = (name) => {
+      const raw = clone(doc?.regions?.[name]);
+      const fallback = defaultRegionState(name, plate);
+      if (!raw || typeof raw !== "object") {
+        return { ...fallback, raw: {} };
+      }
+      if (raw.shape === "circle") {
+        const center = Array.isArray(raw.center) ? raw.center : [fallback.cx, fallback.cy];
+        return {
+          shape: "circle",
+          cx: toNumber(center[0], fallback.cx),
+          cy: toNumber(center[1], fallback.cy),
+          r: toNumber(raw.radius, fallback.r),
+          raw,
+        };
+      }
+      const xy = Array.isArray(raw.xy) ? raw.xy : [fallback.x, fallback.y];
+      const size = Array.isArray(raw.size) ? raw.size : [fallback.w, fallback.h];
+      return {
+        shape: "rectangle",
+        x: toNumber(xy[0], fallback.x),
+        y: toNumber(xy[1], fallback.y),
+        w: toNumber(size[0], fallback.w),
+        h: toNumber(size[1], fallback.h),
+        raw,
+      };
+    };
+
+    const holes = Array.isArray(doc?.fixed_holes)
+      ? doc.fixed_holes.map(h => ({
+        x: toNumber(h?.center?.[0], plate.x + plate.width * 0.2),
+        y: toNumber(h?.center?.[1], plate.y + plate.height * 0.2),
+        r: toNumber(h?.radius, Math.max(1, Math.min(plate.width, plate.height) * 0.025)),
+        raw: clone(h) || {},
+      }))
+      : [];
+
+    const symmetry = doc?.symmetry ? {
+      enabled: true,
+      mirror_axis: doc.symmetry.mirror_axis === "x" ? "x" : "y",
+      at_x: toNumber(doc.symmetry.at_x, plate.x + plate.width * 0.5),
+      at_y: toNumber(doc.symmetry.at_y, plate.y + plate.height * 0.5),
+      raw: clone(doc.symmetry) || {},
+    } : {
+      enabled: false,
+      mirror_axis: "y",
+      at_x: plate.x + plate.width * 0.5,
+      at_y: plate.y + plate.height * 0.5,
+      raw: {},
+    };
+
+    return {
+      project: (() => {
+        const p = clone(doc?.project) || {};
+        p.name = p.name ?? "spec";
+        p.description = p.description ?? "";
+        return p;
+      })(),
+      units: doc?.units || "mm",
+      plate,
+      regions: {
+        fixed_mount: readRegion("fixed_mount"),
+        moving_platform: readRegion("moving_platform"),
+        actuator_pad: readRegion("actuator_pad"),
+        actuator_allowed_area: doc?.regions?.actuator_allowed_area
+          ? readRegion("actuator_allowed_area")
+          : null,
+      },
+      fixed_holes: holes,
+      symmetry,
+      fab: {
+        method: doc?.fab?.method || "wire_edm",
+        min_web_thickness: toNumber(doc?.fab?.min_web_thickness, 1.0),
+        min_cut_radius: toNumber(doc?.fab?.min_cut_radius, 0.4),
+        // Phase 3 #15 / #18: opt-in features now have UI surfaces.
+        // ``polish_strategy`` is a tri-state (null / additive / subtractive);
+        // we use the empty string for null and convert back on serialise.
+        use_end_stops: !!doc?.fab?.use_end_stops,
+        polish_strategy: doc?.fab?.polish_strategy || "",
+        raw: clone(doc?.fab) || {},
+      },
+      motion: {
+        intended_dof: doc?.motion?.intended_dof || "x",
+        actuator_dof: doc?.motion?.actuator_dof || doc?.motion?.intended_dof || "x",
+        target_stroke: toNumber(doc?.motion?.target_stroke, 1.0),
+        max_actuator_force_n: toNumber(doc?.motion?.max_actuator_force_n, 5.0),
+        amplification_ratio: toNumber(doc?.motion?.amplification_ratio, 1.0),
+        raw: clone(doc?.motion) || {},
+      },
+      fitness: (() => {
+        const raw = clone(doc?.fitness) || {};
+        const w = (raw && typeof raw.weights === "object" && raw.weights) || {};
+        return {
+          parasitic_ratio_min: toNumber(raw.parasitic_ratio_min, 200),
+          yield_safety_factor: toNumber(raw.yield_safety_factor, 2.0),
+          weights: {
+            parasitic_ratio_log: toNumber(w.parasitic_ratio_log, 1.0),
+            stroke_achievement: toNumber(w.stroke_achievement, 1.0),
+            stress_margin: toNumber(w.stress_margin, 0.5),
+            amplification: toNumber(w.amplification, 1.0),
+            rotational_stiffness_log: toNumber(w.rotational_stiffness_log, 0.3),
+          },
+          raw,
+        };
+      })(),
+      optimizer: (() => {
+        const raw = clone(doc?.optimizer) || {};
+        const workersRaw = raw.workers;
+        const workers = (workersRaw === undefined || workersRaw === null || workersRaw === "auto")
+          ? "auto" : String(workersRaw);
+        const objectivesRaw = Array.isArray(raw.objectives) ? raw.objectives.join(",") :
+          (typeof raw.objectives === "string" ? raw.objectives : "");
+        return {
+          population: toNumber(raw.population, 100),
+          generations: toNumber(raw.generations, 50),
+          mutation_rate: toNumber(raw.mutation_rate, 0.3),
+          crossover_rate: toNumber(raw.crossover_rate, 0.6),
+          workers,
+          // Phase 5 #18: coarse exploration knob (fast / standard / deep).
+          exploration_mode: ["fast", "standard", "deep"].includes(raw.exploration_mode)
+            ? raw.exploration_mode : "standard",
+          polish_with_cmaes: !!raw.polish_with_cmaes,
+          cmaes_max_evals: toNumber(raw.cmaes_max_evals, 200),
+          multi_objective: !!raw.multi_objective,
+          objectives: objectivesRaw,
+          raw,
+        };
+      })(),
+    };
+  }
+
+  function designerStateToDoc(doc) {
+    const state = _designerState || defaultDesignerStateFromDoc(doc);
+    const next = doc || {};
+
+    next.project = (() => {
+      const p = clone(state.project) || {};
+      p.name = p.name ?? "spec";
+      p.description = p.description ?? "";
+      return p;
+    })();
+    next.units = state.units || "mm";
+    next.plate = {
+      outline: [
+        [roundMaybe(state.plate.x), roundMaybe(state.plate.y)],
+        [roundMaybe(state.plate.x + state.plate.width), roundMaybe(state.plate.y)],
+        [roundMaybe(state.plate.x + state.plate.width), roundMaybe(state.plate.y + state.plate.height)],
+        [roundMaybe(state.plate.x), roundMaybe(state.plate.y + state.plate.height)],
+      ],
+      thickness: roundMaybe(state.plate.thickness),
+      material: (() => {
+        const m = clone(state.plate.material) || {};
+        // ``preset: ""`` is our UI sentinel for "no preset" — strip it out so
+        // the YAML stays clean and the pydantic validator doesn't try to
+        // resolve the empty string as a preset name.
+        if (!m.preset) delete m.preset;
+        return m;
+      })(),
+    };
+
+    const regionToRaw = (region) => {
+      const raw = clone(region.raw) || {};
+      raw.shape = region.shape;
+      if (region.shape === "circle") {
+        raw.center = [roundMaybe(region.cx), roundMaybe(region.cy)];
+        raw.radius = roundMaybe(region.r);
+        delete raw.xy;
+        delete raw.size;
+      } else {
+        raw.xy = [roundMaybe(region.x), roundMaybe(region.y)];
+        raw.size = [roundMaybe(region.w), roundMaybe(region.h)];
+        delete raw.center;
+        delete raw.radius;
+      }
+      return raw;
+    };
+
+    next.regions = {
+      fixed_mount: regionToRaw(state.regions.fixed_mount),
+      moving_platform: regionToRaw(state.regions.moving_platform),
+      actuator_pad: regionToRaw(state.regions.actuator_pad),
+    };
+    if (state.regions.actuator_allowed_area) {
+      next.regions.actuator_allowed_area = regionToRaw(state.regions.actuator_allowed_area);
+    } else {
+      delete next.regions.actuator_allowed_area;
+    }
+
+    next.fixed_holes = state.fixed_holes.map(h => ({
+      center: [roundMaybe(h.x), roundMaybe(h.y)],
+      radius: roundMaybe(h.r),
+    }));
+
+    if (state.symmetry.enabled) {
+      next.symmetry = {
+        mirror_axis: state.symmetry.mirror_axis,
+      };
+      if (state.symmetry.mirror_axis === "y") next.symmetry.at_x = roundMaybe(state.symmetry.at_x);
+      if (state.symmetry.mirror_axis === "x") next.symmetry.at_y = roundMaybe(state.symmetry.at_y);
+    } else {
+      delete next.symmetry;
+    }
+
+    next.fab = {
+      ...(clone(state.fab.raw) || {}),
+      method: state.fab.method,
+      min_web_thickness: roundMaybe(state.fab.min_web_thickness),
+      min_cut_radius: roundMaybe(state.fab.min_cut_radius),
+    };
+    // Default-equal fields are stripped so the serialised YAML stays minimal
+    // and existing fixtures aren't gratuitously perturbed.
+    if (state.fab.use_end_stops) {
+      next.fab.use_end_stops = true;
+    } else {
+      delete next.fab.use_end_stops;
+    }
+    if (state.fab.polish_strategy) {
+      next.fab.polish_strategy = state.fab.polish_strategy;
+    } else {
+      delete next.fab.polish_strategy;
+    }
+
+    next.motion = {
+      ...(clone(state.motion.raw) || {}),
+      intended_dof: state.motion.intended_dof,
+      actuator_dof: state.motion.actuator_dof,
+      target_stroke: roundMaybe(state.motion.target_stroke),
+      max_actuator_force_n: roundMaybe(state.motion.max_actuator_force_n),
+      amplification_ratio: roundMaybe(state.motion.amplification_ratio),
+    };
+
+    if (state.fitness) {
+      const fRaw = clone(state.fitness.raw) || {};
+      const wRaw = (fRaw && typeof fRaw.weights === "object" && fRaw.weights) || {};
+      next.fitness = {
+        ...fRaw,
+        parasitic_ratio_min: roundMaybe(state.fitness.parasitic_ratio_min, 4),
+        yield_safety_factor: roundMaybe(state.fitness.yield_safety_factor, 4),
+        weights: {
+          ...wRaw,
+          parasitic_ratio_log: roundMaybe(state.fitness.weights.parasitic_ratio_log, 4),
+          stroke_achievement: roundMaybe(state.fitness.weights.stroke_achievement, 4),
+          stress_margin: roundMaybe(state.fitness.weights.stress_margin, 4),
+          amplification: roundMaybe(state.fitness.weights.amplification, 4),
+          rotational_stiffness_log: roundMaybe(state.fitness.weights.rotational_stiffness_log, 4),
+        },
+      };
+    }
+
+    if (state.optimizer) {
+      const oRaw = clone(state.optimizer.raw) || {};
+      const merged = { ...oRaw };
+      merged.population = Math.round(toNumber(state.optimizer.population, 100));
+      merged.generations = Math.round(toNumber(state.optimizer.generations, 50));
+      merged.mutation_rate = roundMaybe(state.optimizer.mutation_rate, 4);
+      merged.crossover_rate = roundMaybe(state.optimizer.crossover_rate, 4);
+      // Phase 5 #18: only emit exploration_mode when it deviates from the
+      // default ("standard") so existing fixtures stay byte-identical.
+      const _expl = state.optimizer.exploration_mode;
+      if (_expl && _expl !== "standard") {
+        merged.exploration_mode = _expl;
+      } else {
+        delete merged.exploration_mode;
+      }
+      const w = String(state.optimizer.workers ?? "auto").trim();
+      if (w === "" || w.toLowerCase() === "auto") {
+        merged.workers = "auto";
+      } else {
+        const wn = parseInt(w, 10);
+        merged.workers = Number.isFinite(wn) ? wn : "auto";
+      }
+      if (state.optimizer.polish_with_cmaes) {
+        merged.polish_with_cmaes = true;
+        merged.cmaes_max_evals = Math.round(toNumber(state.optimizer.cmaes_max_evals, 200));
+      } else {
+        delete merged.polish_with_cmaes;
+        delete merged.cmaes_max_evals;
+      }
+      if (state.optimizer.multi_objective) {
+        merged.multi_objective = true;
+        const objs = String(state.optimizer.objectives || "")
+          .split(",").map(s => s.trim()).filter(Boolean);
+        if (objs.length > 0) merged.objectives = objs;
+        else delete merged.objectives;
+      } else {
+        delete merged.multi_objective;
+        delete merged.objectives;
+      }
+      next.optimizer = merged;
+    }
+
+    next.pipeline = buildPipelineObj();
+    return next;
+  }
+
+  function setDesignerStateFromDoc(doc) {
+    _designerState = defaultDesignerStateFromDoc(doc);
+    _specDoc = clone(doc) || {};
+  }
+
+  function setYamlTextFromCurrentState(syncMessage) {
+    if (!_specDoc) _specDoc = {};
+    const doc = designerStateToDoc(_specDoc);
+    _specDoc = doc;
+    try {
+      document.getElementById("yaml-input").value = jsyaml.dump(doc, { lineWidth: 120 });
+      if (syncMessage) setSyncHint(syncMessage);
+    } catch (e) {
+      setSyncHint("Error serialising YAML");
+    }
+  }
+
+  function shouldRerenderDesignerControls(path) {
+    return /^regions\..+\.shape$/.test(path) || path === "symmetry.enabled" ||
+      path === "symmetry.mirror_axis" || path === "add_hole" || path === "remove_hole" ||
+      path === "regions.actuator_allowed_area.enabled" ||
+      path === "optimizer.polish_with_cmaes" || path === "optimizer.multi_objective";
+  }
+
+  function getDesignerValue(path) {
+    const parts = path.split(".");
+    let cur = _designerState;
+    for (const part of parts) {
+      if (cur == null) return undefined;
+      cur = /^\d+$/.test(part) ? cur[parseInt(part, 10)] : cur[part];
+    }
+    return cur;
+  }
+
+  function setDesignerValue(path, value) {
+    const parts = path.split(".");
+    let cur = _designerState;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const part = parts[i];
+      cur = /^\d+$/.test(part) ? cur[parseInt(part, 10)] : cur[part];
+      if (cur == null) return;
+    }
+    const last = parts[parts.length - 1];
+    if (cur == null) return;
+    if (Array.isArray(cur) && /^\d+$/.test(last)) {
+      cur[parseInt(last, 10)] = value;
+      return;
+    }
+    cur[last] = value;
+  }
+
+  function readInputValue(el) {
+    if (el.type === "checkbox") return el.checked;
+    if (el.type === "number") {
+      if (el.value === "") return null;
+      const v = parseFloat(el.value);
+      return Number.isFinite(v) ? v : null;
+    }
+    return el.value;
+  }
+
+  function syncDesignerField(path, value) {
+    if (!_designerState) return;
+    setDesignerValue(path, value);
+    if (path === "symmetry.enabled" && !value) {
+      // keep coordinates around for when symmetry is re-enabled
+    }
+    const rerenderControls = shouldRerenderDesignerControls(path);
+    commitDesignerState("YAML updated from designer", rerenderControls);
+  }
+
+  function addDesignerHole() {
+    if (!_designerState) return;
+    const p = _designerState.plate;
+    _designerState.fixed_holes.push({
+      x: roundMaybe(p.x + p.width * 0.5),
+      y: roundMaybe(p.y + p.height * 0.5),
+      r: roundMaybe(Math.max(1, Math.min(p.width, p.height) * 0.025)),
+      raw: {},
+    });
+    commitDesignerState("YAML updated from designer", true);
+  }
+
+  function removeDesignerHole(idx) {
+    if (!_designerState) return;
+    _designerState.fixed_holes.splice(idx, 1);
+    commitDesignerState("YAML updated from designer", true);
+  }
+
+  function setActuatorAllowedAreaEnabled(enabled) {
+    if (!_designerState) return;
+    if (enabled && !_designerState.regions.actuator_allowed_area) {
+      const p = _designerState.plate;
+      _designerState.regions.actuator_allowed_area = {
+        shape: "rectangle",
+        x: roundMaybe(p.x + p.width * 0.42),
+        y: roundMaybe(p.y + p.height * 0.42),
+        w: roundMaybe(Math.max(4, p.width * 0.16)),
+        h: roundMaybe(Math.max(4, p.height * 0.16)),
+        raw: {},
+      };
+    }
+    if (!enabled) _designerState.regions.actuator_allowed_area = null;
+    commitDesignerState("YAML updated from designer", true);
+  }
+
+  function onDesignerPanelInput(e) {
+    const el = e.target.closest('input[type="number"][data-path], input[type="text"][data-path]');
+    if (!el) return;
+    const value = readInputValue(el);
+    if (el.type === "number" && value == null) return;
+    syncDesignerField(el.dataset.path, value);
+  }
+
+  function applyMaterialPreset(presetKey) {
+    if (!_designerState) return;
+    const m = _designerState.plate.material;
+    m.preset = presetKey || "";
+    if (presetKey) {
+      const p = _materialPresets.find(x => x.key === presetKey);
+      if (p) {
+        // Mirror Material._expand_preset on the front-end so the form fields
+        // visibly update when the user picks a preset. The pydantic validator
+        // would do the same expansion server-side regardless, but matching it
+        // here keeps the UI honest about what values will be used.
+        m.name = p.name;
+        m.young_modulus_gpa = p.young_modulus_gpa;
+        m.poisson_ratio = p.poisson_ratio;
+        m.yield_mpa = p.yield_mpa;
+      }
+    }
+    commitDesignerState("YAML updated from designer", true);
+  }
+
+  function onDesignerPanelChange(e) {
+    const el = e.target.closest('select[data-path], input[type="checkbox"][data-path]');
+    if (el) {
+      if (el.dataset.path === "regions.actuator_allowed_area.enabled") {
+        setActuatorAllowedAreaEnabled(el.checked);
+        return;
+      }
+      if (el.dataset.path === "plate.material.preset") {
+        applyMaterialPreset(el.value);
+        return;
+      }
+      const value = readInputValue(el);
+      if (el.type === "number" && value == null) return;
+      syncDesignerField(el.dataset.path, value);
+      return;
+    }
+    const action = e.target.closest("[data-action]");
+    if (!action) return;
+    if (action.dataset.action === "add-hole") addDesignerHole();
+  }
+
+  function onDesignerPanelClick(e) {
+    const action = e.target.closest("[data-action]");
+    if (!action) return;
+    if (action.dataset.action === "remove-hole") {
+      removeDesignerHole(parseInt(action.dataset.index, 10));
+    }
+    if (action.dataset.action === "add-hole") {
+      addDesignerHole();
+    }
+  }
+
+  function fieldHtml(label, path, value, opts = {}) {
+    const type = opts.type || "number";
+    const step = opts.step != null ? ` step="${opts.step}"` : "";
+    const min = opts.min != null ? ` min="${opts.min}"` : "";
+    const max = opts.max != null ? ` max="${opts.max}"` : "";
+    const placeholder = opts.placeholder ? ` placeholder="${escapeHtml(opts.placeholder)}"` : "";
+    const title = opts.help ? ` title="${escapeHtml(opts.help)}"` : "";
+    const selectOptions = opts.options || null;
+    const disabled = opts.disabled ? " disabled" : "";
+    const valueAttr = type === "checkbox" ? (value ? " checked" : "") :
+      (type === "select" ? "" : ` value="${escapeHtml(value)}"`);
+    let inputHtml = "";
+    if (type === "select" && Array.isArray(selectOptions)) {
+      inputHtml = `<select data-path="${path}"${disabled}${title}>${selectOptions.map(o =>
+        `<option value="${escapeHtml(o.value)}"${String(o.value) === String(value) ? " selected" : ""}>${escapeHtml(o.label)}</option>`
+      ).join("")}</select>`;
+    } else if (type === "checkbox") {
+      inputHtml = `<input type="checkbox" data-path="${path}"${value ? " checked" : ""}${disabled}${title} />`;
+    } else if (type === "text") {
+      inputHtml = `<input type="text" data-path="${path}"${valueAttr}${placeholder}${disabled}${title} />`;
+    } else {
+      inputHtml = `<input type="number" data-path="${path}"${valueAttr}${step}${min}${max}${placeholder}${disabled}${title} />`;
+    }
+    return `
+      <div class="mini-field">
+        <label${title}>${escapeHtml(label)}</label>
+        ${inputHtml}
+      </div>
+    `;
+  }
+
+  function buildRegionControls(name, region) {
+    const shapeOptions = [
+      { value: "rectangle", label: "Rect" },
+      { value: "circle", label: "Circle" },
+    ];
+    const isCircle = region.shape === "circle";
+    const gridClass = isCircle ? "cols-3" : "cols-4";
+    const fields = isCircle ? [
+      fieldHtml("cx", `regions.${name}.cx`, region.cx, {
+        step: "0.1",
+        help: "Center X coordinate in millimeters.",
+      }),
+      fieldHtml("cy", `regions.${name}.cy`, region.cy, {
+        step: "0.1",
+        help: "Center Y coordinate in millimeters.",
+      }),
+      fieldHtml("r", `regions.${name}.r`, region.r, {
+        step: "0.1",
+        min: "0.01",
+        help: "Circle radius in millimeters.",
+      }),
+    ] : [
+      fieldHtml("x", `regions.${name}.x`, region.x, {
+        step: "0.1",
+        help: "Lower-left X coordinate in millimeters.",
+      }),
+      fieldHtml("y", `regions.${name}.y`, region.y, {
+        step: "0.1",
+        help: "Lower-left Y coordinate in millimeters.",
+      }),
+      fieldHtml("w", `regions.${name}.w`, region.w, {
+        step: "0.1",
+        min: "0.01",
+        help: "Region width in millimeters.",
+      }),
+      fieldHtml("h", `regions.${name}.h`, region.h, {
+        step: "0.1",
+        min: "0.01",
+        help: "Region height in millimeters.",
+      }),
+    ];
+
+    return `
+      <div class="region-block">
+        <div class="region-head">
+          <span class="region-name">${escapeHtml(name)}</span>
+          <div class="mini-field region-shape">
+            <select data-path="regions.${name}.shape" title="Region shape serialized into the YAML spec.">
+              ${shapeOptions.map(o => `<option value="${o.value}"${o.value === region.shape ? " selected" : ""}>${o.label}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="designer-grid ${gridClass}">
+          ${fields.join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildDesignerControlsHtml() {
+    if (!_designerState) return "";
+    const s = _designerState;
+    const plate = s.plate;
+    const fixedHolesHtml = s.fixed_holes.length > 0
+      ? s.fixed_holes.map((h, i) => `
+          <div class="hole-row">
+            ${fieldHtml("x", `fixed_holes.${i}.x`, h.x, { step: "0.1" })}
+            ${fieldHtml("y", `fixed_holes.${i}.y`, h.y, { step: "0.1" })}
+            ${fieldHtml("r", `fixed_holes.${i}.r`, h.r, { step: "0.1", min: "0.01" })}
+            <div class="mini-button-row">
+              <button class="btn-small btn-danger" data-action="remove-hole" data-index="${i}" title="Remove hole">✕</button>
+            </div>
+          </div>
+        `).join("")
+      : `<div class="designer-note">No holes</div>`;
+
+    return `
+      <details class="designer-section" open>
+        <summary class="designer-section-title">Plate</summary>
+        <div class="designer-grid cols-3">
+          ${fieldHtml("width", "plate.width", plate.width, { step: "0.1", min: "0.01", help: "Outer plate width in millimeters." })}
+          ${fieldHtml("height", "plate.height", plate.height, { step: "0.1", min: "0.01", help: "Outer plate height in millimeters." })}
+          ${fieldHtml("thickness", "plate.thickness", plate.thickness, { step: "0.1", min: "0.01", help: "Out-of-plane plate thickness used by analysis and exports." })}
+        </div>
+        <div class="designer-grid cols-2" style="margin-top:6px">
+          ${fieldHtml("preset", "plate.material.preset", plate.material.preset || "", {
+            type: "select",
+            help: "Pick a named material preset to populate E, nu, yield, density, and fatigue from the registry. Per-field overrides below win over the preset values (set by the spec validator at load time).",
+            options: [
+              { value: "", label: "(custom)" },
+              ..._materialPresets.map(p => ({ value: p.key, label: p.key })),
+            ],
+          })}
+          ${fieldHtml("mat", "plate.material.name", plate.material.name, { type: "text", placeholder: "name", help: "Material label stored in the spec." })}
+        </div>
+        <div class="designer-grid cols-3" style="margin-top:6px">
+          ${fieldHtml("E", "plate.material.young_modulus_gpa", plate.material.young_modulus_gpa, { step: "0.1", min: "0.0001", help: "Young's modulus in GPa." })}
+          ${fieldHtml("nu", "plate.material.poisson_ratio", plate.material.poisson_ratio, { step: "0.01", min: "-1", max: "0.5", help: "Poisson ratio." })}
+          ${fieldHtml("yield", "plate.material.yield_mpa", plate.material.yield_mpa, { step: "1", min: "0.01", help: "Yield strength in MPa for stress scoring." })}
+        </div>
+      </details>
+
+      <details class="designer-section" open>
+        <summary class="designer-section-title">Regions</summary>
+        ${buildRegionControls("fixed_mount", s.regions.fixed_mount)}
+        ${buildRegionControls("moving_platform", s.regions.moving_platform)}
+        ${buildRegionControls("actuator_pad", s.regions.actuator_pad)}
+        <div class="region-block">
+          <div class="region-head">
+            <span class="region-name">actuator_allowed_area</span>
+            ${fieldHtml("on", "regions.actuator_allowed_area.enabled", !!s.regions.actuator_allowed_area, { type: "checkbox", help: "Optional area where the actuator point may be placed. It is not protected solid material." })}
+          </div>
+          ${s.regions.actuator_allowed_area ? buildRegionControls("actuator_allowed_area", s.regions.actuator_allowed_area) : ""}
+        </div>
+      </details>
+
+      <details class="designer-section">
+        <summary class="designer-section-title">Holes</summary>
+        <div class="hole-list">
+          ${fixedHolesHtml}
+          <div class="mini-button-row">
+            <button class="btn-small" data-action="add-hole" title="Add a fixed mounting hole.">+ Hole</button>
+            <span class="designer-note">${s.fixed_holes.length} item${s.fixed_holes.length === 1 ? "" : "s"}</span>
+          </div>
+        </div>
+      </details>
+
+      <details class="designer-section" open>
+        <summary class="designer-section-title">Motion</summary>
+        <div class="designer-note" style="margin-bottom:6px">
+          Drag the red arrow on the actuator pad to set actuator force &amp; direction.
+          Drag the green arrow on the moving platform to set target stroke &amp; intended_dof.
+          Hold <kbd style="font-family:'Fira Code',monospace;background:#1a1d27;border:1px solid #2d3147;border-radius:3px;padding:0 4px;font-size:10px;color:#cbd5e1">Shift</kbd> to disable snap.
+        </div>
+        <div class="designer-grid cols-2">
+          ${fieldHtml("intended_dof", "motion.intended_dof", s.motion.intended_dof, {
+            type: "select",
+            help: "Output degree of freedom targeted for the moving platform.",
+            options: [
+              { value: "x", label: "x" },
+              { value: "y", label: "y" },
+              { value: "theta_z", label: "theta_z" },
+            ],
+          })}
+          ${fieldHtml("actuator_dof", "motion.actuator_dof", s.motion.actuator_dof, {
+            type: "select",
+            help: "Input force/displacement direction at the actuator pad.",
+            options: [
+              { value: "x", label: "x" },
+              { value: "y", label: "y" },
+              { value: "theta_z", label: "theta_z" },
+            ],
+          })}
+        </div>
+        <div class="designer-grid cols-3" style="margin-top:6px">
+          ${fieldHtml("target_stroke", "motion.target_stroke", s.motion.target_stroke, { step: "0.01", min: "0.001", help: "Desired total output stroke in millimeters. Also adjustable by dragging the green motion arrow tip." })}
+          ${fieldHtml("max_force_N", "motion.max_actuator_force_n", s.motion.max_actuator_force_n, { step: "0.1", min: "0.001", help: "Maximum actuator force in newtons. Also adjustable by dragging the red force arrow tip." })}
+          ${fieldHtml("amp_ratio", "motion.amplification_ratio", s.motion.amplification_ratio, { step: "0.1", min: "1.0", help: "Target output displacement divided by actuator input displacement." })}
+        </div>
+      </details>
+
+      <details class="designer-section">
+        <summary class="designer-section-title">Fab</summary>
+        <div class="designer-grid cols-3">
+          ${fieldHtml("method", "fab.method", s.fab.method, {
+            type: "select",
+            help: "Fabrication process label; limits below drive cut/web constraints.",
+            options: [
+              { value: "wire_edm", label: "wire_edm" },
+              { value: "fdm_3d_print", label: "fdm_3d_print" },
+              { value: "laser_cut", label: "laser_cut" },
+              { value: "waterjet", label: "waterjet" },
+            ],
+          })}
+          ${fieldHtml("min_web", "fab.min_web_thickness", s.fab.min_web_thickness, { step: "0.1", min: "0.01", help: "Minimum remaining material thickness in millimeters." })}
+          ${fieldHtml("min_r", "fab.min_cut_radius", s.fab.min_cut_radius, { step: "0.1", min: "0.01", help: "Minimum inside cut radius in millimeters." })}
+        </div>
+        <div class="designer-grid cols-2" style="margin-top:6px">
+          ${fieldHtml("use_end_stops", "fab.use_end_stops", s.fab.use_end_stops, {
+            type: "checkbox",
+            help: "Emit U-cut bumpers at each regions.end_stops entry to mechanically limit travel. Off by default (preserves existing fixtures).",
+          })}
+          ${fieldHtml("polish_strategy", "fab.polish_strategy", s.fab.polish_strategy || "", {
+            type: "select",
+            help: "Run a gradient-based polish stage after the GA. additive_mass_min minimises printed mass; subtractive_clearance_min minimises cut length (queued, currently a no-op). Leave on (none) to skip.",
+            options: [
+              { value: "", label: "(none)" },
+              { value: "additive_mass_min", label: "additive_mass_min" },
+              { value: "subtractive_clearance_min", label: "subtractive_clearance_min" },
+            ],
+          })}
+        </div>
+      </details>
+
+      <details class="designer-section">
+        <summary class="designer-section-title">Symmetry</summary>
+        <div class="designer-grid cols-3">
+          ${fieldHtml("on", "symmetry.enabled", s.symmetry.enabled, { type: "checkbox", help: "Mirror generated cuts across an axis." })}
+          ${fieldHtml("axis", "symmetry.mirror_axis", s.symmetry.mirror_axis, {
+            type: "select",
+            disabled: !s.symmetry.enabled,
+            help: "Axis normal: y means a vertical mirror line at x = at_x; x means horizontal at y = at_y.",
+            options: [
+              { value: "x", label: "x" },
+              { value: "y", label: "y" },
+            ],
+          })}
+          ${s.symmetry.mirror_axis === "y"
+            ? fieldHtml("at_x", "symmetry.at_x", s.symmetry.at_x, { step: "0.1", disabled: !s.symmetry.enabled, help: "X coordinate of the vertical mirror line." })
+            : fieldHtml("at_y", "symmetry.at_y", s.symmetry.at_y, { step: "0.1", disabled: !s.symmetry.enabled, help: "Y coordinate of the horizontal mirror line." })}
+        </div>
+      </details>
+
+      <details class="designer-section">
+        <summary class="designer-section-title">Fitness</summary>
+        <div class="designer-grid cols-2">
+          ${fieldHtml("parasitic_ratio_min", "fitness.parasitic_ratio_min", s.fitness.parasitic_ratio_min, { step: "1", min: "1", help: "Minimum acceptable parasitic stiffness ratio (intended / max-parasitic). Values below this are penalised." })}
+          ${fieldHtml("yield_safety_factor", "fitness.yield_safety_factor", s.fitness.yield_safety_factor, { step: "0.1", min: "1.0", help: "Safety factor applied to yield stress when computing stress margin." })}
+        </div>
+        <div class="designer-section-title" style="font-size:10px;margin-top:8px;margin-bottom:4px;display:block">Score Weights</div>
+        <div class="designer-grid cols-3">
+          ${fieldHtml("parasitic_log", "fitness.weights.parasitic_ratio_log", s.fitness.weights.parasitic_ratio_log, { step: "0.05", min: "0", help: "Weight on log(parasitic_ratio) term." })}
+          ${fieldHtml("stroke", "fitness.weights.stroke_achievement", s.fitness.weights.stroke_achievement, { step: "0.05", min: "0", help: "Weight on achieved-stroke / target-stroke term." })}
+          ${fieldHtml("stress", "fitness.weights.stress_margin", s.fitness.weights.stress_margin, { step: "0.05", min: "0", help: "Weight on stress-margin term (yield headroom)." })}
+          ${fieldHtml("amp", "fitness.weights.amplification", s.fitness.weights.amplification, { step: "0.05", min: "0", help: "Weight on amplification-ratio achievement." })}
+          ${fieldHtml("rot_stiff_log", "fitness.weights.rotational_stiffness_log", s.fitness.weights.rotational_stiffness_log, { step: "0.05", min: "0", help: "Weight on log(rotational stiffness) term." })}
+        </div>
+      </details>
+
+      <details class="designer-section">
+        <summary class="designer-section-title">Optimizer</summary>
+        <div class="designer-grid cols-2">
+          ${fieldHtml("population", "optimizer.population", s.optimizer.population, { step: "1", min: "2", help: "GA population size (number of individuals per generation)." })}
+          ${fieldHtml("generations", "optimizer.generations", s.optimizer.generations, { step: "1", min: "1", help: "Number of GA generations to run." })}
+          ${fieldHtml("mutation_rate", "optimizer.mutation_rate", s.optimizer.mutation_rate, { step: "0.01", min: "0", max: "1", help: "Probability of a mutation event per individual." })}
+          ${fieldHtml("crossover_rate", "optimizer.crossover_rate", s.optimizer.crossover_rate, { step: "0.01", min: "0", max: "1", help: "Probability of crossover between parents." })}
+          ${fieldHtml("workers", "optimizer.workers", s.optimizer.workers, { type: "text", placeholder: "auto", help: "Worker count: 'auto' or an integer." })}
+        </div>
+        <div class="designer-grid cols-1" style="margin-top:6px">
+          ${fieldHtml("exploration_mode", "optimizer.exploration_mode", s.optimizer.exploration_mode || "standard", {
+            type: "select",
+            help: "fast = small budgets for smoke tests; standard = pop/gens used verbatim; deep = inflate pop/gens to (300/100) floor and enable Path A topology mutations. Note: deep also overrides the form-level pop/gens caps shown above the spec.",
+            options: [
+              { value: "fast", label: "fast" },
+              { value: "standard", label: "standard" },
+              { value: "deep", label: "deep" },
+            ],
+          })}
+        </div>
+        <div class="designer-grid cols-2" style="margin-top:6px">
+          ${fieldHtml("polish_with_cmaes", "optimizer.polish_with_cmaes", s.optimizer.polish_with_cmaes, { type: "checkbox", help: "Polish best GA result with a CMA-ES local-search step." })}
+          ${fieldHtml("cmaes_max_evals", "optimizer.cmaes_max_evals", s.optimizer.cmaes_max_evals, { step: "10", min: "10", disabled: !s.optimizer.polish_with_cmaes, help: "Max CMA-ES evaluations during polish." })}
+        </div>
+        <div class="designer-grid cols-2" style="margin-top:6px">
+          ${fieldHtml("multi_objective", "optimizer.multi_objective", s.optimizer.multi_objective, { type: "checkbox", help: "Switch to NSGA-II multi-objective mode." })}
+          ${fieldHtml("objectives", "optimizer.objectives", s.optimizer.objectives, { type: "text", placeholder: "stroke,stress,parasitic", disabled: !s.optimizer.multi_objective, help: "Comma-separated objective names for NSGA-II." })}
+        </div>
+      </details>
+
+      <details class="designer-section" id="designer-help-section">
+        <summary class="designer-section-title">Help &amp; conventions</summary>
+        <div class="help-block">
+          <h4>Regions on the canvas</h4>
+          <ul>
+            <li><b style="color:#cbd5e1">FM</b> — fixed mount (the anchor; force is reacted here).</li>
+            <li><b style="color:#86efac">MP</b> — moving platform (the output stage; intended motion measured here).</li>
+            <li><b style="color:#fcd34d">AP</b> — actuator pad (the input; force is applied here).</li>
+            <li><b style="color:#38bdf8">AA</b> — actuator allowed area (placement constraint for AP). When AA is present, the AP is clamped to remain inside it during drag.</li>
+          </ul>
+          <h4>Force vector (red)</h4>
+          <p>Anchored at AP centre. Drag the small <b>tail</b> dot to rotate (snaps to x / y / theta_z within 10°; <kbd>Shift</kbd> disables snap). Drag the <b>tip</b> dot to resize (sets <code>motion.max_actuator_force_n</code>). Direction = <code>motion.actuator_dof</code>.</p>
+          <h4>Motion vector (green, double-headed)</h4>
+          <p>Anchored at MP centre. Drag the <b>centre</b> dot to rotate (sets <code>motion.intended_dof</code>). Drag a <b>tip</b> dot to resize (sets <code>motion.target_stroke</code>).</p>
+          <h4>Stiff-direction marks (blue dashed)</h4>
+          <p>Derived automatically from the OTHER DOFs (the ones not in <code>motion.intended_dof</code>). They mark parasitic directions the design must lock down. Visual hint only — not editable on canvas.</p>
+          <h4>Symmetry mirror (purple dashed)</h4>
+          <p>Drawn when <code>symmetry</code> is set. Cuts on the right half are mirrored to the left half through this axis.</p>
+          <h4>Validation pill</h4>
+          <ul>
+            <li><b style="color:#6ee7b7">Valid</b> — the spec is well-formed.</li>
+            <li><b style="color:#fbbf24">Checking</b> — debounced validation in flight.</li>
+            <li><b style="color:#fca5a5">Invalid</b> — schema or geometry error; expand the validation panel for details.</li>
+            <li><b style="color:#cbd5e1">Unavailable</b> — fetch couldn't reach <code>POST /api/validate-spec</code> (server down? hard-refresh the page).</li>
+          </ul>
+          <h4>Keyboard</h4>
+          <p>
+            <kbd>g</kbd> grid &middot; <kbd>s</kbd> symmetry line &middot;
+            <kbd>Shift</kbd> (during drag) no-snap &middot; <kbd>Esc</kbd> deselect
+          </p>
+          <h4>Fitness vocabulary</h4>
+          <ul>
+            <li><b>parasitic_ratio</b> — intended-direction compliance ÷ off-axis compliance. Higher = better-locked-down.</li>
+            <li><b>stroke_achievement</b> — how close the design's free-output stroke is to <code>target_stroke</code>.</li>
+            <li><b>stress_margin</b> — how far below <code>yield_mpa / yield_safety_factor</code> peak von Mises sits.</li>
+            <li><b>amplification</b> — output_displacement / input_displacement; the design target is <code>amplification_ratio</code>.</li>
+          </ul>
+        </div>
+      </details>
+    `;
+  }
+
+  function svgPathRect(x, y, w, h, tx, ty) {
+    const x0 = tx(x);
+    const y0 = ty(y);
+    const x1 = tx(x + w);
+    const y1 = ty(y + h);
+    return `M ${x0.toFixed(2)} ${y0.toFixed(2)} L ${x1.toFixed(2)} ${y0.toFixed(2)} L ${x1.toFixed(2)} ${y1.toFixed(2)} L ${x0.toFixed(2)} ${y1.toFixed(2)} Z`;
+  }
+
+  function svgPathCircle(cx, cy, r, tx, ty, scaleY) {
+    const x = tx(cx);
+    const y = ty(cy);
+    const rx = r;
+    const ry = Math.abs(scaleY);
+    return { x, y, rx, ry };
+  }
+
+  function buildDesignerSvgMarkup() {
+    if (!_designerState) return "";
+    const s = _designerState;
+    const plate = s.plate;
+    const minx = plate.x;
+    const miny = plate.y;
+    const maxx = plate.x + plate.width;
+    const maxy = plate.y + plate.height;
+    const pad = Math.max(8, Math.min(plate.width, plate.height) * 0.06);
+    const tx = x => pad + (x - minx);
+    const ty = y => pad + (maxy - y);
+    const vbW = plate.width + pad * 2;
+    const vbH = plate.height + pad * 2;
+    const regionStyles = {
+      fixed_mount: { fill: "#6b7280", stroke: "#9ca3af" },
+      moving_platform: { fill: "#22c55e", stroke: "#86efac" },
+      actuator_pad: { fill: "#f59e0b", stroke: "#fcd34d" },
+      actuator_allowed_area: { fill: "#0f1117", stroke: "#38bdf8", dash: "5,3" },
+    };
+
+    const holeSvg = s.fixed_holes.map((h, i) => `
+      <circle class="designer-draggable" data-drag-kind="hole" data-drag-id="${i}"
+              cx="${tx(h.x).toFixed(2)}" cy="${ty(h.y).toFixed(2)}" r="${Math.max(1.5, h.r * 0.85).toFixed(2)}"
+              fill="#0f1117" stroke="#cbd5e1" stroke-width="0.1" opacity="0.9">
+        <title>Fixed hole #${i + 1} — center (${Number(h.x).toFixed(2)}, ${Number(h.y).toFixed(2)})mm, r=${Number(h.r).toFixed(2)}mm. Drag to move.</title>
+      </circle>
+    `).join("");
+
+    // Render AA first (bottom layer) so AP / FM / MP sit on top of it and
+    // remain clickable when the user drops them inside AA.
+    // When AA is set, hide the AP marker entirely — the GA picks the AP
+    // location inside AA, so showing a stale fixed AP is misleading. The AA
+    // region replaces it as the placement-intent affordance.
+    const aaActive = !!s.regions.actuator_allowed_area;
+    const drawableRegions = Object.entries(s.regions)
+      .filter(([name, region]) => !!region && !(aaActive && name === "actuator_pad"))
+      .sort(([a], [b]) => (a === "actuator_allowed_area" ? -1 : b === "actuator_allowed_area" ? 1 : 0));
+
+    const regionLabels = drawableRegions.map(([regionName, region]) => {
+      const color = regionStyles[regionName].stroke;
+      const cx = region.shape === "circle" ? region.cx : region.x + region.w / 2;
+      const cy = region.shape === "circle" ? region.cy : region.y + region.h / 2;
+      const label = regionName === "fixed_mount" ? "FM" : regionName === "moving_platform" ? "MP" :
+        regionName === "actuator_pad" ? "AP" : "AA";
+      return `<text x="${tx(cx).toFixed(2)}" y="${(ty(cy) + 4).toFixed(2)}" text-anchor="middle"
+                fill="${color}" font-size="3.5" font-weight="700" pointer-events="none"
+                style="user-select: none;">${label}</text>`;
+    }).join("");
+
+    const regionShapes = drawableRegions.map(([regionName, region]) => {
+      const color = regionStyles[regionName];
+      const dash = color.dash ? ` stroke-dasharray="${color.dash}"` : "";
+      const isError = _designerView.errorRegions.has(regionName);
+      const isSelected = _designerView.selected &&
+        _designerView.selected.kind === "region" &&
+        _designerView.selected.name === regionName;
+      const errAttr = isError ? ' stroke="#f87171" stroke-width="0.3"' : "";
+      const errClass = isError ? " region error-flash" : "";
+      const selAttr = isSelected ? ' stroke-dasharray="0.5,0.4"' : "";
+      const labelText = regionName === "fixed_mount" ? "Fixed mount (FM)" :
+        regionName === "moving_platform" ? "Moving platform / output (MP)" :
+        regionName === "actuator_pad" ? "Actuator pad / input (AP)" :
+        "Actuator allowed area (AA) — placement guide, not a keep-out";
+      const dimText = region.shape === "circle"
+        ? `center (${Number(region.cx).toFixed(2)}, ${Number(region.cy).toFixed(2)})mm · r=${Number(region.r).toFixed(2)}mm`
+        : `pos (${Number(region.x).toFixed(2)}, ${Number(region.y).toFixed(2)})mm · ${Number(region.w).toFixed(2)}×${Number(region.h).toFixed(2)}mm`;
+      const tip = `${labelText}\n${dimText}\nDrag to move; edit numerics in the sidebar.`;
+      if (region.shape === "circle") {
+        const c = svgPathCircle(region.cx, region.cy, region.r, tx, ty, -1);
+        return `<circle class="designer-draggable${errClass}" data-drag-kind="region" data-drag-id="${regionName}"
+                 cx="${c.x.toFixed(2)}" cy="${c.y.toFixed(2)}" r="${c.rx.toFixed(2)}"
+                 fill="${color.fill}" fill-opacity="${regionName === "actuator_allowed_area" ? "0.18" : "0.88"}"
+                 stroke="${color.stroke}" stroke-width="0.15"${dash}${errAttr}${selAttr}><title>${tip}</title></circle>`;
+      }
+      return `<path class="designer-draggable${errClass}" data-drag-kind="region" data-drag-id="${regionName}"
+              d="${svgPathRect(region.x, region.y, region.w, region.h, tx, ty)}"
+              fill="${color.fill}" fill-opacity="${regionName === "actuator_allowed_area" ? "0.18" : "0.88"}"
+              stroke="${color.stroke}" stroke-width="0.15"${dash}${errAttr}${selAttr}><title>${tip}</title></path>`;
+    }).join("");
+
+    const platePath = svgPathRect(plate.x, plate.y, plate.width, plate.height, tx, ty);
+    const keepoutPaths = [
+      platePath,
+      ...Object.entries(s.regions)
+        .filter(([name, region]) => !!region && name !== "actuator_allowed_area")
+        .map(([, region]) =>
+        region.shape === "circle"
+          ? `M ${(tx(region.cx)).toFixed(2)} ${(ty(region.cy)).toFixed(2)} m ${(-region.r).toFixed(2)}, 0 a ${region.r.toFixed(2)},${region.r.toFixed(2)} 0 1,0 ${(region.r * 2).toFixed(2)},0 a ${region.r.toFixed(2)},${region.r.toFixed(2)} 0 1,0 ${(-region.r * 2).toFixed(2)},0`
+          : svgPathRect(region.x, region.y, region.w, region.h, tx, ty)
+      ),
+      ...s.fixed_holes.map(h =>
+        `M ${(tx(h.x)).toFixed(2)} ${(ty(h.y)).toFixed(2)} m ${(-h.r).toFixed(2)}, 0 a ${h.r.toFixed(2)},${h.r.toFixed(2)} 0 1,0 ${(h.r * 2).toFixed(2)},0 a ${h.r.toFixed(2)},${h.r.toFixed(2)} 0 1,0 ${(-h.r * 2).toFixed(2)},0`
+      ),
+    ].join(" ");
+
+    const symmetryLine = (s.symmetry.enabled && _designerView.showSymmetry) ? (() => {
+      const isY = s.symmetry.mirror_axis === "y";
+      const x1 = tx(isY ? s.symmetry.at_x : plate.x).toFixed(2);
+      const y1 = ty(isY ? plate.y : s.symmetry.at_y).toFixed(2);
+      const x2 = tx(isY ? s.symmetry.at_x : plate.x + plate.width).toFixed(2);
+      const y2 = ty(isY ? plate.y + plate.height : s.symmetry.at_y).toFixed(2);
+      const at = isY ? s.symmetry.at_x : s.symmetry.at_y;
+      const tip = `Symmetry mirror — axis ${s.symmetry.mirror_axis}, at ${isY ? "x" : "y"}=${Number(at).toFixed(2)}mm. Cuts on this side are mirrored to the other.`;
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
+        stroke="#a78bfa" stroke-width="0.2" stroke-dasharray="1.2,0.8" opacity="0.85" pointer-events="none">
+        <title>${tip}</title>
+      </line>`;
+    })() : "";
+
+    // Optional grid overlay (toggled with 'g')
+    let gridLines = "";
+    if (_designerView.showGrid) {
+      const step = 5;
+      const major = 10;
+      const x0 = Math.floor((minx - 5) / step) * step;
+      const x1 = Math.ceil((maxx + 5) / step) * step;
+      const y0 = Math.floor((miny - 5) / step) * step;
+      const y1 = Math.ceil((maxy + 5) / step) * step;
+      const parts = [];
+      for (let x = x0; x <= x1; x += step) {
+        const isMajor = x % major === 0;
+        parts.push(`<line x1="${tx(x).toFixed(2)}" y1="${ty(y0).toFixed(2)}" x2="${tx(x).toFixed(2)}" y2="${ty(y1).toFixed(2)}"
+                     stroke="${isMajor ? "#2a3043" : "#1f2330"}" stroke-width="${isMajor ? 0.08 : 0.05}" />`);
+      }
+      for (let y = y0; y <= y1; y += step) {
+        const isMajor = y % major === 0;
+        parts.push(`<line x1="${tx(x0).toFixed(2)}" y1="${ty(y).toFixed(2)}" x2="${tx(x1).toFixed(2)}" y2="${ty(y).toFixed(2)}"
+                     stroke="${isMajor ? "#2a3043" : "#1f2330"}" stroke-width="${isMajor ? 0.08 : 0.05}" />`);
+      }
+      gridLines = parts.join("");
+    }
+
+    const centerOf = (region) => region.shape === "circle"
+      ? { x: region.cx, y: region.cy }
+      : { x: region.x + region.w / 2, y: region.y + region.h / 2 };
+
+    // When AA is set, the AP is no longer drawn as a marker; the force arrow
+    // is anchored at the AA centroid as a stand-in until the GA reveals
+    // best_actuator_pad_center.
+    const actuatorCenter = aaActive
+      ? centerOf(s.regions.actuator_allowed_area)
+      : centerOf(s.regions.actuator_pad);
+    const platformCenter = centerOf(s.regions.moving_platform);
+    const linkLabelX = (actuatorCenter.x + platformCenter.x) / 2;
+    const linkLabelY = (actuatorCenter.y + platformCenter.y) / 2;
+    const amp = s.motion.amplification_ratio || 1;
+    const pointsLabel = `x${amp.toFixed(2)}`;
+
+    // ---- Force/motion/stiff arrow markup ----
+    const forceArrowSvg  = buildForceArrowSvg(actuatorCenter, s.motion, tx, ty, plate);
+    const motionArrowSvg = buildMotionArrowSvg(platformCenter, s.motion, tx, ty, plate);
+    const stiffArrowsSvg = buildStiffArrowsSvg(platformCenter, s.motion, tx, ty, plate);
+
+    // Small note explaining that the AP marker is hidden because AA is
+    // now the source of truth for actuator placement.
+    const aaNoteSvg = aaActive ? (() => {
+      const aa = s.regions.actuator_allowed_area;
+      const cx = aa.shape === "circle" ? aa.cx : aa.x + aa.w / 2;
+      const ny = aa.shape === "circle" ? (aa.cy - aa.r - 1.5) : (aa.y - 1.5);
+      return `<text x="${tx(cx).toFixed(2)}" y="${ty(ny).toFixed(2)}" text-anchor="middle"
+                fill="#38bdf8" font-size="2.4" font-style="italic" pointer-events="none"
+                style="user-select: none;">AP placed by GA inside AA region</text>`;
+    })() : "";
+
+    return `
+      <svg id="designer-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vbW.toFixed(2)} ${vbH.toFixed(2)}" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <marker id="arrow-head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+            <path d="M0,0 L7,3.5 L0,7 z" fill="#7dd3fc"></path>
+          </marker>
+          <marker id="arrow-tail" markerWidth="7" markerHeight="7" refX="1" refY="3.5" orient="auto">
+            <path d="M7,0 L0,3.5 L7,7 z" fill="#7dd3fc"></path>
+          </marker>
+          <marker id="ah-force" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#ef4444"/>
+          </marker>
+          <marker id="ah-motion" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#22c55e"/>
+          </marker>
+          <marker id="ah-motion-tail" viewBox="0 0 10 10" refX="1" refY="5"
+                  markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+            <path d="M 10 0 L 0 5 L 10 10 z" fill="#22c55e"/>
+          </marker>
+        </defs>
+        <rect x="0" y="0" width="${vbW.toFixed(2)}" height="${vbH.toFixed(2)}" fill="#0f1117" />
+        ${gridLines}
+        <path d="${keepoutPaths}" fill="#38bdf8" fill-opacity="0.12" fill-rule="evenodd" stroke="#334155" stroke-width="0.12" />
+        <path d="${platePath}" fill="#111827" fill-opacity="0.8" stroke="#cbd5e1" stroke-width="0.3" />
+        ${symmetryLine}
+        ${regionShapes}
+        ${holeSvg}
+        ${buildResizeHandlesSvg(s.regions, _designerView.selected, tx, ty, plate)}
+        <g id="force-vectors">
+          ${stiffArrowsSvg}
+          ${forceArrowSvg}
+          ${motionArrowSvg}
+        </g>
+        ${regionLabels}
+        ${aaNoteSvg}
+      </svg>
+    `;
+  }
+
+  function buildResizeHandlesSvg(regions, selected, tx, ty, plate) {
+    if (!selected || selected.kind !== "region") return "";
+    const region = regions[selected.name];
+    if (!region || region.shape !== "rectangle") return "";
+    const handleR = Math.max(0.6, Math.min(plate.width, plate.height) * 0.008);
+    const corners = [
+      { id: "nw", x: region.x,            y: region.y + region.h, cls: "nw" },
+      { id: "ne", x: region.x + region.w, y: region.y + region.h, cls: "ne" },
+      { id: "se", x: region.x + region.w, y: region.y,            cls: "se" },
+      { id: "sw", x: region.x,            y: region.y,            cls: "sw" },
+    ];
+    return corners.map(c => `
+      <circle class="region-corner ${c.cls}" data-drag-kind="region-corner"
+              data-drag-id="${selected.name}:${c.id}"
+              cx="${tx(c.x).toFixed(2)}" cy="${ty(c.y).toFixed(2)}" r="${handleR.toFixed(2)}">
+        <title>Drag to resize ${selected.name} (${c.id} corner)</title>
+      </circle>
+    `).join("");
+  }
+
+  // ---------- Force/motion arrow drawing helpers ----------
+
+  function buildForceArrowSvg(center, motion, tx, ty, plate) {
+    const force = Math.max(0.01, Number(motion.max_actuator_force_n) || 0.01);
+    const dof = motion.actuator_dof || motion.intended_dof || "x";
+    const lenMm = force * FORCE_MM_PER_N;
+    const handleR = Math.max(1.0, Math.min(plate.width, plate.height) * 0.012);
+    const labelStr = `${force.toFixed(2)} N`;
+
+    if (dof === "theta_z") {
+      return buildMomentArcSvg(center, Math.max(6, lenMm * 0.4), "force",
+        `${force.toFixed(2)} N · θz`, tx, ty, "force-tip", "force-tail", false);
+    }
+    const angRad = dof === "y" ? Math.PI / 2 : 0; // x → +x, y → +y
+    const tip = { x: center.x + Math.cos(angRad) * lenMm, y: center.y + Math.sin(angRad) * lenMm };
+    const sx = tx(center.x).toFixed(2);
+    const sy = ty(center.y).toFixed(2);
+    const ex = tx(tip.x).toFixed(2);
+    const ey = ty(tip.y).toFixed(2);
+    const lx = tx((center.x + tip.x) / 2 + 1.5).toFixed(2);
+    const ly = (ty((center.y + tip.y) / 2) - 4).toFixed(2);
+    const tipForce = `Actuator force — ${labelStr}, direction ${dof}.\nDrag to resize magnitude (max_actuator_force_n) and snap direction (actuator_dof) to x/y/theta_z. Hold Shift to disable snap.`;
+    const tailForce = `Force-vector tail (anchor at actuator pad center).\nDrag to rotate the input direction; snaps to x/y/theta_z (Shift to disable snap).`;
+    return `
+      <line class="arrow-shaft force" x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" marker-end="url(#ah-force)" />
+      <circle class="arrow-handle force" data-drag-kind="arrow-handle" data-drag-id="force-tail"
+              cx="${sx}" cy="${sy}" r="${(handleR * 1.1).toFixed(2)}"><title>${tailForce}</title></circle>
+      <circle class="arrow-handle force" data-drag-kind="arrow-handle" data-drag-id="force-tip"
+              cx="${ex}" cy="${ey}" r="${handleR.toFixed(2)}"><title>${tipForce}</title></circle>
+      <text class="arrow-label force" x="${lx}" y="${ly}" font-size="3.4">${labelStr}</text>
+    `;
+  }
+
+  function buildMotionArrowSvg(center, motion, tx, ty, plate) {
+    const stroke = Math.max(0.001, Number(motion.target_stroke) || 0.001);
+    const dof = motion.intended_dof || "x";
+    const lenMm = stroke * MOTION_MM_PER_MM;
+    const handleR = Math.max(0.9, Math.min(plate.width, plate.height) * 0.011);
+    const labelStr = `${stroke.toFixed(2)} mm`;
+
+    if (dof === "theta_z") {
+      return buildMomentArcSvg(center, Math.max(6, lenMm * 0.4), "motion",
+        `${stroke.toFixed(2)} mm · θz`, tx, ty, "motion-tip", "motion-rotate", false);
+    }
+    const angRad = dof === "y" ? Math.PI / 2 : 0;
+    const dx = Math.cos(angRad) * lenMm;
+    const dy = Math.sin(angRad) * lenMm;
+    const tip  = { x: center.x + dx, y: center.y + dy };
+    const tail = { x: center.x - dx, y: center.y - dy };
+    const tlx = tx(tail.x).toFixed(2), tly = ty(tail.y).toFixed(2);
+    const tpx = tx(tip.x).toFixed(2),  tpy = ty(tip.y).toFixed(2);
+    const cxs = tx(center.x).toFixed(2), cys = ty(center.y).toFixed(2);
+    const lx = tx(tip.x + 1.5).toFixed(2);
+    const ly = (ty(tip.y) - 4).toFixed(2);
+    const tipMotion = `Output motion target — ${labelStr}, direction ${dof}.\nDrag to resize stroke target (target_stroke) and snap direction (intended_dof) to x/y/theta_z. Hold Shift to disable snap.`;
+    const rotMotion = `Output motion direction (anchor at moving platform center).\nDrag to rotate the intended-DOF; snaps to x/y/theta_z (Shift to disable snap).`;
+    return `
+      <line class="arrow-shaft motion" x1="${tlx}" y1="${tly}" x2="${tpx}" y2="${tpy}"
+            marker-end="url(#ah-motion)" marker-start="url(#ah-motion-tail)" />
+      <circle class="arrow-handle motion" data-drag-kind="arrow-handle" data-drag-id="motion-rotate"
+              cx="${cxs}" cy="${cys}" r="${(handleR * 1.05).toFixed(2)}"><title>${rotMotion}</title></circle>
+      <circle class="arrow-handle motion" data-drag-kind="arrow-handle" data-drag-id="motion-tip"
+              cx="${tpx}" cy="${tpy}" r="${handleR.toFixed(2)}"><title>${tipMotion}</title></circle>
+      <text class="arrow-label motion" x="${lx}" y="${ly}" font-size="3.4">${labelStr}</text>
+    `;
+  }
+
+  function buildStiffArrowsSvg(center, motion, tx, ty, plate) {
+    const intended = motion.intended_dof || "x";
+    const others = ["x", "y", "theta_z"].filter(d => d !== intended);
+    const len = Math.max(4, Math.min(plate.width, plate.height) * 0.08);
+    const parts = [];
+    for (const d of others) {
+      if (d === "theta_z") {
+        parts.push(buildMomentArcSvg(center, Math.max(4, len * 0.7), "stiff",
+          null, tx, ty, null, null, true));
+        continue;
+      }
+      const angRad = d === "y" ? Math.PI / 2 : 0;
+      const dx = Math.cos(angRad) * len;
+      const dy = Math.sin(angRad) * len;
+      const x1 = tx(center.x - dx).toFixed(2);
+      const y1 = ty(center.y - dy).toFixed(2);
+      const x2 = tx(center.x + dx).toFixed(2);
+      const y2 = ty(center.y + dy).toFixed(2);
+      parts.push(`<line class="arrow-shaft stiff" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`);
+      // T-bar tips
+      const perpX = -Math.sin(angRad);
+      const perpY = Math.cos(angRad);
+      const tcap = Math.max(1.2, len * 0.18);
+      for (const sgn of [-1, 1]) {
+        const tipX = center.x + sgn * dx;
+        const tipY = center.y + sgn * dy;
+        const ax = tx(tipX + perpX * tcap).toFixed(2);
+        const ay = ty(tipY + perpY * tcap).toFixed(2);
+        const bx = tx(tipX - perpX * tcap).toFixed(2);
+        const by = ty(tipY - perpY * tcap).toFixed(2);
+        parts.push(`<line class="arrow-shaft stiff" x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" />`);
+      }
+    }
+    return parts.join("");
+  }
+
+  // 270° CCW arc with arrowhead. For force/motion theta_z, includes drag handles.
+  // tipHandle / tailHandle, when truthy, are data-drag-id values for handles.
+  function buildMomentArcSvg(center, radius, kind, label, tx, ty, tipHandle, tailHandle, dashed) {
+    const r = Math.max(2, radius);
+    // Start: angle 0 (east), end: angle 270 (north → going CCW through south to west to north)
+    const start = { x: center.x + r, y: center.y };
+    const end   = { x: center.x, y: center.y - r };
+    const sx = tx(start.x).toFixed(2);
+    const sy = ty(start.y).toFixed(2);
+    const ex = tx(end.x).toFixed(2);
+    const ey = ty(end.y).toFixed(2);
+    // In screen coords (Y flipped), CCW in plate space is CW on screen → set sweep-flag accordingly.
+    // Original v2 used "A r r 0 1 0" → large-arc-flag=1, sweep-flag=0 (CCW in its scaled frame).
+    // Since we flip Y via ty(), use sweep-flag=1 here to maintain visual CCW.
+    const path = `M ${sx} ${sy} A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 1 ${ex} ${ey}`;
+    const colorClass = kind; // "force" | "motion" | "stiff"
+    const markerEnd = kind === "force" ? "url(#ah-force)" : (kind === "motion" ? "url(#ah-motion)" : "");
+    const dash = dashed ? ' stroke-dasharray="0.6,0.4"' : "";
+    const me = markerEnd ? ` marker-end="${markerEnd}"` : "";
+    let parts = [
+      `<path class="arrow-shaft ${colorClass}" d="${path}" fill="none"${me}${dash} />`
+    ];
+    const handleR = 1.2;
+    if (tipHandle) {
+      // tip handle at end of arc
+      parts.push(`<circle class="arrow-handle ${colorClass}" data-drag-kind="arrow-handle" data-drag-id="${tipHandle}"
+                  cx="${ex}" cy="${ey}" r="${handleR}" />`);
+    }
+    if (tailHandle) {
+      // tail/center handle at center
+      parts.push(`<circle class="arrow-handle ${colorClass}" data-drag-kind="arrow-handle" data-drag-id="${tailHandle}"
+                  cx="${tx(center.x).toFixed(2)}" cy="${ty(center.y).toFixed(2)}" r="${(handleR * 1.05).toFixed(2)}" />`);
+    }
+    if (label) {
+      const lx = tx(center.x + r + 1).toFixed(2);
+      const ly = (ty(center.y) - 1).toFixed(2);
+      parts.push(`<text class="arrow-label ${colorClass}" x="${lx}" y="${ly}" font-size="3.2">${escapeHtml(label)}</text>`);
+    }
+    return parts.join("");
+  }
+
+  function renderDesignerPanel() {
+    const controls = document.getElementById("designer-controls");
+    const svgHost = document.getElementById("designer-svg");
+    if (!controls || !svgHost || !_designerState) return;
+    controls.innerHTML = buildDesignerControlsHtml();
+    svgHost.outerHTML = buildDesignerSvgMarkup();
+    attachDesignerCanvasEvents();
+    updateValidationPanel();
+    updateDesignerHud();
+  }
+
+  function renderDesignerPreview() {
+    const svgHost = document.getElementById("designer-svg");
+    if (!svgHost || !_designerState) return;
+    svgHost.outerHTML = buildDesignerSvgMarkup();
+    attachDesignerCanvasEvents();
+    updateDesignerHud();
+  }
+
+  function designerSvgPoint(evt) {
+    const svg = document.getElementById("designer-svg");
+    if (!svg) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = evt.clientX;
+    pt.y = evt.clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return null;
+    const local = pt.matrixTransform(ctm.inverse());
+    const p = _designerState.plate;
+    const pad = Math.max(8, Math.min(p.width, p.height) * 0.06);
+    return {
+      x: p.x + (local.x - pad),
+      y: p.y + p.height - (local.y - pad),
+    };
+  }
+
+  function snapAngleToDof(angleDeg, snap) {
+    let a = ((angleDeg % 360) + 360) % 360;
+    if (snap) {
+      if (Math.abs(a -   0) < SNAP_AXIS_DEG || Math.abs(a - 360) < SNAP_AXIS_DEG) return { dof: "x", angle: 0 };
+      if (Math.abs(a -  90) < SNAP_AXIS_DEG) return { dof: "y", angle: 90 };
+      if (Math.abs(a - 180) < SNAP_AXIS_DEG) return { dof: "x", angle: 180 };
+      if (Math.abs(a - 270) < SNAP_AXIS_DEG) return { dof: "y", angle: 270 };
+      a = Math.round(a / SNAP_GRID_DEG) * SNAP_GRID_DEG;
+    }
+    return { dof: null, angle: a };
+  }
+
+  function attachDesignerCanvasEvents() {
+    const svg = document.getElementById("designer-svg");
+    if (!svg || !_designerState) return;
+
+    svg.addEventListener("pointerdown", (evt) => {
+      const target = evt.target.closest("[data-drag-kind]");
+      if (!target) {
+        // Click empty canvas → deselect
+        if (_designerView.selected) {
+          _designerView.selected = null;
+          renderDesignerPreview();
+        }
+        return;
+      }
+      const p = designerSvgPoint(evt);
+      if (!p) return;
+      evt.preventDefault();
+      target.setPointerCapture?.(evt.pointerId);
+      const kind = target.dataset.dragKind;
+      const id = target.dataset.dragId;
+      let start = null;
+      if (kind === "region") {
+        start = clone(_designerState.regions[id]);
+        _designerView.selected = { kind: "region", name: id };
+      }
+      if (kind === "region-corner") {
+        // id is "regionName:corner" e.g. "actuator_allowed_area:nw"
+        const [regName] = id.split(":");
+        start = clone(_designerState.regions[regName]);
+      }
+      if (kind === "hole") start = clone(_designerState.fixed_holes[parseInt(id, 10)]);
+      if (kind === "arrow-handle") start = clone(_designerState.motion);
+      if (!start) return;
+      _designerDrag = { kind, id, pointerId: evt.pointerId, startPoint: p, start };
+    });
+
+    if (_designerDocumentEventsAttached) return;
+    _designerDocumentEventsAttached = true;
+
+    document.addEventListener("pointermove", (evt) => {
+      if (!_designerDrag) return;
+      const p = designerSvgPoint(evt);
+      if (!p) return;
+      const dx = p.x - _designerDrag.startPoint.x;
+      const dy = p.y - _designerDrag.startPoint.y;
+      if (_designerDrag.kind === "region") {
+        const region = _designerState.regions[_designerDrag.id];
+        if (!region) return;
+        if (region.shape === "circle") {
+          region.cx = roundMaybe(_designerDrag.start.cx + dx);
+          region.cy = roundMaybe(_designerDrag.start.cy + dy);
+        } else {
+          region.x = roundMaybe(_designerDrag.start.x + dx);
+          region.y = roundMaybe(_designerDrag.start.y + dy);
+        }
+        // Constraint: actuator_pad must lie inside actuator_allowed_area when AA exists
+        if (_designerDrag.id === "actuator_pad" && _designerState.regions.actuator_allowed_area) {
+          clampActuatorPadToAllowedArea(region, _designerState.regions.actuator_allowed_area);
+        }
+      } else if (_designerDrag.kind === "region-corner") {
+        const [regName, corner] = _designerDrag.id.split(":");
+        const region = _designerState.regions[regName];
+        if (!region) return;
+        const minSize = 1.0; // mm — keep a sane minimum
+        let nx = _designerDrag.start.x, ny = _designerDrag.start.y;
+        let nw = _designerDrag.start.w, nh = _designerDrag.start.h;
+        if (corner === "ne") { nw = Math.max(minSize, _designerDrag.start.w + dx); nh = Math.max(minSize, _designerDrag.start.h + dy); }
+        else if (corner === "nw") { nx = _designerDrag.start.x + dx; nw = Math.max(minSize, _designerDrag.start.w - dx); nh = Math.max(minSize, _designerDrag.start.h + dy); }
+        else if (corner === "se") { nw = Math.max(minSize, _designerDrag.start.w + dx); ny = _designerDrag.start.y + dy; nh = Math.max(minSize, _designerDrag.start.h - dy); }
+        else if (corner === "sw") { nx = _designerDrag.start.x + dx; nw = Math.max(minSize, _designerDrag.start.w - dx); ny = _designerDrag.start.y + dy; nh = Math.max(minSize, _designerDrag.start.h - dy); }
+        region.x = roundMaybe(nx); region.y = roundMaybe(ny);
+        region.w = roundMaybe(nw); region.h = roundMaybe(nh);
+        // If we just resized AA, re-clamp the AP into the new bounds.
+        if (regName === "actuator_allowed_area" && _designerState.regions.actuator_pad) {
+          clampActuatorPadToAllowedArea(_designerState.regions.actuator_pad, region);
+        }
+      } else if (_designerDrag.kind === "hole") {
+        const hole = _designerState.fixed_holes[parseInt(_designerDrag.id, 10)];
+        if (!hole) return;
+        hole.x = roundMaybe(_designerDrag.start.x + dx);
+        hole.y = roundMaybe(_designerDrag.start.y + dy);
+      } else if (_designerDrag.kind === "arrow-handle") {
+        handleArrowHandleDrag(_designerDrag.id, p, evt.shiftKey);
+      }
+      renderDesignerPreview();
+      updateDesignerHud();
+    });
+
+    const finishDrag = () => {
+      if (!_designerDrag) return;
+      const wasArrow = _designerDrag.kind === "arrow-handle";
+      _designerDrag = null;
+      // Don't rerender controls during arrow-drag — sidebar selects update via setDesignerValue.
+      // But after region/hole drag, rebuild controls to refresh numeric fields.
+      commitDesignerState("YAML updated from canvas", !wasArrow);
+    };
+    document.addEventListener("pointerup", finishDrag);
+    document.addEventListener("pointercancel", finishDrag);
+  }
+
+  function handleArrowHandleDrag(handleId, mouse, noSnap) {
+    if (!_designerState) return;
+    const motion = _designerState.motion;
+    const isForce = handleId.startsWith("force");
+    const center = isForce
+      ? centerOfRegion(_designerState.regions.actuator_pad)
+      : centerOfRegion(_designerState.regions.moving_platform);
+    const dx = mouse.x - center.x;
+    const dy = mouse.y - center.y;
+    const dist = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+    if (handleId === "force-tip") {
+      motion.max_actuator_force_n = roundMaybe(Math.max(0.01, dist / FORCE_MM_PER_N));
+      const snap = snapAngleToDof(angle, !noSnap);
+      if (snap.dof) motion.actuator_dof = snap.dof;
+    } else if (handleId === "force-tail") {
+      const snap = snapAngleToDof(angle, !noSnap);
+      if (snap.dof) motion.actuator_dof = snap.dof;
+    } else if (handleId === "motion-tip") {
+      motion.target_stroke = roundMaybe(Math.max(0.001, dist / MOTION_MM_PER_MM));
+      const snap = snapAngleToDof(angle, !noSnap);
+      if (snap.dof) motion.intended_dof = snap.dof;
+    } else if (handleId === "motion-rotate") {
+      const snap = snapAngleToDof(angle, !noSnap);
+      if (snap.dof) motion.intended_dof = snap.dof;
+    }
+    // Reflect the change into the sidebar selects/numeric fields, even though
+    // we won't rerender controls until pointerup.
+    syncMotionSidebar();
+  }
+
+  function clampActuatorPadToAllowedArea(ap, aa) {
+    // AP is the actuator pad (the design's actual input region). AA is the
+    // "actuator allowed area" — a placement constraint, not a keep-out cut.
+    // When AA is present, the AP centre must lie inside AA. We clamp here.
+    const aaBox = aa.shape === "circle"
+      ? null
+      : { x0: aa.x, y0: aa.y, x1: aa.x + aa.w, y1: aa.y + aa.h };
+    const aaCircle = aa.shape === "circle" ? { cx: aa.cx, cy: aa.cy, r: aa.r } : null;
+
+    const apCentre = ap.shape === "circle"
+      ? { x: ap.cx, y: ap.cy }
+      : { x: ap.x + ap.w / 2, y: ap.y + ap.h / 2 };
+
+    let clamped = { x: apCentre.x, y: apCentre.y };
+    if (aaBox) {
+      // For rectangular AP, also keep the whole rect inside AA.
+      if (ap.shape === "rectangle") {
+        clamped.x = Math.min(Math.max(apCentre.x, aaBox.x0 + ap.w / 2), aaBox.x1 - ap.w / 2);
+        clamped.y = Math.min(Math.max(apCentre.y, aaBox.y0 + ap.h / 2), aaBox.y1 - ap.h / 2);
+      } else {
+        // Circle AP: clamp centre with the AP radius taken into account.
+        clamped.x = Math.min(Math.max(apCentre.x, aaBox.x0 + ap.r), aaBox.x1 - ap.r);
+        clamped.y = Math.min(Math.max(apCentre.y, aaBox.y0 + ap.r), aaBox.y1 - ap.r);
+      }
+    } else if (aaCircle) {
+      const dx = apCentre.x - aaCircle.cx;
+      const dy = apCentre.y - aaCircle.cy;
+      const d  = Math.hypot(dx, dy);
+      const apRadius = ap.shape === "circle" ? ap.r : Math.hypot(ap.w / 2, ap.h / 2);
+      const max = Math.max(0, aaCircle.r - apRadius);
+      if (d > max && d > 1e-6) {
+        clamped.x = aaCircle.cx + (dx / d) * max;
+        clamped.y = aaCircle.cy + (dy / d) * max;
+      }
+    }
+    if (ap.shape === "circle") {
+      ap.cx = roundMaybe(clamped.x);
+      ap.cy = roundMaybe(clamped.y);
+    } else {
+      ap.x = roundMaybe(clamped.x - ap.w / 2);
+      ap.y = roundMaybe(clamped.y - ap.h / 2);
+    }
+  }
+
+  function centerOfRegion(region) {
+    if (!region) return { x: 0, y: 0 };
+    return region.shape === "circle"
+      ? { x: region.cx, y: region.cy }
+      : { x: region.x + region.w / 2, y: region.y + region.h / 2 };
+  }
+
+  function syncMotionSidebar() {
+    const m = _designerState?.motion;
+    if (!m) return;
+    const setIfPresent = (selector, value) => {
+      const el = document.querySelector(selector);
+      if (el) el.value = value;
+    };
+    setIfPresent('[data-path="motion.intended_dof"]', m.intended_dof);
+    setIfPresent('[data-path="motion.actuator_dof"]', m.actuator_dof);
+    setIfPresent('[data-path="motion.target_stroke"]', m.target_stroke);
+    setIfPresent('[data-path="motion.max_actuator_force_n"]', m.max_actuator_force_n);
+  }
+
+  function updateDesignerHud() {
+    const hud = document.getElementById("designer-hud");
+    if (!hud) return;
+    const m = _designerState?.motion;
+    if (!m) { hud.textContent = ""; return; }
+    const force = Number(m.max_actuator_force_n).toFixed(2);
+    const stroke = Number(m.target_stroke).toFixed(2);
+    hud.textContent = `intended ${m.intended_dof} · actuator ${m.actuator_dof} · ${force} N · ${stroke} mm`;
+  }
+
+  function commitDesignerState(syncMessage, rerenderControls) {
+    if (!_designerState) return;
+    _specDoc = designerStateToDoc(_specDoc || {});
+    try {
+      document.getElementById("yaml-input").value = jsyaml.dump(_specDoc, { lineWidth: 120 });
+      if (syncMessage) setSyncHint(syncMessage);
+    } catch (e) {
+      setSyncHint("Error serialising YAML");
+    }
+    if (rerenderControls) renderDesignerPanel();
+    else renderDesignerPreview();
+    scheduleValidation();
+  }
+
+  function updateValidationPanel() {
+    const pill = document.getElementById("validation-pill");
+    const errors = document.getElementById("validation-errors");
+    if (!pill || !errors) return;
+    pill.className = `validation-pill ${_validationState.status}`;
+    pill.textContent = _validationState.message || "Idle";
+    if (_validationState.errors && _validationState.errors.length > 0) {
+      errors.innerHTML = `<div>${escapeHtml(_validationState.errors[0])}</div>${
+        _validationState.errors.length > 1
+          ? `<ul>${_validationState.errors.slice(1, 5).map(err => `<li>${escapeHtml(err)}</li>`).join("")}</ul>`
+          : ""
+      }`;
+    } else {
+      errors.innerHTML = "";
+    }
+  }
+
+  function setValidationState(status, message, errors) {
+    _validationState = {
+      status,
+      message,
+      errors: Array.isArray(errors) ? errors : [],
+    };
+    // Heuristic: extract region names from error messages for highlight.
+    const known = ["fixed_mount", "moving_platform", "actuator_pad", "actuator_allowed_area"];
+    const newErrors = new Set();
+    if (status === "error") {
+      const blob = (_validationState.errors || []).join(" ");
+      for (const name of known) if (blob.includes(name)) newErrors.add(name);
+    }
+    const prev = _designerView.errorRegions;
+    const changed = newErrors.size !== prev.size ||
+      [...newErrors].some(n => !prev.has(n));
+    _designerView.errorRegions = newErrors;
+    _designerView.errorMessage = (_validationState.errors || [])[0] || "";
+    updateValidationPanel();
+    if (changed && _designerState) renderDesignerPreview();
+  }
+
+  function renderFeasibility(feas) {
+    const panel = document.getElementById("feasibility-panel");
+    const title = document.getElementById("feasibility-title");
+    const stroke = document.getElementById("feasibility-stroke");
+    const list = document.getElementById("feasibility-suggestions");
+    if (!panel || !title || !stroke || !list) return;
+    if (!feas || typeof feas !== "object") {
+      panel.classList.remove("visible", "green", "yellow", "red");
+      list.innerHTML = "";
+      return;
+    }
+    const verdict = (feas.verdict || "").toLowerCase();
+    panel.classList.remove("green", "yellow", "red", "unknown");
+    if (verdict === "green" || verdict === "yellow" || verdict === "red" || verdict === "unknown") {
+      panel.classList.add(verdict);
+    }
+    panel.classList.add("visible");
+    const labels = {
+      green: "Likely feasible",
+      yellow: "Marginal — proceed with care",
+      red: "Likely infeasible",
+      unknown: "Feasibility unknown — amplifier topology",
+    };
+    title.textContent = labels[verdict] || "Feasibility";
+    const est = Number(feas.estimated_max_stroke_mm);
+    // Skip the "est. max stroke" line when the advisor explicitly bailed.
+    if (verdict === "unknown" || est === 0) {
+      stroke.textContent = "";
+    } else if (Number.isFinite(est)) {
+      stroke.textContent = `est. max stroke ≈ ${est.toFixed(2)} mm`;
+    } else {
+      stroke.textContent = "";
+    }
+    const items = Array.isArray(feas.suggestions) ? feas.suggestions : [];
+    list.innerHTML = items.length === 0
+      ? ""
+      : items.map(s => `<li>${escapeHtml(String(s))}</li>`).join("");
+  }
+
+  function clearFeasibility() {
+    const panel = document.getElementById("feasibility-panel");
+    if (!panel) return;
+    panel.classList.remove("visible", "green", "yellow", "red");
+    const list = document.getElementById("feasibility-suggestions");
+    if (list) list.innerHTML = "";
+  }
+
+  function flattenValidationErrors(payload) {
+    const items = [];
+    if (payload == null) return items;
+    if (Array.isArray(payload)) {
+      payload.forEach(v => items.push(...flattenValidationErrors(v)));
+      return items;
+    }
+    if (typeof payload === "string") {
+      items.push(payload);
+      return items;
+    }
+    if (typeof payload === "object") {
+      if (typeof payload.detail === "string") items.push(payload.detail);
+      else if (Array.isArray(payload.detail)) payload.detail.forEach(v => items.push(...flattenValidationErrors(v)));
+      else if (typeof payload.error === "string") items.push(payload.error);
+      else if (Array.isArray(payload.errors)) payload.errors.forEach(v => items.push(...flattenValidationErrors(v)));
+      else {
+        Object.entries(payload).forEach(([k, v]) => {
+          if (typeof v === "string") items.push(`${k}: ${v}`);
+          else items.push(`${k}: ${JSON.stringify(v)}`);
+        });
+      }
+      return items;
+    }
+    items.push(String(payload));
+    return items;
+  }
+
+  function scheduleValidation() {
+    clearTimeout(_validationTimer);
+    _validationTimer = setTimeout(validateCurrentYaml, 450);
+  }
+
+  async function validateCurrentYaml() {
+    const yaml = document.getElementById("yaml-input").value;
+    const seq = ++_validationSeq;
+    if (!yaml.trim()) {
+      setValidationState("idle", "Idle", []);
+      clearFeasibility();
+      return;
+    }
+
+    try {
+      jsyaml.load(yaml);
+    } catch (e) {
+      if (seq !== _validationSeq) return;
+      setValidationState("error", "YAML parse error", [e.message || String(e)]);
+      clearFeasibility();
+      return;
+    }
+
+    setValidationState("checking", "Checking", []);
+
+    try {
+      const res = await fetch("/api/validate-spec", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: yaml,
+      });
+      const text = await res.text();
+      if (seq !== _validationSeq) return;
+
+      if (res.status === 404) {
+        setValidationState("unavailable", "Unavailable", ["Validation endpoint not found"]);
+        return;
+      }
+
+      let data = null;
+      if (text) {
+        try { data = JSON.parse(text); } catch (_) { data = text; }
+      }
+
+      if (!res.ok) {
+        setValidationState("error", "Invalid", flattenValidationErrors(data).length > 0
+          ? flattenValidationErrors(data)
+          : [text || `HTTP ${res.status}`]);
+        return;
+      }
+
+      if (typeof data === "string") {
+        const lower = data.toLowerCase();
+        if (lower.includes("error") || lower.includes("invalid")) {
+          setValidationState("error", "Invalid", [data]);
+        } else {
+          setValidationState("ok", "Valid", []);
+        }
+        return;
+      }
+
+      const valid =
+        (typeof data?.valid === "boolean" ? data.valid : null) ??
+        (typeof data?.ok === "boolean" ? data.ok : null) ??
+        (typeof data?.success === "boolean" ? data.success : null) ??
+        (typeof data?.status === "string" ? ["ok", "valid", "pass", "passed"].includes(data.status.toLowerCase()) : null);
+
+      if (valid === false) {
+        const errs = flattenValidationErrors(data);
+        setValidationState("error", "Invalid", errs.length > 0 ? errs : ["Validation failed"]);
+        clearFeasibility();
+      } else if (valid === true) {
+        setValidationState("ok", "Valid", []);
+        renderFeasibility(data?.feasibility);
+      } else if (Array.isArray(data?.errors) && data.errors.length > 0) {
+        setValidationState("error", "Invalid", flattenValidationErrors(data.errors));
+        clearFeasibility();
+      } else {
+        setValidationState("ok", "Valid", []);
+        renderFeasibility(data?.feasibility);
+      }
+    } catch (e) {
+      if (seq !== _validationSeq) return;
+      setValidationState("unavailable", "Unavailable", [e.message || String(e)]);
+    }
+  }
+
+  // =========================================================
+  // DEMO BUTTON & TOAST
+  // =========================================================
+  function showToast(msg, ms) {
+    const el = document.getElementById("demo-toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("visible");
+    if (showToast._t) clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove("visible"), ms || 4000);
+  }
+
+  function runDemo() {
+    const btn = document.getElementById("demo-btn");
+    if (btn) btn.disabled = true;
+    fetch(EXAMPLE_YAML_URL)
+      .then(r => r.text())
+      .then(t => {
+        document.getElementById("yaml-input").value = t;
+        parsedYamlUpdatedPanel();
+        if (_designerState?.optimizer) {
+          _designerState.optimizer.population = 30;
+          _designerState.optimizer.generations = 15;
+          setYamlTextFromCurrentState();
+        }
+        document.getElementById("param-mesh").value = 2.5;
+        showToast("Running default toy demo — should take ~3 minutes", 6000);
+        setTimeout(() => {
+          document.getElementById("start-btn").click();
+          if (btn) btn.disabled = false;
+        }, 150);
+      })
+      .catch(err => {
+        showToast("Demo failed to load example: " + err, 6000);
+        if (btn) btn.disabled = false;
+      });
+  }
+
+  // =========================================================
+  // PRESET LIBRARY DROPDOWN
+  // =========================================================
+  // Keep tagline lookup so onchange can show it in the toast without
+  // re-fetching the listing.
+  const _presetTaglines = {};
+
+  function populatePresetDropdown() {
+    const sel = document.getElementById("preset-select");
+    if (!sel) return;
+    fetch("/api/presets")
+      .then(r => r.json())
+      .then(d => {
+        const items = (d && d.presets) || [];
+        items.forEach(p => {
+          _presetTaglines[p.name] = p.tagline || p.name;
+          const opt = document.createElement("option");
+          opt.value = p.name;
+          opt.textContent = `${p.name} — ${p.tagline}`;
+          opt.title = p.description || p.tagline || p.name;
+          sel.appendChild(opt);
+        });
+      })
+      .catch(() => {});
+  }
+
+  function loadPreset(name) {
+    if (!name) return;
+    const sel = document.getElementById("preset-select");
+    if (sel) sel.disabled = true;
+    fetch(`/api/presets/${encodeURIComponent(name)}`)
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.text();
+      })
+      .then(t => {
+        document.getElementById("yaml-input").value = t;
+        // Refresh the panel + canvas from the new YAML and re-validate.
+        parsedYamlUpdatedPanel();
+        // Reset dropdown to the placeholder so the same preset can be
+        // re-loaded by re-selecting it.
+        if (sel) {
+          sel.value = "";
+          sel.disabled = false;
+        }
+        const tag = _presetTaglines[name] || name;
+        showToast(`Loaded preset: ${tag}`, 4000);
+      })
+      .catch(err => {
+        showToast(`Failed to load preset "${name}": ${err}`, 5000);
+        if (sel) {
+          sel.value = "";
+          sel.disabled = false;
+        }
+      });
+  }
+
+  // =========================================================
+  // INIT
+  // =========================================================
+  fetch("/api/templates").then(r => r.json()).then(d => {
+    _knownTemplates = d.templates.map(t => t.name);
+  }).catch(() => {});
+
+  // Phase 5 #18: fetch material presets so the structured material editor
+  // can offer a dropdown. The list is small and static — we cache it in a
+  // module-level array and rerender the designer panel once it lands.
+  let _materialPresets = [];
+  fetch("/api/materials").then(r => r.json()).then(d => {
+    if (Array.isArray(d.presets)) {
+      _materialPresets = d.presets;
+      // Re-render so the freshly-loaded list shows up in the dropdown.
+      if (_designerState) renderDesignerPanel();
+    }
+  }).catch(() => {});
+
+  fetch(EXAMPLE_YAML_URL)
+    .then(r => r.text())
+    .then(t => {
+      document.getElementById("yaml-input").value = t;
+      parsedYamlUpdatedPanel();
+    })
+    .catch(() => {
+      _specDoc = {};
+      _designerState = defaultDesignerStateFromDoc(_specDoc);
+      renderPipelinePanel();
+      renderDesignerPanel();
+      scheduleValidation();
+    });
+
+  document.getElementById("start-btn").addEventListener("click", startRun);
+  document.getElementById("demo-btn").addEventListener("click", runDemo);
+  populatePresetDropdown();
+  document.getElementById("preset-select").addEventListener("change", (ev) => {
+    loadPreset(ev.target.value);
+  });
+  document.getElementById("add-evaluator-btn").addEventListener("click", addEvaluator);
+  document.getElementById("add-seeder-btn").addEventListener("click", addSeeder);
+  document.getElementById("refresh-from-yaml-btn").addEventListener("click", () => {
+    parsedYamlUpdatedPanel();
+    setSyncHint("Panel refreshed from YAML");
+  });
+
+  document.getElementById("designer-panel").addEventListener("input", onDesignerPanelInput);
+  document.getElementById("designer-panel").addEventListener("change", onDesignerPanelChange);
+  document.getElementById("designer-panel").addEventListener("click", onDesignerPanelClick);
+
+  // Two-way binding: YAML edits update panel with a small debounce
+  let _yamlDebounce = null;
+  document.getElementById("yaml-input").addEventListener("input", () => {
+    clearTimeout(_yamlDebounce);
+    _yamlDebounce = setTimeout(() => {
+      parsedYamlUpdatedPanel();
+    }, 600);
+  });
+
+  // Keyboard shortcuts (only when not typing into a form field)
+  window.addEventListener("keydown", (e) => {
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!_designerState) return;
+    if (e.key === "g" || e.key === "G") {
+      _designerView.showGrid = !_designerView.showGrid;
+      renderDesignerPreview();
+    } else if (e.key === "s" || e.key === "S") {
+      _designerView.showSymmetry = !_designerView.showSymmetry;
+      renderDesignerPreview();
+    } else if (e.key === "Escape") {
+      if (_designerView.selected) {
+        _designerView.selected = null;
+        renderDesignerPreview();
+      }
+    } else if (e.key === "?" || e.key === "h" || e.key === "H") {
+      // Open the Help section in the sidebar and scroll it into view.
+      const help = document.getElementById("designer-help-section");
+      if (help) {
+        help.open = true;
+        help.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  });
+
+  // =========================================================
+  // PIPELINE PANEL: parse YAML → update state → render
+  // =========================================================
+  function parsedYamlUpdatedPanel() {
+    const text = document.getElementById("yaml-input").value;
+    if (!text.trim()) {
+      setValidationState("idle", "Idle", []);
+      return;
+    }
+    let doc;
+    try {
+      doc = jsyaml.load(text);
+    } catch (e) {
+      setSyncHint("YAML parse error — panel not updated");
+      setValidationState("error", "YAML parse error", [e.message || String(e)]);
+      return;
+    }
+    if (!doc || typeof doc !== "object") return;
+
+    _specDoc = doc;
+    _designerState = defaultDesignerStateFromDoc(doc);
+
+    const pl = doc.pipeline || {};
+
+    // Evaluators
+    if (Array.isArray(pl.evaluators) && pl.evaluators.length > 0) {
+      _evaluators = pl.evaluators.map(e => ({
+        method: e.method || "fea",
+        enabled: e.enabled !== false,
+        score_weight: typeof e.score_weight === "number" ? e.score_weight : 1.0,
+        validation_only: !!e.validation_only,
+        promote_top_n: e.promote_top_n || null,
+      }));
+    } else if (_evaluators.length === 0) {
+      _evaluators = [{ method: "fea", enabled: true, score_weight: 1.0,
+                       validation_only: false, promote_top_n: null }];
+    }
+
+    // Parser fallback
+    if (pl.parser_fallback) _fallback = pl.parser_fallback;
+
+    // Seeders — prefer pipeline.seeders, else optimizer.seeding
+    const rawSeeders = pl.seeders || (doc.optimizer && doc.optimizer.seeding) || null;
+    if (Array.isArray(rawSeeders)) {
+      _seeders = rawSeeders.map(s => ({
+        template: s.template || "random",
+        enabled: s.enabled !== false,
+        count: typeof s.count === "number" ? s.count : 10,
+      }));
+    } else if (_seeders.length === 0) {
+      _seeders = [];
+    }
+
+    renderPipelinePanel();
+    renderDesignerPanel();
+    setSyncHint("");
+    scheduleValidation();
+  }
+
+  // =========================================================
+  // PIPELINE PANEL: state → YAML (update pipeline block only)
+  // =========================================================
+  function panelUpdatedYaml() {
+    const text = document.getElementById("yaml-input").value;
+    let doc;
+    try {
+      doc = jsyaml.load(text) || {};
+    } catch (e) {
+      doc = clone(_specDoc) || {};
+    }
+
+    doc.pipeline = buildPipelineObj();
+    _specDoc = doc;
+    try {
+      document.getElementById("yaml-input").value = jsyaml.dump(doc, { lineWidth: 120 });
+      setSyncHint("YAML updated from panel");
+    } catch (e) {
+      setSyncHint("Error serialising YAML");
+    }
+    scheduleValidation();
+  }
+
+  function buildPipelineObj() {
+    const pl = {
+      evaluators: _evaluators.map(e => {
+        const obj = {
+          method: e.method,
+          enabled: e.enabled,
+          score_weight: parseFloat(e.score_weight.toFixed(2)),
+          validation_only: e.validation_only,
+        };
+        if (e.validation_only && e.promote_top_n) obj.promote_top_n = e.promote_top_n;
+        return obj;
+      }),
+      parser_fallback: _fallback,
+    };
+    if (_seeders.length > 0) {
+      pl.seeders = _seeders.map(s => ({
+        template: s.template,
+        enabled: s.enabled,
+        count: s.count,
+      }));
+    }
+    return pl;
+  }
+
+  // =========================================================
+  // PIPELINE PANEL: render
+  // =========================================================
+  function renderPipelinePanel() {
+    renderEvaluatorList();
+    renderFallbackRadios();
+    renderSeederList();
+  }
+
+  function renderEvaluatorList() {
+    const list = document.getElementById("evaluator-list");
+    list.innerHTML = "";
+    _evaluators.forEach((ev, idx) => {
+      const row = document.createElement("div");
+      row.className = "evaluator-row";
+      row.draggable = true;
+      row.dataset.index = idx;
+      row.dataset.type = "evaluator";
+
+      const weightVal = parseFloat(ev.score_weight).toFixed(1);
+      const showPromoteN = ev.validation_only;
+
+      row.innerHTML = `
+        <div class="evaluator-row-top">
+          <span class="drag-handle" title="Drag to reorder">⠿</span>
+          <span class="method-badge ${ev.method}">${ev.method.toUpperCase()}</span>
+          <div class="evaluator-row-controls">
+            <div class="ctrl-group">
+              <input type="checkbox" class="ev-enabled" data-idx="${idx}" ${ev.enabled ? "checked" : ""} title="Enabled" />
+              <span class="ctrl-label">On</span>
+            </div>
+            <div class="ctrl-group">
+              <span class="ctrl-label">Weight</span>
+              <input type="range" class="weight-slider ev-weight" data-idx="${idx}" min="0" max="2" step="0.1" value="${weightVal}" />
+              <span class="weight-value ev-weight-val">${weightVal}</span>
+            </div>
+            <div class="ctrl-group">
+              <input type="checkbox" class="ev-valonly" data-idx="${idx}" ${ev.validation_only ? "checked" : ""} title="Validation only (won't affect fitness score)" />
+              <span class="ctrl-label">Val only</span>
+            </div>
+            <div class="ctrl-group ev-promote-group" style="${showPromoteN ? "" : "display:none"}">
+              <span class="ctrl-label">Top N</span>
+              <input type="number" class="promote-n-input ev-promote-n" data-idx="${idx}"
+                     value="${ev.promote_top_n || 5}" min="1" max="50" step="1" />
+            </div>
+          </div>
+          <button class="btn-small btn-danger ev-remove" data-idx="${idx}" title="Remove">✕</button>
+        </div>
+      `;
+
+      // Drag events
+      row.addEventListener("dragstart", onDragStart);
+      row.addEventListener("dragover", onDragOver);
+      row.addEventListener("dragleave", onDragLeave);
+      row.addEventListener("drop", onDrop);
+      row.addEventListener("dragend", onDragEnd);
+
+      // Control events
+      row.querySelector(".ev-enabled").addEventListener("change", e => {
+        _evaluators[+e.target.dataset.idx].enabled = e.target.checked;
+        panelUpdatedYaml();
+      });
+      const weightSlider = row.querySelector(".ev-weight");
+      const weightDisplay = row.querySelector(".ev-weight-val");
+      weightSlider.addEventListener("input", e => {
+        const v = parseFloat(e.target.value);
+        weightDisplay.textContent = v.toFixed(1);
+        _evaluators[+e.target.dataset.idx].score_weight = v;
+        panelUpdatedYaml();
+      });
+      row.querySelector(".ev-valonly").addEventListener("change", e => {
+        const idx2 = +e.target.dataset.idx;
+        _evaluators[idx2].validation_only = e.target.checked;
+        if (e.target.checked && !_evaluators[idx2].promote_top_n) {
+          _evaluators[idx2].promote_top_n = 5;
+        }
+        renderEvaluatorList();
+        panelUpdatedYaml();
+      });
+      const promoteInput = row.querySelector(".ev-promote-n");
+      if (promoteInput) {
+        promoteInput.addEventListener("change", e => {
+          _evaluators[+e.target.dataset.idx].promote_top_n = parseInt(e.target.value, 10) || 5;
+          panelUpdatedYaml();
+        });
+      }
+      row.querySelector(".ev-remove").addEventListener("click", e => {
+        _evaluators.splice(+e.target.dataset.idx, 1);
+        renderEvaluatorList();
+        panelUpdatedYaml();
+      });
+
+      list.appendChild(row);
+    });
+  }
+
+  function renderFallbackRadios() {
+    const radios = document.querySelectorAll('input[name="parser_fallback"]');
+    radios.forEach(r => {
+      r.checked = r.value === _fallback;
+      r.onchange = () => {
+        _fallback = r.value;
+        panelUpdatedYaml();
+      };
+    });
+  }
+
+  function renderSeederList() {
+    const list = document.getElementById("seeder-list");
+    list.innerHTML = "";
+    _seeders.forEach((s, idx) => {
+      const row = document.createElement("div");
+      row.className = "seeder-row";
+      row.draggable = true;
+      row.dataset.index = idx;
+      row.dataset.type = "seeder";
+
+      const optionsHtml = _knownTemplates.map(t =>
+        `<option value="${t}" ${t === s.template ? "selected" : ""}>${t}</option>`
+      ).join("");
+
+      row.innerHTML = `
+        <div class="evaluator-row-top">
+          <span class="drag-handle">⠿</span>
+          <select class="seed-template" data-idx="${idx}">${optionsHtml}</select>
+          <div class="evaluator-row-controls">
+            <div class="ctrl-group">
+              <input type="checkbox" class="seed-enabled" data-idx="${idx}" ${s.enabled ? "checked" : ""} />
+              <span class="ctrl-label">On</span>
+            </div>
+            <div class="ctrl-group">
+              <span class="ctrl-label">Count</span>
+              <input type="number" class="promote-n-input seed-count" data-idx="${idx}"
+                     value="${s.count}" min="1" max="500" step="1" />
+            </div>
+          </div>
+          <button class="btn-small btn-danger seed-remove" data-idx="${idx}">✕</button>
+        </div>
+      `;
+
+      row.addEventListener("dragstart", onDragStart);
+      row.addEventListener("dragover", onDragOver);
+      row.addEventListener("dragleave", onDragLeave);
+      row.addEventListener("drop", onDrop);
+      row.addEventListener("dragend", onDragEnd);
+
+      row.querySelector(".seed-template").addEventListener("change", e => {
+        _seeders[+e.target.dataset.idx].template = e.target.value;
+        panelUpdatedYaml();
+      });
+      row.querySelector(".seed-enabled").addEventListener("change", e => {
+        _seeders[+e.target.dataset.idx].enabled = e.target.checked;
+        panelUpdatedYaml();
+      });
+      row.querySelector(".seed-count").addEventListener("change", e => {
+        _seeders[+e.target.dataset.idx].count = parseInt(e.target.value, 10) || 10;
+        panelUpdatedYaml();
+      });
+      row.querySelector(".seed-remove").addEventListener("click", e => {
+        _seeders.splice(+e.target.dataset.idx, 1);
+        renderSeederList();
+        panelUpdatedYaml();
+      });
+
+      list.appendChild(row);
+    });
+  }
+
+  function addEvaluator() {
+    const lastMethod = _evaluators.length > 0
+      ? _evaluators[_evaluators.length - 1].method : "fea";
+    const nextMethod = lastMethod === "fea" ? "prbm" : "fea";
+    _evaluators.push({ method: nextMethod, enabled: true, score_weight: 1.0,
+                        validation_only: false, promote_top_n: null });
+    renderEvaluatorList();
+    panelUpdatedYaml();
+  }
+
+  function addSeeder() {
+    const templates = ["parallel_double_blade", "random", "bridge_amplifier_fixed",
+                       "bridge_amplifier_parametric", "blank"];
+    const existing = new Set(_seeders.map(s => s.template));
+    const next = templates.find(t => !existing.has(t)) || "random";
+    _seeders.push({ template: next, enabled: true, count: 10 });
+    renderSeederList();
+    panelUpdatedYaml();
+  }
+
+  // =========================================================
+  // DRAG AND DROP (HTML5 vanilla)
+  // =========================================================
+  function onDragStart(e) {
+    _dragSrcIndex = +this.dataset.index;
+    _dragType = this.dataset.type;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", _dragSrcIndex);
+  }
+
+  function onDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (this.dataset.type === _dragType) this.classList.add("drag-over");
+  }
+
+  function onDragLeave() { this.classList.remove("drag-over"); }
+
+  function onDrop(e) {
+    e.preventDefault();
+    this.classList.remove("drag-over");
+    const destIndex = +this.dataset.index;
+    if (_dragSrcIndex === null || _dragSrcIndex === destIndex) return;
+    if (this.dataset.type !== _dragType) return;
+
+    if (_dragType === "evaluator") {
+      const [item] = _evaluators.splice(_dragSrcIndex, 1);
+      _evaluators.splice(destIndex, 0, item);
+      renderEvaluatorList();
+    } else {
+      const [item] = _seeders.splice(_dragSrcIndex, 1);
+      _seeders.splice(destIndex, 0, item);
+      renderSeederList();
+    }
+    panelUpdatedYaml();
+  }
+
+  function onDragEnd() {
+    document.querySelectorAll(".drag-over").forEach(el => el.classList.remove("drag-over"));
+    _dragSrcIndex = null;
+    _dragType = null;
+  }
+
+  // =========================================================
+  // RUN LIFECYCLE
+  // =========================================================
+  function startRun() {
+    const yaml = document.getElementById("yaml-input").value.trim();
+    if (!yaml) { alert("Paste a YAML spec first."); return; }
+
+    const population = parseInt(_designerState?.optimizer?.population, 10);
+    const generations = parseInt(_designerState?.optimizer?.generations, 10);
+    const mesh_size = parseFloat(document.getElementById("param-mesh").value);
+
+    stopPolling();
+    resetUI();
+    showStatus();
+
+    document.getElementById("start-btn").disabled = true;
+    setStatusText("Submitting…", null, null);
+
+    const url = `/api/runs?population=${population}&generations=${generations}&mesh_size=${mesh_size}`;
+
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: yaml,
+    })
+      .then(r => {
+        if (!r.ok) return r.text().then(t => Promise.reject(t));
+        return r.json();
+      })
+      .then(data => {
+        currentRunId = data.run_id;
+        setStatusText("Running", "0", generations);
+        runStartedAt = Date.now();
+        pollErrorCount = 0;
+        hideBackendWarning();
+        startRunTimer();
+        pollTimer = setInterval(() => pollRun(currentRunId, generations), 1000);
+      })
+      .catch(err => {
+        showError("Failed to start run: " + err);
+        document.getElementById("start-btn").disabled = false;
+      });
+  }
+
+  function pollRun(runId, totalGens) {
+    fetch(`/api/runs/${runId}`)
+      .then(r => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(data => {
+        // Successful round-trip → clear any prior unreachable warning.
+        if (pollErrorCount > 0) {
+          pollErrorCount = 0;
+          hideBackendWarning();
+        }
+        updateChart(data.best_score_per_gen || [], data.mean_score_per_gen || []);
+
+        const best = (data.best_score_per_gen || []).slice(-1)[0];
+        const gen = data.current_gen != null ? data.current_gen : "?";
+        // Server-supplied effective values win when present — these reflect
+        // exploration_mode scaling (deep inflates, fast clamps), so the UI
+        // displays the GA's actual budget rather than the form value.
+        const effGens = data.effective_generations != null
+          ? data.effective_generations : (data.total_gens != null ? data.total_gens : totalGens);
+          const expl = data.exploration_mode || null;
+        const modeNote = (expl && expl !== "standard") ? expl : null;
+
+        if (data.status === "done") {
+          stopPolling();
+          stopRunTimer();
+          setStatusText("Done", effGens, effGens, modeNote);
+          if (best != null) setScore(best);
+          loadResult(runId);
+          // Wire the gen-0 vs final comparison panel using the initial_score
+          // from the done payload and the best (final) score we already have.
+          setupBeforeAfter(runId, data.initial_score, data.best_score);
+          if (data.pipeline_summary && data.pipeline_summary.length > 0) {
+            showEvaluatorBreakdown(data.pipeline_summary);
+          }
+          if (data.oracle) {
+            showOracleVerdict(data.oracle);
+          }
+          if (data.engineering_metrics) {
+            showEngineeringMetrics(data.engineering_metrics);
+            showHeroMetrics(data.engineering_metrics);
+          }
+          showBestActuatorPad(data.best_actuator_pad_center);
+          document.getElementById("start-btn").disabled = false;
+        } else if (data.status === "error") {
+          stopPolling();
+          stopRunTimer();
+          setStatusText("Error", gen, effGens, modeNote);
+          showError(data.error || "Unknown error");
+          document.getElementById("start-btn").disabled = false;
+        } else {
+          setStatusText("Running", gen, effGens, modeNote);
+          if (best != null) setScore(best);
+        }
+      })
+      .catch((err) => {
+        // 1 hiccup is fine. 3+ in a row → backend is gone.
+        pollErrorCount++;
+        if (pollErrorCount >= 3) {
+          showBackendWarning(
+            `Backend unreachable (${pollErrorCount} consecutive failures). The dev server may have crashed — check the terminal where you started 'flexure-designer serve'. Retrying every 1s; click Start again after restarting the server.`
+          );
+        }
+      });
+  }
+
+  // Cache for the geometry SVG and heatmap SVG so the toggle is instant.
+  let _resultSvgCache = { geometry: null, heatmap: null, runId: null };
+
+  function loadResult(runId) {
+    const svgUrl = `/api/runs/${runId}/svg`;
+    _resultSvgCache = { geometry: null, heatmap: null, runId };
+    const toggle = document.getElementById("heatmap-toggle");
+    const status = document.getElementById("heatmap-status");
+    if (toggle) toggle.checked = false;
+    if (status) status.textContent = "";
+    fetch(svgUrl)
+      .then(r => r.text())
+      .then(svg => {
+        _resultSvgCache.geometry = svg;
+        document.getElementById("result-svg-container").innerHTML = svg;
+        document.getElementById("dl-svg").href = svgUrl;
+        document.getElementById("dl-stl").href = `/api/runs/${runId}/stl`;
+        document.getElementById("dl-dxf").href = `/api/runs/${runId}/dxf`;
+        document.getElementById("result-area").style.display = "block";
+      })
+      .catch(() => {
+        document.getElementById("result-svg-container").innerHTML =
+          "<p style='color:#6b7280;font-size:13px;padding:8px 0'>SVG not available.</p>";
+        document.getElementById("result-area").style.display = "block";
+      });
+
+    // Wire the heatmap toggle (idempotent: replace handler each load).
+    if (toggle) {
+      toggle.onchange = () => {
+        const container = document.getElementById("result-svg-container");
+        if (!toggle.checked) {
+          if (_resultSvgCache.geometry) container.innerHTML = _resultSvgCache.geometry;
+          if (status) status.textContent = "";
+          return;
+        }
+        if (_resultSvgCache.heatmap) {
+          container.innerHTML = _resultSvgCache.heatmap;
+          if (status) status.textContent = "viridis: low → high von Mises stress";
+          return;
+        }
+        if (status) status.textContent = "loading…";
+        fetch(`/api/runs/${runId}/heatmap`)
+          .then(r => { if (!r.ok) throw new Error("no heatmap"); return r.text(); })
+          .then(svg => {
+            _resultSvgCache.heatmap = svg;
+            container.innerHTML = svg;
+            if (status) status.textContent = "viridis: low → high von Mises stress";
+          })
+          .catch(() => {
+            toggle.checked = false;
+            if (status) status.textContent = "heatmap not available for this run.";
+          });
+      };
+    }
+
+    // Wire up the inline deformation viewer
+    const wrap = document.getElementById("deform-viewer-wrap");
+    const iframe = document.getElementById("deform-viewer-iframe");
+    const popout = document.getElementById("deform-viewer-popout");
+    if (wrap && iframe) {
+      const url = `/static/result-viewer.html?run=${encodeURIComponent(runId)}&t=${Date.now()}`;
+      iframe.src = url;
+      if (popout) popout.href = url;
+      wrap.style.display = "block";
+    }
+  }
+
+  // =========================================================
+  // BEFORE / AFTER COMPARISON (gen-0 vs final)
+  // =========================================================
+  function setupBeforeAfter(runId, initialScore, finalScore) {
+    const wrap = document.getElementById("before-after-wrap");
+    const toggle = document.getElementById("before-after-toggle");
+    const panel = document.getElementById("before-after-panel");
+    const beforeBox = document.getElementById("before-svg-container");
+    const afterBox = document.getElementById("after-svg-container");
+    const scoreLine = document.getElementById("before-after-score");
+    if (!wrap || !toggle || !panel) return;
+
+    wrap.style.display = "block";
+    panel.style.display = "none";
+    toggle.textContent = "Show before / after";
+    if (beforeBox) beforeBox.innerHTML =
+      "<p style='color:#6b7280;font-size:11px;padding:8px'>Click toggle to load.</p>";
+    if (afterBox) afterBox.innerHTML =
+      "<p style='color:#6b7280;font-size:11px;padding:8px'>Click toggle to load.</p>";
+
+    if (scoreLine) {
+      const haveScores =
+        typeof initialScore === "number" && Number.isFinite(initialScore) &&
+        typeof finalScore === "number" && Number.isFinite(finalScore);
+      if (haveScores) {
+        let pct;
+        if (Math.abs(initialScore) > 1e-9) {
+          pct = ((finalScore - initialScore) / Math.abs(initialScore)) * 100;
+        } else {
+          pct = finalScore > initialScore ? Infinity : 0;
+        }
+        const pctStr = Number.isFinite(pct)
+          ? `${pct >= 0 ? "+" : ""}${pct.toFixed(0)}%`
+          : "+inf%";
+        scoreLine.textContent =
+          `score: ${initialScore.toFixed(1)} → ${finalScore.toFixed(1)} (${pctStr})`;
+      } else {
+        scoreLine.textContent = "";
+      }
+    }
+
+    let loaded = false;
+    toggle.onclick = () => {
+      const expanded = panel.style.display !== "none";
+      if (expanded) {
+        panel.style.display = "none";
+        toggle.textContent = "Show before / after";
+        return;
+      }
+      panel.style.display = "block";
+      toggle.textContent = "Hide before / after";
+      if (loaded) return;
+      loaded = true;
+      fetch(`/api/runs/${runId}/initial.svg`)
+        .then(r => { if (!r.ok) throw new Error("no initial"); return r.text(); })
+        .then(svg => { if (beforeBox) beforeBox.innerHTML = svg; })
+        .catch(() => {
+          if (beforeBox) beforeBox.innerHTML =
+            "<p style='color:#6b7280;font-size:11px;padding:8px'>Generation 0 SVG not available.</p>";
+        });
+      if (_resultSvgCache.geometry && afterBox) {
+        afterBox.innerHTML = _resultSvgCache.geometry;
+      } else {
+        fetch(`/api/runs/${runId}/svg`)
+          .then(r => r.text())
+          .then(svg => { if (afterBox) afterBox.innerHTML = svg; })
+          .catch(() => {
+            if (afterBox) afterBox.innerHTML =
+              "<p style='color:#6b7280;font-size:11px;padding:8px'>Final SVG not available.</p>";
+          });
+      }
+    };
+  }
+
+  // =========================================================
+  // CHART (best + mean lines, auto-scale, X ticks every 5 gens)
+  // =========================================================
+  function updateChart(bestScores, meanScores) {
+    if (!bestScores || bestScores.length === 0) return;
+    const svg = document.getElementById("chart-svg");
+    const W = 600, H = 160;
+    const PAD_L = 44, PAD_R = 10, PAD_T = 14, PAD_B = 22;
+    const plotW = W - PAD_L - PAD_R;
+    const plotH = H - PAD_T - PAD_B;
+    const nPts = bestScores.length;
+
+    // Compute y range across both series
+    const allVals = [...bestScores, ...meanScores].filter(Number.isFinite);
+    if (allVals.length === 0) return;
+    let minVal = Math.min(...allVals);
+    let maxVal = Math.max(...allVals);
+    if (minVal === maxVal) { minVal -= 1; maxVal += 1; }
+    const range = maxVal - minVal;
+
+    document.getElementById("chart-empty").style.display = "none";
+    document.getElementById("chart-area").style.display = "block";
+
+    // Remove stale decorations
+    svg.querySelectorAll(".axis-el").forEach(e => e.remove());
+
+    // Helper: data → svg coords
+    const xOf = i => PAD_L + (i / Math.max(nPts - 1, 1)) * plotW;
+    const yOf = v => PAD_T + plotH - ((v - minVal) / range) * plotH;
+
+    // Polyline: best
+    const bestPts = bestScores.map((s, i) => `${xOf(i).toFixed(1)},${yOf(s).toFixed(1)}`).join(" ");
+    document.getElementById("chart-line-best").setAttribute("points", bestPts);
+
+    // Polyline: mean
+    if (meanScores.length > 0) {
+      const meanPts = meanScores.map((s, i) => `${xOf(i).toFixed(1)},${yOf(s).toFixed(1)}`).join(" ");
+      document.getElementById("chart-line-mean").setAttribute("points", meanPts);
+    }
+
+    // Y-axis labels
+    addSvgText(svg, PAD_L - 4, PAD_T + 4, maxVal.toFixed(2), "axis-el", "end");
+    addSvgText(svg, PAD_L - 4, PAD_T + plotH + 4, minVal.toFixed(2), "axis-el", "end");
+
+    // X-axis ticks every 5 generations
+    const step = 5;
+    for (let i = 0; i < nPts; i += step) {
+      const x = xOf(i).toFixed(1);
+      const tick = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      tick.setAttribute("x1", x); tick.setAttribute("x2", x);
+      tick.setAttribute("y1", PAD_T + plotH); tick.setAttribute("y2", PAD_T + plotH + 4);
+      tick.setAttribute("stroke", "#4b5563"); tick.setAttribute("stroke-width", "1");
+      tick.classList.add("axis-el");
+      svg.appendChild(tick);
+      addSvgText(svg, x, PAD_T + plotH + 14, String(i + 1), "axis-el", "middle");
+    }
+    // Always label last generation
+    if ((nPts - 1) % step !== 0 && nPts > 1) {
+      const lx = xOf(nPts - 1).toFixed(1);
+      addSvgText(svg, lx, PAD_T + plotH + 14, String(nPts), "axis-el", "middle");
+    }
+  }
+
+  function addSvgText(svg, x, y, text, cls, anchor) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    el.setAttribute("x", x); el.setAttribute("y", y);
+    el.setAttribute("text-anchor", anchor || "middle");
+    el.setAttribute("fill", "#4b5563"); el.setAttribute("font-size", "11");
+    el.classList.add(cls);
+    el.textContent = text;
+    svg.appendChild(el);
+  }
+
+  // =========================================================
+  // ORACLE VERDICT — feasibility / quality of the GA winner
+  // =========================================================
+  function showOracleVerdict(oracle) {
+    const wrap = document.getElementById("oracle-verdict");
+    const summaryEl = document.getElementById("oracle-summary");
+    const list = document.getElementById("oracle-checks");
+    const details = document.getElementById("oracle-details");
+    if (!wrap || !summaryEl || !list) return;
+
+    let bg, border, fg;
+    if (oracle.is_good) {
+      bg = "#0e2a18"; border = "#1f6f3e"; fg = "#a7f3c8";
+    } else if (oracle.is_feasible) {
+      bg = "#2a230d"; border = "#7a5a16"; fg = "#fde68a";
+    } else {
+      bg = "#2a1316"; border = "#7a1f29"; fg = "#fca5a5";
+    }
+    wrap.style.background = bg;
+    wrap.style.border = `1px solid ${border}`;
+    wrap.style.color = fg;
+    summaryEl.textContent = oracle.summary || "";
+
+    list.innerHTML = "";
+    (oracle.checks || []).forEach(c => {
+      const li = document.createElement("li");
+      li.style.color = c.passed ? "#94f3a8" : "#fca5a5";
+      li.style.margin = "2px 0";
+      const mark = c.passed ? "✓" : "✗";
+      li.textContent = `${mark} ${c.name}: ${c.message}`;
+      list.appendChild(li);
+    });
+    // Auto-open details when something failed
+    if (details && !oracle.is_good) details.open = true;
+    wrap.style.display = "block";
+  }
+
+  // =========================================================
+  // HERO METRICS — three big headline tiles
+  // =========================================================
+  function _setHeroTile(tileId, valueId, subId, klass, valueText, subText) {
+    const tile = document.getElementById(tileId);
+    const v = document.getElementById(valueId);
+    const s = document.getElementById(subId);
+    if (!tile || !v || !s) return;
+    tile.classList.remove("good", "warn", "bad");
+    if (klass) tile.classList.add(klass);
+    v.textContent = valueText;
+    s.textContent = subText;
+  }
+
+  function showHeroMetrics(metrics) {
+    const wrap = document.getElementById("hero-metrics");
+    if (!wrap || !metrics) return;
+
+    // Stroke
+    const stroke = metrics.stroke || {};
+    if (stroke.value != null && stroke.target != null) {
+      const errPct = Math.abs(Number(stroke.error_pct ?? 0));
+      const klass = errPct <= 10 ? "good" : errPct <= 30 ? "warn" : "bad";
+      _setHeroTile(
+        "hero-stroke", "hero-stroke-value", "hero-stroke-sub", klass,
+        `${Number(stroke.value).toFixed(2)} mm`,
+        `target ${Number(stroke.target).toFixed(2)} mm`
+      );
+    } else {
+      _setHeroTile("hero-stroke", "hero-stroke-value", "hero-stroke-sub",
+        "bad", "—", stroke.detail || "no stroke");
+    }
+
+    // Stiffness ratio
+    const ratio = metrics.stiffness_ratio || {};
+    if (ratio.value != null) {
+      const floor = Number(ratio.floor ?? 0);
+      const passed = Number(ratio.value) >= floor;
+      _setHeroTile(
+        "hero-ratio", "hero-ratio-value", "hero-ratio-sub",
+        passed ? "good" : "bad",
+        `${Math.round(Number(ratio.value))}×`,
+        floor > 0 ? `floor ${Math.round(floor)}× — off-axis stiffer` : "off-axis stiffer"
+      );
+    } else {
+      _setHeroTile("hero-ratio", "hero-ratio-value", "hero-ratio-sub",
+        "bad", "—", "off-axis stiffer");
+    }
+
+    // Stress safety
+    const safety = metrics.stress_safety || {};
+    if (safety.value != null) {
+      const v = Number(safety.value);
+      const klass = v >= 1 ? "good" : "bad";
+      _setHeroTile(
+        "hero-safety", "hero-safety-value", "hero-safety-sub", klass,
+        `${v.toFixed(1)}×`, "safety margin"
+      );
+    } else {
+      _setHeroTile("hero-safety", "hero-safety-value", "hero-safety-sub",
+        "warn", "—", safety.detail || "not measured");
+    }
+
+    wrap.classList.add("visible");
+  }
+
+  // =========================================================
+  // BEST ACTUATOR-PAD CENTRE (when AA-aware GA picked one)
+  // =========================================================
+  function showBestActuatorPad(centre) {
+    const wrap = document.getElementById("best-ap-line");
+    const coords = document.getElementById("best-ap-coords");
+    if (!wrap || !coords) return;
+    if (!centre || !Array.isArray(centre) || centre.length !== 2) {
+      wrap.style.display = "none";
+      coords.textContent = "—";
+      return;
+    }
+    coords.textContent = `(${Number(centre[0]).toFixed(2)}, ${Number(centre[1]).toFixed(2)}) mm`;
+    wrap.style.display = "block";
+  }
+
+  // =========================================================
+  // ENGINEERING METRICS — engineer-readable result panel
+  // =========================================================
+  function showEngineeringMetrics(metrics) {
+    const wrap = document.getElementById("engineering-metrics");
+    const list = document.getElementById("engineering-metrics-list");
+    if (!wrap || !list || !metrics) return;
+    list.innerHTML = "";
+    // Stable display order: stroke first, then ratio/safety/family/mass, analytical last.
+    const order = ["stroke", "stiffness_ratio", "stress_safety", "topology_family", "mass", "analytical_check"];
+    for (const key of order) {
+      const m = metrics[key];
+      if (!m) continue;
+      const row = document.createElement("div");
+      row.style.display = "flex";
+      row.style.alignItems = "baseline";
+      row.style.gap = "8px";
+      const dot = document.createElement("span");
+      dot.style.display = "inline-block";
+      dot.style.width = "8px";
+      dot.style.height = "8px";
+      dot.style.borderRadius = "50%";
+      dot.style.flexShrink = "0";
+      const status = m.status || "info";
+      dot.style.background = status === "pass" ? "#3ecf8e"
+        : status === "fail" ? "#ef4444" : "#6b7280";
+      const label = document.createElement("span");
+      label.style.color = "#94a3b8";
+      label.style.minWidth = "180px";
+      label.textContent = m.label || key;
+      const detail = document.createElement("span");
+      detail.style.color = "#e2e8f0";
+      detail.textContent = m.detail || (m.value != null ? `${m.value} ${m.unit || ""}`.trim() : "—");
+      row.appendChild(dot);
+      row.appendChild(label);
+      row.appendChild(detail);
+      list.appendChild(row);
+    }
+    wrap.style.display = "block";
+  }
+
+  // =========================================================
+  // PER-EVALUATOR SCORE BREAKDOWN
+  // =========================================================
+  function showEvaluatorBreakdown(summary) {
+    const area = document.getElementById("breakdown-area");
+    const detailList = document.getElementById("evaluator-detail-list");
+    const barSvg = document.getElementById("score-bar-chart-svg");
+
+    area.style.display = "block";
+    detailList.innerHTML = "";
+    barSvg.innerHTML = "";
+
+    const W = 600, H = 130;
+    const PAD_L = 60, PAD_R = 20, PAD_T = 14, PAD_B = 26;
+    const plotW = W - PAD_L - PAD_R;
+    const plotH = H - PAD_T - PAD_B;
+
+    const contribs = summary.map(ev =>
+      typeof ev.score_contribution === "number" ? ev.score_contribution : 0
+    );
+    const maxVal = Math.max(...contribs, 0.001);
+    const minVal = Math.min(...contribs, 0);
+
+    const BAR_COLORS = ["#6366f1", "#34d399", "#f59e0b", "#f87171", "#a78bfa"];
+    const nBars = summary.length;
+    const barW = Math.min(60, (plotW - (nBars - 1) * 10) / Math.max(nBars, 1));
+    const totalSpan = nBars * barW + (nBars - 1) * 10;
+    const startX = PAD_L + (plotW - totalSpan) / 2;
+
+    // Zero line
+    const zeroY = PAD_T + plotH * (1 - (0 - minVal) / Math.max(maxVal - minVal, 0.001));
+    const zeroline = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    zeroline.setAttribute("x1", PAD_L); zeroline.setAttribute("x2", W - PAD_R);
+    zeroline.setAttribute("y1", zeroY); zeroline.setAttribute("y2", zeroY);
+    zeroline.setAttribute("stroke", "#2d3147"); zeroline.setAttribute("stroke-width", "1");
+    barSvg.appendChild(zeroline);
+
+    summary.forEach((ev, i) => {
+      const color = BAR_COLORS[i % BAR_COLORS.length];
+      const contrib = contribs[i];
+      const x = startX + i * (barW + 10);
+      const barTopY = PAD_T + plotH * (1 - (Math.max(contrib, 0) - minVal) / Math.max(maxVal - minVal, 0.001));
+      const barBotY = PAD_T + plotH * (1 - (Math.min(contrib, 0) - minVal) / Math.max(maxVal - minVal, 0.001));
+      const barH = Math.max(2, Math.abs(barBotY - barTopY));
+
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("x", x); rect.setAttribute("y", barTopY);
+      rect.setAttribute("width", barW); rect.setAttribute("height", barH);
+      rect.setAttribute("fill", color); rect.setAttribute("rx", "3");
+      rect.setAttribute("opacity", "0.85");
+      barSvg.appendChild(rect);
+
+      // Value label
+      const valLbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      valLbl.setAttribute("x", x + barW / 2);
+      valLbl.setAttribute("y", barTopY - 4);
+      valLbl.setAttribute("text-anchor", "middle");
+      valLbl.setAttribute("fill", "#e2e8f0");
+      valLbl.setAttribute("font-size", "10");
+      valLbl.textContent = contrib.toFixed(3);
+      barSvg.appendChild(valLbl);
+
+      // Method label
+      const lbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      lbl.setAttribute("x", x + barW / 2);
+      lbl.setAttribute("y", H - PAD_B + 14);
+      lbl.setAttribute("text-anchor", "middle");
+      lbl.setAttribute("fill", color);
+      lbl.setAttribute("font-size", "11");
+      lbl.setAttribute("font-weight", "bold");
+      lbl.textContent = (ev.method || "?").toUpperCase();
+      barSvg.appendChild(lbl);
+
+      // Elapsed time
+      const elapsed = typeof ev.elapsed_ms === "number"
+        ? ev.elapsed_ms.toFixed(0) + " ms" : "—";
+
+      // Per-evaluator expandable detail
+      const detail = document.createElement("div");
+      detail.className = "evaluator-detail";
+      detail.innerHTML = `
+        <div class="evaluator-detail-header">
+          <span class="evaluator-detail-name" style="color:${color}">${(ev.method || "?").toUpperCase()}</span>
+          <span style="font-size:11px;color:#64748b">${elapsed}</span>
+          <span class="evaluator-detail-score">${contrib.toFixed(4)}</span>
+          <span style="font-size:11px;color:#4b5563">▼</span>
+        </div>
+        <div class="evaluator-detail-body" id="ev-detail-body-${i}"></div>
+      `;
+
+      // Populate breakdown details if diagnostics present
+      const body = detail.querySelector(`#ev-detail-body-${i}`);
+      const rows = [];
+
+      // Score breakdown from diagnostics (server puts breakdown fields in diagnostics)
+      const diag = ev.diagnostics || {};
+
+      // Common fields
+      if (typeof ev.score_contribution === "number")
+        rows.push(["score_contribution", contrib.toFixed(4)]);
+      if (typeof ev.elapsed_ms === "number")
+        rows.push(["elapsed_ms", elapsed]);
+
+      // Diagnostics fields
+      const skipKeys = new Set(["method"]);
+      Object.entries(diag).forEach(([k, v]) => {
+        if (!skipKeys.has(k)) rows.push([k, String(v)]);
+      });
+
+      if (rows.length > 0) {
+        const dl = document.createElement("dl");
+        dl.className = "breakdown-dl";
+        rows.forEach(([k, v]) => {
+          dl.innerHTML += `<dt>${k}</dt><dd>${v}</dd>`;
+        });
+        body.appendChild(dl);
+      }
+
+      // Click to expand/collapse
+      detail.querySelector(".evaluator-detail-header").addEventListener("click", () => {
+        body.classList.toggle("open");
+        const arrow = detail.querySelector("span:last-child");
+        if (arrow) arrow.textContent = body.classList.contains("open") ? "▲" : "▼";
+      });
+
+      detailList.appendChild(detail);
+    });
+  }
+
+  // =========================================================
+  // UI HELPERS
+  // =========================================================
+  function resetUI() {
+    document.getElementById("idle-hint").style.display = "none";
+    document.getElementById("error-box").style.display = "none";
+    document.getElementById("result-area").style.display = "none";
+    document.getElementById("chart-area").style.display = "none";
+    document.getElementById("breakdown-area").style.display = "none";
+    document.getElementById("chart-line-best").setAttribute("points", "");
+    document.getElementById("chart-line-mean").setAttribute("points", "");
+    document.getElementById("chart-empty").style.display = "block";
+    document.getElementById("result-svg-container").innerHTML = "";
+    const ov = document.getElementById("oracle-verdict");
+    if (ov) ov.style.display = "none";
+    const em = document.getElementById("engineering-metrics");
+    if (em) em.style.display = "none";
+    const bap = document.getElementById("best-ap-line");
+    if (bap) bap.style.display = "none";
+    const hero = document.getElementById("hero-metrics");
+    if (hero) {
+      hero.classList.remove("visible");
+      ["hero-stroke", "hero-ratio", "hero-safety"].forEach(id => {
+        const t = document.getElementById(id);
+        if (t) t.classList.remove("good", "warn", "bad");
+      });
+    }
+    // Hide and reset the inline deformation viewer when starting a new run
+    const wrap = document.getElementById("deform-viewer-wrap");
+    const iframe = document.getElementById("deform-viewer-iframe");
+    if (wrap) wrap.style.display = "none";
+    if (iframe) iframe.src = "about:blank";
+    // Reset run timer + backend warning
+    stopRunTimer();
+    document.getElementById("run-timer").textContent = "00:00";
+    hideBackendWarning();
+    pollErrorCount = 0;
+  }
+
+  function startRunTimer() {
+    stopRunTimer();
+    timerInterval = setInterval(() => {
+      if (!runStartedAt) return;
+      const elapsed = Math.floor((Date.now() - runStartedAt) / 1000);
+      const h = Math.floor(elapsed / 3600);
+      const m = Math.floor((elapsed % 3600) / 60);
+      const s = elapsed % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      document.getElementById("run-timer").textContent = h > 0
+        ? `${pad(h)}:${pad(m)}:${pad(s)}`
+        : `${pad(m)}:${pad(s)}`;
+    }, 500);
+  }
+
+  function stopRunTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  function showBackendWarning(msg) {
+    const el = document.getElementById("backend-warning");
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = "block";
+  }
+
+  function hideBackendWarning() {
+    const el = document.getElementById("backend-warning");
+    if (el) el.style.display = "none";
+  }
+
+  function showStatus() {
+    document.getElementById("status-area").style.display = "block";
+  }
+
+  // ``modeNote`` is an optional badge appended after "N / TOTAL" — used to
+  // show "(deep)" / "(fast)" when the server's exploration_mode scaling
+  // inflated/clamped the user-supplied generation cap.
+  function setStatusText(status, gen, total, modeNote) {
+    document.getElementById("status-text").textContent = status;
+    let txt = gen != null ? `${gen} / ${total}` : "—";
+    if (gen != null && modeNote) txt += ` (${modeNote})`;
+    document.getElementById("gen-text").textContent = txt;
+  }
+
+  function setScore(val) {
+    document.getElementById("score-display").textContent = val.toFixed(4);
+  }
+
+  function showError(msg) {
+    const el = document.getElementById("error-box");
+    el.textContent = msg;
+    el.style.display = "block";
+  }
+
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  function setSyncHint(msg) {
+    const el = document.getElementById("yaml-sync-hint");
+    el.textContent = msg;
+  }
+
+})();
+</script>
+</body>
+</html>

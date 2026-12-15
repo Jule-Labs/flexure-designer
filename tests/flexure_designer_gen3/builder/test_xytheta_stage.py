@@ -1,0 +1,17 @@
+"""Manufacturability-gate contract test for build_xytheta_stage (3-DOF XYθ)."""
+from flexure_designer_gen3.builder.xytheta_stage import build_xytheta_stage
+from flexure_designer_gen3.builder.manufacturability_gate import gate_manufacturability
+from flexure_designer_gen3.builder.realized_fea import _acquire_manufacturable_geometry
+
+
+def test_xytheta_stage_default_passes_gate():
+    c = build_xytheta_stage({})
+    poly, reason = _acquire_manufacturable_geometry(c, "wire_edm")
+    assert reason is None, f"geometry not acquirable: {reason}"
+    g = gate_manufacturability(c, "wire_edm", make_overlay=False)
+    assert g.passed, (
+        f"gate failed: "
+        f"{[f.to_dict() for f in g.failures if f.to_dict().get('severity') in ('fail', 'error')]}"
+    )
+    ids = {a.id for a in c.anchors}
+    assert {"drive_x", "drive_y", "rim_right", "rim_left", "rotor_center"} <= ids

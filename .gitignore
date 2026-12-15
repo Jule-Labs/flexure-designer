@@ -1,0 +1,39 @@
+# Environments, secrets and local configuration
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+.venv*/
+.uv-cache/
+.claude/
+.codex/
+.superpowers/
+
+# Generated Python and tooling files
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+build/
+dist/
+.idea/
+.vscode/
+.DS_Store
+
+# Local designs, solver results, workshop data and literature
+/runs/
+/runs_gen*/
+/measurements/
+/references/
+/out/
+/logs/
+/artifacts/
+*.flexure.json
+!examples/**/*.flexure.json
+transcript.jsonl

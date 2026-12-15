@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "tree": {
+  "type": "leaf",
+  "kind": "guide",
+  "params": {
+   "blade_len_mm": 20.0,
+   "blade_t_mm": 0.5,
+   "span_mm": 16.0,
+   "motion_axis": "y",
+   "input_arm_mm": 0.0,
+   "output_arm_mm": 0.0,
+   "hinge_len_mm": 0.0,
+   "hinge_t_mm": 0.0
+  },
+  "label": "simple_guide_1to1"
+ }
+}

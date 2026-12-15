@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flexure Designer — Result Viewer</title>
+<!--
+Result Viewer — interactive drag-to-deform for a finished flexure design.
+
+Usage:
+  uv run flexure-designer evolve examples/toy-z-flexure.yaml --out runs/myrun
+  uv run flexure-designer serve
+  open http://127.0.0.1:8765/static/result-viewer.html?run=myrun
+
+Features:
+- Renders the undeformed mesh from runs/<name>/best/deformation.json.
+- Drag the moving-platform handle to apply a virtual force; mesh deforms in
+  real time via linear scaling of the FEA displacement field.
+- Toggle stress heatmap overlay (also scales linearly with applied force).
+- Reset, snap-to-zero, and adjustable force-magnitude slider.
+
+Limitations:
+- Linear-elasticity only; large deflections won't be physically accurate.
+- Single actuator-DOF mode (no biaxial drag in v1).
+- Loads deformation.json by trying the API endpoint /api/runs/<name>/deformation
+  first (preferred), then falls back to the legacy /runs/<name>/best/deformation.json
+  static path, and finally to the file picker if both fail.
+-->
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    background: #0f1117;
+    color: #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  header {
+    background: #1a1d27;
+    border-bottom: 1px solid #2d3147;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; font-weight: 600; color: #f5f5f7; }
+  header .sep { color: #4b5168; }
+  header label { color: #94a3b8; font-size: 12px; }
+  input[type=text], input[type=file] {
+    background: #0f1117;
+    color: #e2e8f0;
+    border: 1px solid #2d3147;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font: inherit;
+  }
+  button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 5px 12px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover { background: #3b82f6; }
+  button.secondary { background: #2d3147; }
+  button.secondary:hover { background: #3b3f5a; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #canvasWrap {
+    flex: 1;
+    background: #181b25;
+    position: relative;
+    overflow: hidden;
+  }
+  #canvasWrap svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+  #canvasWrap svg.dragging { cursor: grabbing; }
+  #panel {
+    width: 280px;
+    background: #1a1d27;
+    border-left: 1px solid #2d3147;
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  #panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #94a3b8;
+    margin-bottom: 6px;
+  }
+  #panel section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #panel label.row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #cbd5e1;
+    gap: 8px;
+  }
+  #panel input[type=range] { width: 100%; }
+  #panel .value { color: #f5f5f7; font-variant-numeric: tabular-nums; }
+  .info-card {
+    background: #0f1117;
+    border: 1px solid #2d3147;
+    border-radius: 4px;
+    padding: 10px;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+  .info-card .stat {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    color: #cbd5e1;
+  }
+  .info-card .stat .v {
+    font-variant-numeric: tabular-nums;
+    color: #f5f5f7;
+  }
+  #status {
+    color: #fbbf24;
+    font-size: 12px;
+  }
+  #legend {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    background: rgba(15, 17, 23, 0.85);
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    color: #cbd5e1;
+    border: 1px solid #2d3147;
+  }
+  #legend .bar {
+    width: 160px;
+    height: 8px;
+    margin-top: 4px;
+    background: linear-gradient(to right,
+      rgb(68,1,84),
+      rgb(59,82,139),
+      rgb(33,144,141),
+      rgb(94,201,98),
+      rgb(253,231,37));
+    border-radius: 2px;
+  }
+  #legend .scale {
+    display: flex;
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+  .platform-handle {
+    fill: rgba(37, 99, 235, 0.35);
+    stroke: #2563eb;
+    stroke-width: 0.4;
+    cursor: grab;
+    pointer-events: all;
+  }
+  .platform-handle.dragging { fill: rgba(37, 99, 235, 0.55); cursor: grabbing; }
+  .platform-handle-label {
+    fill: #f5f5f7;
+    font-size: 2px;
+    pointer-events: none;
+    text-anchor: middle;
+  }
+  .force-arrow {
+    stroke: #f97316;
+    stroke-width: 0.5;
+    fill: none;
+    marker-end: url(#arrowhead);
+    pointer-events: none;
+  }
+  .anchor-marker {
+    fill: rgba(120, 120, 130, 0.45);
+    stroke: #6b7280;
+    stroke-width: 0.3;
+    stroke-dasharray: 0.8 0.8;
+    pointer-events: none;
+  }
+  .mesh-tri {
+    stroke: #2d3147;
+    stroke-width: 0.05;
+    pointer-events: none;
+  }
+  .mesh-tri.no-stress { fill: #4b5168; }
+  .plate-outline {
+    fill: none;
+    stroke: #6b7280;
+    stroke-width: 0.5;
+    stroke-dasharray: 1 1;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Result Viewer</h1>
+  <span class="sep">|</span>
+  <label for="runName">Run name:</label>
+  <input type="text" id="runName" placeholder="myrun" style="width: 140px" />
+  <button id="loadBtn">Load</button>
+  <span class="sep">|</span>
+  <label for="fileInput">Or load JSON file:</label>
+  <input type="file" id="fileInput" accept=".json,application/json" />
+  <span id="status"></span>
+</header>
+<main>
+  <div id="canvasWrap">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="legend" style="display:none">
+      <div>von Mises stress (MPa)</div>
+      <div class="bar"></div>
+      <div class="scale"><span id="lgMin">0</span><span id="lgMax">—</span></div>
+    </div>
+  </div>
+  <aside id="panel">
+    <section>
+      <h2>Drag</h2>
+      <p style="color:#94a3b8;font-size:12px">
+        Click and drag the blue platform handle to apply a virtual force.
+        The flexure deforms in real time via linear scaling of the FEA
+        displacement field.
+      </p>
+    </section>
+
+    <section>
+      <h2>Force</h2>
+      <label class="row">
+        <span>Magnitude</span>
+        <span class="value"><span id="forceVal">0.00</span> N</span>
+      </label>
+      <input type="range" id="forceSlider" min="-1" max="1" step="0.001" value="0" />
+      <label class="row">
+        <span>Max |F|</span>
+        <span class="value"><span id="maxForceVal">5.0</span> N</span>
+      </label>
+      <input type="range" id="maxForceSlider" min="0.1" max="100" step="0.1" value="5" />
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button class="secondary" id="resetBtn">Reset</button>
+        <button class="secondary" id="snapBtn">Snap to 0</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Display</h2>
+      <label class="row">
+        <span>Stress overlay</span>
+        <input type="checkbox" id="stressToggle" checked />
+      </label>
+      <label class="row">
+        <span>Show mesh edges</span>
+        <input type="checkbox" id="edgesToggle" />
+      </label>
+      <label class="row">
+        <span>Deformation × </span>
+        <span class="value"><span id="deformScaleVal">1.0</span></span>
+      </label>
+      <input type="range" id="deformScaleSlider" min="1" max="50" step="1" value="1" />
+    </section>
+
+    <section>
+      <h2>Design</h2>
+      <div class="info-card" id="designInfo">
+        <div class="stat"><span>Run:</span><span class="v" id="iRun">—</span></div>
+        <div class="stat"><span>Actuator DOF:</span><span class="v" id="iAct">—</span></div>
+        <div class="stat"><span>Intended DOF:</span><span class="v" id="iInt">—</span></div>
+        <div class="stat"><span>Unit force:</span><span class="v" id="iUF">—</span></div>
+        <div class="stat"><span>Yield:</span><span class="v" id="iYield">—</span></div>
+        <div class="stat"><span>Nodes / tris:</span><span class="v" id="iMesh">—</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>State</h2>
+      <div class="info-card">
+        <div class="stat"><span>Applied force:</span><span class="v"><span id="sForce">0.00</span> N</span></div>
+        <div class="stat"><span>Platform disp:</span><span class="v"><span id="sDisp">0.000</span> mm</span></div>
+        <div class="stat"><span>Peak stress:</span><span class="v"><span id="sStress">0.0</span> MPa</span></div>
+        <div class="stat"><span>Yield margin:</span><span class="v"><span id="sMargin">∞</span></span></div>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<script>
+//-----------------------------------------------------------------------------
+// State
+//-----------------------------------------------------------------------------
+const state = {
+  runName: null,
+  loaded: false,
+  // Mesh
+  points: null,        // (N, 2) undeformed node coords [mm]
+  tris:   null,        // (M, 3) triangle node indices
+  disp:   null,        // (N, 2) displacement under unit_force_n [mm/(unit force)]
+  stress: null,        // (M,) per-element von Mises [MPa] under unit force
+  unitForce: 1.0,      // N — applied force magnitude that produced disp/stress
+  actuatorDof: 'x',
+  intendedDof: 'x',
+  plateOutline: null,
+  yieldMpa: null,
+  targetStroke: null,
+  // Derived
+  actuatorCentroid: null,    // (cx, cy) of actuator pad — where the drag handle lives
+  platformCentroid: null,    // (cx, cy) of moving platform — where the response is measured
+  unitPlatformDisp: 1.0,     // displacement magnitude at platform under 1 N
+  actuatorDir: [1, 0],       // unit vector for drag-axis projection
+  // View transform
+  viewBox: { x: 0, y: 0, w: 100, h: 100 },
+  // Interaction
+  forceN: 0.0,           // current applied force [N], signed in actuator_dof axis
+  maxForceN: 5.0,        // slider clamp
+  showStress: true,
+  showEdges: false,
+  deformScale: 1.0,      // visualisation amplifier (does NOT affect stress scaling)
+  dragging: false,
+  dragStart: null,       // {sx, sy, originForceN}
+};
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+//-----------------------------------------------------------------------------
+// Viridis colormap (inline copy from heatmap_svg.py)
+//-----------------------------------------------------------------------------
+function viridisRgb(t) {
+  const anchors = [
+    [0.0,  [ 68,   1,  84]],
+    [0.25, [ 59,  82, 139]],
+    [0.50, [ 33, 144, 141]],
+    [0.75, [ 94, 201,  98]],
+    [1.0,  [253, 231,  37]],
+  ];
+  if (!isFinite(t)) t = 0.0;
+  if (t < 0) t = 0;
+  if (t > 1) t = 1;
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const [t0, c0] = anchors[i];
+    const [t1, c1] = anchors[i + 1];
+    if (t <= t1) {
+      const u = (t - t0) / (t1 - t0);
+      return [
+        Math.round(c0[0] + u * (c1[0] - c0[0])),
+        Math.round(c0[1] + u * (c1[1] - c0[1])),
+        Math.round(c0[2] + u * (c1[2] - c0[2])),
+      ];
+    }
+  }
+  return anchors[anchors.length - 1][1];
+}
+
+//-----------------------------------------------------------------------------
+// DOM helpers
+//-----------------------------------------------------------------------------
+const svg = document.getElementById('canvas');
+const setStatus = (msg, isError) => {
+  const s = document.getElementById('status');
+  s.textContent = msg || '';
+  s.style.color = isError ? '#ef4444' : '#fbbf24';
+};
+const $ = (id) => document.getElementById(id);
+
+function dofUnitVector(dof) {
+  if (dof === 'x') return [1, 0];
+  if (dof === 'y') return [0, 1];
+  if (dof === 'theta_z') return [0, 1]; // proxy, matches Python
+  return [1, 0];
+}
+
+//-----------------------------------------------------------------------------
+// Loading
+//-----------------------------------------------------------------------------
+async function loadRunByName(name) {
+  if (!name) { setStatus('Enter a run name.', true); return; }
+  setStatus('Loading…');
+  try {
+    // Try the API endpoint first (preferred). If that fails, fall back to the
+    // legacy /runs/<name>/best/deformation.json static path; if that also
+    // 404s, surface an error so the user can use the file picker.
+    const apiUrl = `/api/runs/${encodeURIComponent(name)}/deformation`;
+    const staticUrl = `/runs/${encodeURIComponent(name)}/best/deformation.json`;
+    let res = await fetch(apiUrl, { cache: 'no-store' });
+    if (!res.ok) {
+      res = await fetch(staticUrl, { cache: 'no-store' });
+    }
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} fetching deformation.json — try the file picker instead.`);
+    }
+    const data = await res.json();
+    state.runName = name;
+    ingest(data);
+  } catch (err) {
+    setStatus(String(err.message || err), true);
+  }
+}
+
+function loadFromFile(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      state.runName = file.name.replace(/\.json$/, '');
+      ingest(data);
+    } catch (err) {
+      setStatus(`Parse error: ${err.message}`, true);
+    }
+  };
+  reader.onerror = () => setStatus('File read error', true);
+  reader.readAsText(file);
+}
+
+function ingest(data) {
+  if (!data || !data.point_coords || !data.triangle_indices || !data.displacement_field) {
+    setStatus('deformation.json is missing required fields.', true);
+    return;
+  }
+  state.points = data.point_coords;
+  state.tris = data.triangle_indices;
+  state.disp = data.displacement_field;
+  state.stress = data.stress_field_mpa || null;
+  state.unitForce = data.unit_force_n || 1.0;
+  state.actuatorDof = data.actuator_dof || 'x';
+  state.intendedDof = data.intended_dof || state.actuatorDof;
+  state.plateOutline = data.plate_outline || null;
+  state.yieldMpa = data.yield_mpa || null;
+  state.targetStroke = data.target_stroke || null;
+  state.actuatorDir = dofUnitVector(state.actuatorDof);
+
+  // Drag handle goes at the actuator pad centroid (where the user pushes).
+  // Output marker goes at the moving-platform centroid (where the response
+  // is measured). Both come straight from the spec via deformation.json so
+  // the handle position matches the spec editor regardless of layout.
+  if (Array.isArray(data.actuator_centroid) && data.actuator_centroid.length === 2) {
+    state.actuatorCentroid = [Number(data.actuator_centroid[0]), Number(data.actuator_centroid[1])];
+  }
+  if (Array.isArray(data.platform_centroid) && data.platform_centroid.length === 2) {
+    state.platformCentroid = [Number(data.platform_centroid[0]), Number(data.platform_centroid[1])];
+  }
+  // Average platform-node displacement under unit force — used to translate
+  // drag distance ↔ applied force. Picks the 5% of nodes with largest
+  // displacement (anchor nodes are clamped to zero).
+  const dispMagSq = state.disp.map(([dx, dy]) => dx * dx + dy * dy);
+  const sorted = [...dispMagSq].sort((a, b) => b - a);
+  const cutoffIdx = Math.max(1, Math.floor(sorted.length * 0.05));
+  const cutoff = sorted[cutoffIdx];
+  let cx = 0, cy = 0, n = 0, maxDisp = 0;
+  let sumDx = 0, sumDy = 0;
+  for (let i = 0; i < state.points.length; i++) {
+    if (dispMagSq[i] >= cutoff) {
+      cx += state.points[i][0];
+      cy += state.points[i][1];
+      sumDx += state.disp[i][0];
+      sumDy += state.disp[i][1];
+      n += 1;
+    }
+    if (dispMagSq[i] > maxDisp) maxDisp = dispMagSq[i];
+  }
+  // Fallback: if the spec didn't ship a platform centroid, use the disp-derived one.
+  if (state.platformCentroid === null) {
+    state.platformCentroid = n > 0 ? [cx / n, cy / n] : [0, 0];
+  }
+  // Fallback: if the spec didn't ship an actuator centroid, place the handle
+  // at the platform (legacy behaviour).
+  if (state.actuatorCentroid === null) {
+    state.actuatorCentroid = [...state.platformCentroid];
+  }
+  // Average platform-node displacement projected on actuator_dof = unit
+  // platform displacement under unit force in actuator_dof. This becomes
+  // the conversion factor between drag offset and applied force.
+  if (n > 0) {
+    const avgDx = sumDx / n;
+    const avgDy = sumDy / n;
+    const proj = avgDx * state.actuatorDir[0] + avgDy * state.actuatorDir[1];
+    // Use *signed* projection so dragging in the +DOF direction = +force.
+    state.unitPlatformDisp = Math.abs(proj) > 1e-12 ? proj : Math.sqrt(maxDisp);
+  } else {
+    state.unitPlatformDisp = Math.sqrt(maxDisp) || 1.0;
+  }
+
+  // Reset interaction state
+  state.forceN = 0;
+  state.deformScale = 1.0;
+  state.maxForceN = state.unitForce > 0 ? state.unitForce : 5.0;
+  $('maxForceSlider').value = state.maxForceN;
+  $('maxForceVal').textContent = state.maxForceN.toFixed(1);
+  $('forceSlider').min = -1;
+  $('forceSlider').max = 1;
+  $('forceSlider').value = 0;
+  $('forceVal').textContent = '0.00';
+  $('deformScaleSlider').value = 1;
+  $('deformScaleVal').textContent = '1.0';
+
+  // Compute view box from plate outline (or mesh bounds)
+  let minx, miny, maxx, maxy;
+  if (state.plateOutline && state.plateOutline.length > 2) {
+    minx = Math.min(...state.plateOutline.map(p => p[0]));
+    maxx = Math.max(...state.plateOutline.map(p => p[0]));
+    miny = Math.min(...state.plateOutline.map(p => p[1]));
+    maxy = Math.max(...state.plateOutline.map(p => p[1]));
+  } else {
+    minx = Math.min(...state.points.map(p => p[0]));
+    maxx = Math.max(...state.points.map(p => p[0]));
+    miny = Math.min(...state.points.map(p => p[1]));
+    maxy = Math.max(...state.points.map(p => p[1]));
+  }
+  // Pad
+  const pad = Math.max(maxx - minx, maxy - miny) * 0.05;
+  state.viewBox = {
+    x: minx - pad,
+    y: miny - pad,
+    w: (maxx - minx) + 2 * pad,
+    h: (maxy - miny) + 2 * pad,
+  };
+  state.loaded = true;
+
+  // Update info card
+  $('iRun').textContent = state.runName || '—';
+  $('iAct').textContent = state.actuatorDof;
+  $('iInt').textContent = state.intendedDof;
+  $('iUF').textContent = state.unitForce.toFixed(2) + ' N';
+  $('iYield').textContent = state.yieldMpa ? state.yieldMpa.toFixed(0) + ' MPa' : '—';
+  $('iMesh').textContent = `${state.points.length} / ${state.tris.length}`;
+
+  setStatus(`Loaded ${state.runName} (${state.points.length} nodes, ${state.tris.length} triangles)`);
+  render();
+}
+
+//-----------------------------------------------------------------------------
+// Rendering
+//-----------------------------------------------------------------------------
+function render() {
+  if (!state.loaded) {
+    svg.innerHTML = `<text x="50" y="50" fill="#6b7280" font-size="3" text-anchor="middle">
+      Run a GA first, then load runs/&lt;name&gt;/best/deformation.json
+    </text>`;
+    svg.setAttribute('viewBox', '0 0 100 100');
+    return;
+  }
+  const vb = state.viewBox;
+  // SVG y-axis points down. Flip by setting viewBox y to -(maxY) and using
+  // -y for every coord we draw. Easier: apply `transform` on root group.
+  svg.setAttribute('viewBox', `${vb.x} ${-(vb.y + vb.h)} ${vb.w} ${vb.h}`);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+  // Compute current scale_factor for displacement (linear elasticity):
+  //   under state.forceN, displacement is forceN * (disp_under_unit_force)
+  //   and disp_under_unit_force = state.disp / state.unitForce
+  // visualization amplifier multiplies that purely for clarity.
+  const physicalFactor = state.forceN / state.unitForce; // physical scaling
+  const visualFactor = physicalFactor * state.deformScale;
+
+  // Stress is also linear in force. We apply absolute value because von Mises
+  // is a magnitude and stress should grow with |force|.
+  const stressFactor = Math.abs(physicalFactor);
+
+  // Compute deformed coords
+  const deformed = new Array(state.points.length);
+  for (let i = 0; i < state.points.length; i++) {
+    const p = state.points[i];
+    const d = state.disp[i];
+    deformed[i] = [
+      p[0] + visualFactor * d[0],
+      p[1] + visualFactor * d[1],
+    ];
+  }
+
+  // Stress max for normalisation. Keep a *fixed* reference at unit force so
+  // the colormap is stable while the user drags (otherwise everything looks
+  // yellow when force is small).
+  let stressMaxRef = 0;
+  if (state.stress) {
+    for (let i = 0; i < state.stress.length; i++) {
+      if (state.stress[i] > stressMaxRef) stressMaxRef = state.stress[i];
+    }
+  }
+  // Use yield as upper bound if available (gives meaningful absolute scale).
+  const colorMax = state.yieldMpa || (stressMaxRef * state.unitForce) || 1.0;
+  // Per-element stress at current force = state.stress[t] * stressFactor
+  // (state.stress is already MPa under unit force; stressFactor is dimensionless).
+  // Wait — actually state.stress is computed by the Python code at *target_stroke*-scaled
+  // displacement, not unit force. Re-check: in analysis.py, stress_field is computed
+  // from u_scaled = u_intended * F_actual where F_actual = target_stroke / C_intended.
+  // So state.stress is at the force needed to produce target_stroke at the platform.
+  // We store unit_force_n = max_actuator_force_n separately, but the stress is at
+  // target-stroke force, NOT max_actuator_force. To keep things simple here, we
+  // *display* the stress array as-is when the platform displacement equals
+  // target_stroke (i.e., when the slider is at max). For other displacements we
+  // scale linearly by displacement ratio, which matches linear elasticity.
+  const displacementMag = Math.abs(visualFactor * state.unitPlatformDisp);
+  const targetStroke = state.targetStroke || 1.0;
+  const stressDisplayFactor = state.deformScale > 0
+    ? displacementMag / Math.abs(state.unitPlatformDisp * state.deformScale * (state.targetStroke ? 1.0 : 1.0)) * (Math.abs(physicalFactor) * state.unitForce / (state.targetStroke ? Math.abs(state.unitForce) : 1.0))
+    : 0;
+  // The above is hard to follow — simplify using the principle that stress_field_mpa
+  // in the JSON is the stress under whatever force produced state.disp's "unit"
+  // scenario. Since both stress and disp are linear, we can scale stress by
+  // (current_disp / unit_disp) where unit_disp is the platform displacement
+  // under unit force times unit force. Final formula:
+  //   stress_at_force = stress_field * (forceN * 1 / unit_stress_force_baseline)
+  // But we don't know the stress baseline force from the JSON in v1. Fall back
+  // to a simple proportionality: scale stress by |forceN / unitForce|.
+  const stressShownFactor = Math.abs(state.forceN / state.unitForce);
+
+  // Build SVG. Group everything inside a <g transform="scale(1,-1)"> so that
+  // mathematical y-up renders correctly while the viewBox is y-down.
+  let parts = [];
+
+  // <defs>
+  parts.push(`<defs>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#f97316"/>
+    </marker>
+  </defs>`);
+
+  // Group with y-flip transform for math y-up. Apply by negating y in coords.
+  parts.push(`<g>`);
+
+  // Plate outline
+  if (state.plateOutline) {
+    const outline = state.plateOutline.map(p => `${p[0]},${-p[1]}`).join(' ');
+    parts.push(`<polygon class="plate-outline" points="${outline}"/>`);
+  }
+
+  // Mesh: one polygon per triangle. Use viridis if stress overlay is on,
+  // grey otherwise. For performance, build path strings directly.
+  if (state.showStress && state.stress) {
+    const colorScale = colorMax > 0 ? 1.0 / colorMax : 0;
+    for (let t = 0; t < state.tris.length; t++) {
+      const [a, b, c] = state.tris[t];
+      const pa = deformed[a], pb = deformed[b], pc = deformed[c];
+      // Stress at this force: linear in force.
+      const s = state.stress[t] * stressShownFactor;
+      const norm = Math.max(0, Math.min(1, s * colorScale));
+      const [r, g, bl] = viridisRgb(norm);
+      const stroke = state.showEdges ? '#2d3147' : 'none';
+      parts.push(
+        `<polygon points="${pa[0]},${-pa[1]} ${pb[0]},${-pb[1]} ${pc[0]},${-pc[1]}" `
+        + `fill="rgb(${r},${g},${bl})" stroke="${stroke}" stroke-width="0.05"/>`
+      );
+    }
+    // Show legend
+    const legend = $('legend');
+    legend.style.display = '';
+    $('lgMin').textContent = '0';
+    $('lgMax').textContent = `${colorMax.toFixed(0)} MPa` + (state.yieldMpa ? ' (yield)' : '');
+  } else {
+    for (let t = 0; t < state.tris.length; t++) {
+      const [a, b, c] = state.tris[t];
+      const pa = deformed[a], pb = deformed[b], pc = deformed[c];
+      const stroke = state.showEdges ? '#2d3147' : 'none';
+      parts.push(
+        `<polygon points="${pa[0]},${-pa[1]} ${pb[0]},${-pb[1]} ${pc[0]},${-pc[1]}" `
+        + `fill="#4b5168" stroke="${stroke}" stroke-width="0.05"/>`
+      );
+    }
+    $('legend').style.display = 'none';
+  }
+
+  // Anchor markers: every node with zero displacement is clamped. Render a
+  // small dashed rectangle around clusters of clamped nodes.
+  // Simpler: just draw small dots at clamped nodes (saves perf).
+  // Skipped — the plate outline is enough orientation.
+
+  // Drag handle at the actuator pad (where the user pushes) and a small
+  // marker at the moving platform (where the response is measured). The
+  // handle moves with the AP's deformation; the platform marker moves with
+  // the platform's deformation.
+  const handleR = Math.max(state.viewBox.w, state.viewBox.h) * 0.025;
+  if (state.platformCentroid) {
+    // Platform output marker — shows where the platform actually moved.
+    const px0 = state.platformCentroid[0];
+    const py0 = state.platformCentroid[1];
+    const pdx = visualFactor * state.actuatorDir[0] * state.unitPlatformDisp;
+    const pdy = visualFactor * state.actuatorDir[1] * state.unitPlatformDisp;
+    const pxD = px0 + pdx;
+    const pyD = py0 + pdy;
+    parts.push(
+      `<circle cx="${pxD}" cy="${-pyD}" r="${handleR * 0.55}" `
+      + `fill="rgba(34,197,94,0.35)" stroke="rgba(34,197,94,0.9)" stroke-width="${handleR * 0.07}" pointer-events="none"/>`
+    );
+    parts.push(
+      `<text class="platform-handle-label" x="${pxD}" y="${-pyD - handleR * 0.55 - 0.5}" fill="#22c55e">platform</text>`
+    );
+  }
+  if (state.actuatorCentroid) {
+    // Drag handle at the AP. Estimate the AP's deformation by sampling the
+    // closest mesh node's displacement (cheaper than re-projecting forces).
+    const cx0 = state.actuatorCentroid[0];
+    const cy0 = state.actuatorCentroid[1];
+    let nearestI = 0, nearestDistSq = Infinity;
+    for (let i = 0; i < state.points.length; i++) {
+      const dx = state.points[i][0] - cx0;
+      const dy = state.points[i][1] - cy0;
+      const dsq = dx * dx + dy * dy;
+      if (dsq < nearestDistSq) { nearestDistSq = dsq; nearestI = i; }
+    }
+    const apDx = state.disp[nearestI][0];
+    const apDy = state.disp[nearestI][1];
+    const cxD = cx0 + visualFactor * apDx;
+    const cyD = cy0 + visualFactor * apDy;
+    parts.push(
+      `<circle id="platformHandle" class="platform-handle${state.dragging ? ' dragging' : ''}" `
+      + `cx="${cxD}" cy="${-cyD}" r="${handleR}"/>`
+    );
+    parts.push(
+      `<text class="platform-handle-label" x="${cxD}" y="${-cyD - handleR - 0.5}">drag</text>`
+    );
+
+    // Force arrow originates from undeformed AP centroid in actuator direction.
+    if (Math.abs(state.forceN) > 1e-6) {
+      const arrowLen = handleR * 5 * Math.sign(state.forceN);
+      const ax2 = cx0 + state.actuatorDir[0] * arrowLen;
+      const ay2 = cy0 + state.actuatorDir[1] * arrowLen;
+      parts.push(
+        `<line class="force-arrow" x1="${cx0}" y1="${-cy0}" x2="${ax2}" y2="${-ay2}"/>`
+      );
+    }
+  }
+
+  parts.push(`</g>`);
+  svg.innerHTML = parts.join('');
+
+  // Re-bind drag on the new handle node
+  bindHandle();
+
+  // Update state info
+  const physDisp = (state.forceN / state.unitForce) * state.unitPlatformDisp;
+  const peakStress = state.stress
+    ? state.stress.reduce((m, s) => Math.max(m, s), 0) * stressShownFactor
+    : 0;
+  $('sForce').textContent = state.forceN.toFixed(3);
+  $('sDisp').textContent = physDisp.toFixed(4);
+  $('sStress').textContent = peakStress.toFixed(1);
+  if (state.yieldMpa && peakStress > 0) {
+    $('sMargin').textContent = (state.yieldMpa / peakStress).toFixed(2) + '×';
+  } else {
+    $('sMargin').textContent = '∞';
+  }
+}
+
+//-----------------------------------------------------------------------------
+// Drag interaction on platform handle
+//-----------------------------------------------------------------------------
+function svgPointFromEvent(evt) {
+  const pt = svg.createSVGPoint();
+  pt.x = evt.clientX;
+  pt.y = evt.clientY;
+  const ctm = svg.getScreenCTM();
+  if (!ctm) return [0, 0];
+  const inv = ctm.inverse();
+  const local = pt.matrixTransform(inv);
+  // Note: SVG y is inverted (we drew with -y), so flip back to math y-up.
+  return [local.x, -local.y];
+}
+
+function bindHandle() {
+  const h = document.getElementById('platformHandle');
+  if (!h) return;
+  h.addEventListener('pointerdown', onDragStart);
+}
+
+function onDragStart(evt) {
+  if (!state.loaded) return;
+  evt.preventDefault();
+  state.dragging = true;
+  const [mx, my] = svgPointFromEvent(evt);
+  state.dragStart = {
+    mx, my,
+    originForceN: state.forceN,
+  };
+  svg.classList.add('dragging');
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', onDragEnd);
+  window.addEventListener('pointercancel', onDragEnd);
+}
+
+function onDragMove(evt) {
+  if (!state.dragging || !state.dragStart) return;
+  const [mx, my] = svgPointFromEvent(evt);
+  const dx = mx - state.dragStart.mx;
+  const dy = my - state.dragStart.my;
+  // Project drag offset on the actuator-dof unit vector.
+  const proj = dx * state.actuatorDir[0] + dy * state.actuatorDir[1];
+  // Required force (linear elasticity):
+  //   target_displacement = proj
+  //   displacement_per_force = state.unitPlatformDisp / state.unitForce  (signed)
+  //   force = target_displacement / displacement_per_force
+  const dispPerForce = state.unitPlatformDisp / state.unitForce;
+  let newForce = state.dragStart.originForceN;
+  if (Math.abs(dispPerForce) > 1e-12) {
+    newForce = state.dragStart.originForceN + proj / dispPerForce / state.deformScale;
+  }
+  // Clamp
+  if (newForce > state.maxForceN) newForce = state.maxForceN;
+  if (newForce < -state.maxForceN) newForce = -state.maxForceN;
+  state.forceN = newForce;
+  $('forceSlider').value = state.forceN / state.maxForceN;
+  $('forceVal').textContent = state.forceN.toFixed(2);
+  render();
+}
+
+function onDragEnd(evt) {
+  state.dragging = false;
+  state.dragStart = null;
+  svg.classList.remove('dragging');
+  window.removeEventListener('pointermove', onDragMove);
+  window.removeEventListener('pointerup', onDragEnd);
+  window.removeEventListener('pointercancel', onDragEnd);
+  render();
+}
+
+//-----------------------------------------------------------------------------
+// Wiring
+//-----------------------------------------------------------------------------
+$('loadBtn').addEventListener('click', () => loadRunByName($('runName').value.trim()));
+$('runName').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') loadRunByName($('runName').value.trim());
+});
+$('fileInput').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (f) loadFromFile(f);
+});
+$('forceSlider').addEventListener('input', (e) => {
+  state.forceN = parseFloat(e.target.value) * state.maxForceN;
+  $('forceVal').textContent = state.forceN.toFixed(2);
+  render();
+});
+$('maxForceSlider').addEventListener('input', (e) => {
+  state.maxForceN = parseFloat(e.target.value);
+  $('maxForceVal').textContent = state.maxForceN.toFixed(1);
+  // Re-clamp current force
+  if (state.forceN > state.maxForceN) state.forceN = state.maxForceN;
+  if (state.forceN < -state.maxForceN) state.forceN = -state.maxForceN;
+  $('forceSlider').value = state.forceN / state.maxForceN;
+  render();
+});
+$('resetBtn').addEventListener('click', () => {
+  state.forceN = 0;
+  $('forceSlider').value = 0;
+  $('forceVal').textContent = '0.00';
+  render();
+});
+$('snapBtn').addEventListener('click', () => {
+  state.forceN = 0;
+  $('forceSlider').value = 0;
+  $('forceVal').textContent = '0.00';
+  render();
+});
+$('stressToggle').addEventListener('change', (e) => {
+  state.showStress = e.target.checked;
+  render();
+});
+$('edgesToggle').addEventListener('change', (e) => {
+  state.showEdges = e.target.checked;
+  render();
+});
+$('deformScaleSlider').addEventListener('input', (e) => {
+  state.deformScale = parseFloat(e.target.value);
+  $('deformScaleVal').textContent = state.deformScale.toFixed(1);
+  render();
+});
+
+// Initial render (empty)
+render();
+
+// Auto-load via ?run=<name> URL param
+const params = new URLSearchParams(window.location.search);
+const initialRun = params.get('run');
+if (initialRun) {
+  $('runName').value = initialRun;
+  loadRunByName(initialRun);
+}
+</script>
+</body>
+</html>

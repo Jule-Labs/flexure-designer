@@ -1,0 +1,1325 @@
+<!doctype html>
+<!--
+  Flexure Designer — Spec Editor v2 (force-vector prototype)
+  ==========================================================
+
+  Purpose
+  -------
+  Standalone, single-file SVG-based spec editor that replaces the form-based
+  parameter inputs in `index.html` with interactive force-vector arrows drawn
+  directly on the canvas. Drag arrow tails to rotate, drag tips to resize.
+  Snaps to the three supported DOFs (x, y, theta_z).
+
+  How to run
+  ----------
+      uv run flexure-designer serve
+      # then open
+      http://127.0.0.1:8765/static/spec-editor-v2.html
+
+  The page calls only existing endpoints:
+      GET  /api/example-yaml
+      POST /api/validate-spec
+
+  Known limitations
+  -----------------
+  - Read-only "Save" — no /api/save-spec endpoint exists; this prototype
+    instead lets the user copy YAML out of the side panel.
+  - theta_z renders as a curved (moment) arrow but drag-to-rotate magnitude
+    on the curved arc is not implemented; magnitude can still be edited via
+    the sidebar slider.
+  - No undo/redo. YAML text panel is the manual snapshot.
+  - Snap thresholds are hard-coded (10° to axis, 15° otherwise).
+  - Stiff-direction arrows are derived for display only; not serialized.
+  - actuator_allowed_area is rendered but not draggable in this prototype.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flexure Designer — Force-Vector Spec Editor</title>
+  <script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #1a1d27;
+      --panel-2: #141620;
+      --border: #2a2f3d;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #a78bfa;
+      --accent-2: #6366f1;
+      --plate-fill: #1a1d27;
+      --plate-stroke: #374151;
+      --grid: #1f2330;
+      --fixed-fill: #2a1f1f;
+      --moving-fill: #1f2a23;
+      --pad-fill: #2a2520;
+      --allowed-stroke: #6b7280;
+      --force-color: #ef4444;
+      --motion-color: #22c55e;
+      --stiff-color: #60a5fa;
+      --select-color: #a78bfa;
+      --error-color: #f87171;
+      --ok-color: #22c55e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.75rem 1rem;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      height: 56px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    header .badge {
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 8px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+    header .spacer { flex: 1; }
+
+    header button {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: background 0.1s;
+    }
+    header button:hover { background: #20243a; }
+    header button.primary {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+      color: white;
+    }
+    header button.primary:hover { background: #4f46e5; }
+
+    #status {
+      font-size: 0.8rem;
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+    }
+    #status.ok { color: var(--ok-color); border-color: rgba(34,197,94,0.3); }
+    #status.err { color: var(--error-color); border-color: rgba(248,113,113,0.4); }
+
+    main {
+      display: grid;
+      grid-template-columns: 1fr 420px;
+      height: calc(100vh - 56px);
+    }
+
+    #canvas-wrap {
+      position: relative;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    svg#canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+      user-select: none;
+    }
+
+    #legend {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      background: rgba(20,22,32,0.85);
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      line-height: 1.6;
+      pointer-events: none;
+    }
+    #legend .swatch {
+      display: inline-block;
+      width: 16px;
+      height: 3px;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    #hud {
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      background: rgba(20,22,32,0.85);
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      pointer-events: none;
+      font-family: "Fira Code", monospace;
+    }
+
+    #tooltip {
+      position: absolute;
+      background: #11141d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      pointer-events: none;
+      display: none;
+      z-index: 10;
+      max-width: 300px;
+    }
+    #tooltip.err { border-color: var(--error-color); color: var(--error-color); }
+
+    aside {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      flex: 1;
+      padding: 10px 14px;
+      text-align: center;
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 0.85rem;
+      border-right: 1px solid var(--border);
+    }
+    .tab:last-child { border-right: none; }
+    .tab.active {
+      color: var(--accent);
+      background: var(--panel-2);
+      border-bottom: 2px solid var(--accent);
+    }
+    .tab-pane {
+      flex: 1;
+      overflow: auto;
+      padding: 12px;
+      display: none;
+    }
+    .tab-pane.active { display: block; }
+
+    textarea#yaml {
+      width: 100%;
+      height: 100%;
+      min-height: 400px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: "Fira Code", "Cascadia Code", monospace;
+      font-size: 0.78rem;
+      padding: 8px;
+      border-radius: 4px;
+      resize: none;
+    }
+    textarea#yaml:focus { outline: none; border-color: var(--accent-2); }
+
+    .form-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .form-row label {
+      flex: 0 0 140px;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .form-row input, .form-row select {
+      flex: 1;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 8px;
+      border-radius: 3px;
+      font-size: 0.82rem;
+    }
+    .form-row input:focus, .form-row select:focus {
+      outline: none;
+      border-color: var(--accent-2);
+    }
+    .section-title {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      margin: 12px 0 6px 0;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .help {
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.4;
+      margin-top: 4px;
+    }
+    kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      font-family: "Fira Code", monospace;
+      font-size: 0.7rem;
+    }
+
+    /* SVG element classes ----------------------------------- */
+    .grid-line { stroke: var(--grid); stroke-width: 0.05; }
+    .grid-line-major { stroke: #2a3043; stroke-width: 0.08; }
+    .plate-outline { fill: var(--plate-fill); stroke: var(--plate-stroke); stroke-width: 0.3; }
+    .symmetry-line { stroke: var(--accent); stroke-width: 0.15; stroke-dasharray: 1 1; opacity: 0.7; }
+    .region { cursor: move; }
+    .region.fixed_mount { fill: var(--fixed-fill); stroke: #6b3838; stroke-width: 0.15; }
+    .region.moving_platform { fill: var(--moving-fill); stroke: #38664a; stroke-width: 0.15; }
+    .region.actuator_pad { fill: var(--pad-fill); stroke: #87673b; stroke-width: 0.15; }
+    .region.actuator_allowed_area {
+      fill: rgba(107,114,128,0.05);
+      stroke: var(--allowed-stroke);
+      stroke-width: 0.12;
+      stroke-dasharray: 0.6 0.6;
+      cursor: default;
+    }
+    .region.selected {
+      stroke: var(--select-color);
+      stroke-width: 0.25;
+      stroke-dasharray: 0.8 0.4;
+    }
+    .region.error {
+      stroke: var(--error-color) !important;
+      stroke-width: 0.3 !important;
+    }
+    .fixed-hole {
+      fill: #0a0c12;
+      stroke: var(--plate-stroke);
+      stroke-width: 0.1;
+    }
+
+    .arrow-shaft.force { stroke: var(--force-color); stroke-width: 0.4; }
+    .arrow-shaft.motion { stroke: var(--motion-color); stroke-width: 0.22; }
+    .arrow-shaft.stiff {
+      stroke: var(--stiff-color);
+      stroke-width: 0.18;
+      stroke-dasharray: 0.6 0.4;
+    }
+
+    .arrow-handle {
+      fill: var(--panel);
+      stroke: currentColor;
+      stroke-width: 0.15;
+      cursor: grab;
+    }
+    .arrow-handle:hover { fill: currentColor; }
+    .arrow-handle:active { cursor: grabbing; }
+
+    .region-label {
+      font-family: system-ui, sans-serif;
+      font-size: 1.4px;
+      fill: var(--muted);
+      pointer-events: none;
+      text-anchor: middle;
+    }
+    .arrow-label {
+      font-family: "Fira Code", monospace;
+      font-size: 1.2px;
+      pointer-events: none;
+      text-anchor: middle;
+    }
+    .arrow-label.force { fill: var(--force-color); }
+    .arrow-label.motion { fill: var(--motion-color); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Flexure Designer</h1>
+    <span class="badge">spec-editor v2 · force-vector prototype</span>
+    <span class="spacer"></span>
+    <span id="status">idle</span>
+    <button id="load-toy">Load toy example</button>
+    <button id="copy-yaml" class="primary">Copy YAML</button>
+  </header>
+
+  <main>
+    <div id="canvas-wrap">
+      <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="legend">
+        <div><span class="swatch" style="background:var(--force-color)"></span>force · <span id="legend-force">10 px = 1 N</span></div>
+        <div><span class="swatch" style="background:var(--motion-color)"></span>motion · <span id="legend-motion">40 px = 1 mm</span></div>
+        <div><span class="swatch" style="background:var(--stiff-color); border-top: 1.5px dashed var(--stiff-color); height:1px"></span>stiff (derived)</div>
+        <div style="margin-top:4px"><kbd>g</kbd> grid · <kbd>s</kbd> symmetry · <kbd>Esc</kbd> deselect</div>
+      </div>
+      <div id="hud"></div>
+      <div id="tooltip"></div>
+    </div>
+
+    <aside>
+      <div class="tabs">
+        <div class="tab active" data-pane="yaml-pane">YAML</div>
+        <div class="tab" data-pane="form-pane">Numeric</div>
+        <div class="tab" data-pane="help-pane">Help</div>
+      </div>
+      <div id="yaml-pane" class="tab-pane active">
+        <textarea id="yaml" spellcheck="false" placeholder="# YAML appears here once loaded"></textarea>
+      </div>
+
+      <div id="form-pane" class="tab-pane">
+        <div class="section-title">Motion</div>
+        <div class="form-row">
+          <label>intended_dof</label>
+          <select id="f-intended-dof">
+            <option value="x">x</option>
+            <option value="y">y</option>
+            <option value="theta_z">theta_z</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>actuator_dof</label>
+          <select id="f-actuator-dof">
+            <option value="x">x</option>
+            <option value="y">y</option>
+            <option value="theta_z">theta_z</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>target_stroke (mm)</label>
+          <input id="f-stroke" type="number" step="0.05" min="0" />
+        </div>
+        <div class="form-row">
+          <label>max_force (N)</label>
+          <input id="f-force" type="number" step="0.1" min="0" />
+        </div>
+        <div class="form-row">
+          <label>amplification</label>
+          <input id="f-amp" type="number" step="0.1" min="0" />
+        </div>
+
+        <div class="section-title">Selected region</div>
+        <div id="region-form" class="help">No region selected. Click a region on the canvas.</div>
+
+        <div class="section-title">Symmetry</div>
+        <div id="symmetry-form"></div>
+      </div>
+
+      <div id="help-pane" class="tab-pane">
+        <div class="section-title">Force vector</div>
+        <div class="help">
+          The <b style="color:var(--force-color)">red arrow</b> on the actuator pad
+          shows actuator force. Drag the small circle at its <b>tail</b> to rotate
+          (snaps to x / y / theta_z when within 10°). Drag the <b>tip</b> to resize
+          magnitude. Hold <kbd>Shift</kbd> to disable snapping.
+        </div>
+        <div class="section-title">Motion vector</div>
+        <div class="help">
+          The <b style="color:var(--motion-color)">green arrow</b> on the moving
+          platform shows intended output motion (target_stroke). Same drag rules.
+        </div>
+        <div class="section-title">Stiff directions</div>
+        <div class="help">
+          <b style="color:var(--stiff-color)">Blue dashed arrows</b> are derived from
+          intended_dof — they mark the parasitic DOFs the design must lock down.
+          Visual hint only; not editable.
+        </div>
+        <div class="section-title">Validation</div>
+        <div class="help">
+          Edits are debounced and validated against
+          <code>POST /api/validate-spec</code>. Invalid regions get a red outline +
+          tooltip; check the status bar for the message.
+        </div>
+        <div class="section-title">Keyboard</div>
+        <div class="help">
+          <kbd>g</kbd> toggle grid · <kbd>s</kbd> toggle symmetry mirror line ·
+          <kbd>Esc</kbd> deselect.
+        </div>
+      </div>
+    </aside>
+  </main>
+
+<script>
+//--------------------------------------------------------------------
+//  State + utilities
+//--------------------------------------------------------------------
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const FORCE_PX_PER_N = 4;   // mm/N when shown in plate coords
+const MOTION_PX_PER_MM = 8; // mm/mm — i.e., motion arrow length = 8 × stroke
+const SNAP_AXIS_DEG = 10;
+const SNAP_GRID_DEG = 15;
+
+let spec = null;     // js-yaml parsed object — source of truth
+let yamlText = "";   // last serialised yaml
+let viewState = {
+  showGrid: true,
+  showSymmetry: true,
+  selected: null,    // { kind: 'region', name: 'fixed_mount' } etc.
+};
+let viewBox = { x: -10, y: -10, w: 100, h: 100 };
+let validateVersion = 0;
+let validateTimer = null;
+
+const canvas = document.getElementById("canvas");
+const tooltip = document.getElementById("tooltip");
+const hud = document.getElementById("hud");
+const statusEl = document.getElementById("status");
+const yamlEl = document.getElementById("yaml");
+
+function setStatus(msg, cls = "") {
+  statusEl.textContent = msg;
+  statusEl.className = cls;
+}
+
+//--------------------------------------------------------------------
+//  YAML <-> Spec
+//--------------------------------------------------------------------
+
+function loadYaml(text) {
+  try {
+    const obj = jsyaml.load(text);
+    if (!obj || typeof obj !== "object") throw new Error("Empty YAML");
+    spec = obj;
+    yamlText = text;
+    yamlEl.value = text;
+    syncFormFromSpec();
+    render();
+    scheduleValidate();
+  } catch (e) {
+    setStatus("YAML parse error: " + e.message, "err");
+  }
+}
+
+function dumpYaml() {
+  yamlText = jsyaml.dump(spec, { lineWidth: 120, noRefs: true });
+  yamlEl.value = yamlText;
+}
+
+//--------------------------------------------------------------------
+//  Geometry helpers
+//--------------------------------------------------------------------
+
+function regionCentroid(r) {
+  if (r.shape === "rectangle") {
+    return [r.xy[0] + r.size[0] / 2, r.xy[1] + r.size[1] / 2];
+  }
+  if (r.shape === "circle") return [...r.center];
+  return [0, 0];
+}
+
+function plateBounds() {
+  const o = spec.plate.outline;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of o) {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+function dofVector(dof) {
+  // Returns a unit vector for x/y. theta_z renders specially.
+  if (dof === "x") return [1, 0];
+  if (dof === "y") return [0, 1];
+  return [0, 0];
+}
+
+function angleToDof(angleDeg, snap = true) {
+  // Normalise 0..360
+  let a = ((angleDeg % 360) + 360) % 360;
+  // Snap each cardinal axis
+  if (snap) {
+    if (Math.abs(a - 0) < SNAP_AXIS_DEG || Math.abs(a - 360) < SNAP_AXIS_DEG) return { dof: "x", angle: 0 };
+    if (Math.abs(a - 90) < SNAP_AXIS_DEG) return { dof: "y", angle: 90 };
+    if (Math.abs(a - 180) < SNAP_AXIS_DEG) return { dof: "x", angle: 180 };
+    if (Math.abs(a - 270) < SNAP_AXIS_DEG) return { dof: "y", angle: 270 };
+    // Otherwise snap to 15° tick (non-cardinal — keep dof as previous)
+    a = Math.round(a / SNAP_GRID_DEG) * SNAP_GRID_DEG;
+  }
+  return { dof: null, angle: a };
+}
+
+//--------------------------------------------------------------------
+//  Coord transforms
+//--------------------------------------------------------------------
+
+function clientToSvg(evt) {
+  const pt = canvas.createSVGPoint();
+  pt.x = evt.clientX; pt.y = evt.clientY;
+  const ctm = canvas.getScreenCTM();
+  if (!ctm) return [0, 0];
+  const inv = ctm.inverse();
+  const local = pt.matrixTransform(inv);
+  // SVG y increases downward; we want plate Y up.
+  return [local.x, viewBox.y + (viewBox.y + viewBox.h) - local.y];
+}
+
+// We use a transform on the root <g> so plate coords flip Y for us.
+function setupViewBox() {
+  const b = plateBounds();
+  const padX = (b.maxX - b.minX) * 0.25 + 5;
+  const padY = (b.maxY - b.minY) * 0.25 + 5;
+  viewBox.x = b.minX - padX;
+  viewBox.y = b.minY - padY;
+  viewBox.w = (b.maxX - b.minX) + padX * 2;
+  viewBox.h = (b.maxY - b.minY) + padY * 2;
+  canvas.setAttribute("viewBox", `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`);
+  canvas.setAttribute("preserveAspectRatio", "xMidYMid meet");
+}
+
+//--------------------------------------------------------------------
+//  Render
+//--------------------------------------------------------------------
+
+function el(tag, attrs = {}, children = []) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined) continue;
+    e.setAttribute(k, v);
+  }
+  for (const c of children) e.appendChild(c);
+  return e;
+}
+
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+
+function render() {
+  if (!spec) return;
+  setupViewBox();
+  clear(canvas);
+
+  // Defs for arrowheads
+  const defs = el("defs");
+  defs.innerHTML = `
+    <marker id="ah-force" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#ef4444"/>
+    </marker>
+    <marker id="ah-motion" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="3" markerHeight="3" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#22c55e"/>
+    </marker>
+    <marker id="ah-motion-tail" viewBox="0 0 10 10" refX="1" refY="5"
+            markerWidth="3" markerHeight="3" orient="auto-start-reverse">
+      <path d="M 10 0 L 0 5 L 10 10 z" fill="#22c55e"/>
+    </marker>
+  `;
+  canvas.appendChild(defs);
+
+  // Flip Y by transforming a root group: y' = (vbY + vbH - (y - vbY)) ... simpler:
+  // we draw with negated Y ourselves by passing -y wherever needed, OR we apply
+  // a transform on a root <g>. We'll apply a transform.
+  const root = el("g", {
+    transform: `translate(0, ${2 * viewBox.y + viewBox.h}) scale(1, -1)`,
+  });
+  canvas.appendChild(root);
+
+  if (viewState.showGrid) drawGrid(root);
+  drawPlate(root);
+  drawAllowedArea(root);
+  drawRegion(root, "fixed_mount", spec.regions.fixed_mount);
+  drawRegion(root, "moving_platform", spec.regions.moving_platform);
+  drawRegion(root, "actuator_pad", spec.regions.actuator_pad);
+  drawFixedHoles(root);
+  if (viewState.showSymmetry && spec.symmetry) drawSymmetry(root);
+
+  // Arrows (drawn LAST so they sit on top)
+  drawForceArrow(root);
+  drawMotionArrow(root);
+  drawStiffArrows(root);
+
+  updateHud();
+}
+
+function drawGrid(root) {
+  const b = plateBounds();
+  const step = 5;
+  const major = 10;
+  const x0 = Math.floor((b.minX - 5) / step) * step;
+  const x1 = Math.ceil((b.maxX + 5) / step) * step;
+  const y0 = Math.floor((b.minY - 5) / step) * step;
+  const y1 = Math.ceil((b.maxY + 5) / step) * step;
+  for (let x = x0; x <= x1; x += step) {
+    root.appendChild(el("line", {
+      x1: x, y1: y0, x2: x, y2: y1,
+      class: x % major === 0 ? "grid-line-major" : "grid-line",
+    }));
+  }
+  for (let y = y0; y <= y1; y += step) {
+    root.appendChild(el("line", {
+      x1: x0, y1: y, x2: x1, y2: y,
+      class: y % major === 0 ? "grid-line-major" : "grid-line",
+    }));
+  }
+}
+
+function drawPlate(root) {
+  const pts = spec.plate.outline.map(([x, y]) => `${x},${y}`).join(" ");
+  root.appendChild(el("polygon", { points: pts, class: "plate-outline" }));
+}
+
+function drawAllowedArea(root) {
+  const a = spec.regions.actuator_allowed_area;
+  if (!a) return;
+  const node = regionShape(a, "actuator_allowed_area");
+  root.appendChild(node);
+}
+
+function regionShape(r, name) {
+  const sel = viewState.selected && viewState.selected.kind === "region" && viewState.selected.name === name;
+  const errorClass = errorRegions.has(name) ? " error" : "";
+  const cls = `region ${name}${sel ? " selected" : ""}${errorClass}`;
+  let node;
+  if (r.shape === "rectangle") {
+    node = el("rect", {
+      x: r.xy[0], y: r.xy[1],
+      width: r.size[0], height: r.size[1],
+      class: cls,
+      "data-region": name,
+    });
+  } else {
+    node = el("circle", {
+      cx: r.center[0], cy: r.center[1], r: r.radius,
+      class: cls, "data-region": name,
+    });
+  }
+  return node;
+}
+
+function drawRegion(root, name, r) {
+  const node = regionShape(r, name);
+  root.appendChild(node);
+
+  // Region label (drawn in counter-flipped group so text isn't mirrored)
+  const c = regionCentroid(r);
+  const labelGroup = el("g", { transform: `translate(${c[0]}, ${c[1]}) scale(1, -1)` });
+  labelGroup.appendChild(el("text", {
+    class: "region-label",
+    y: 0,
+  }));
+  labelGroup.lastChild.textContent = name.replace(/_/g, " ");
+  root.appendChild(labelGroup);
+}
+
+function drawFixedHoles(root) {
+  if (!spec.fixed_holes) return;
+  for (const h of spec.fixed_holes) {
+    root.appendChild(el("circle", {
+      cx: h.center[0], cy: h.center[1], r: h.radius,
+      class: "fixed-hole",
+    }));
+  }
+}
+
+function drawSymmetry(root) {
+  if (!spec.symmetry) return;
+  const b = plateBounds();
+  const sym = spec.symmetry;
+  let line;
+  if (sym.mirror_axis === "y" && sym.at_x !== undefined && sym.at_x !== null) {
+    line = el("line", {
+      x1: sym.at_x, y1: b.minY - 5, x2: sym.at_x, y2: b.maxY + 5,
+      class: "symmetry-line",
+    });
+  } else if (sym.mirror_axis === "x" && sym.at_y !== undefined && sym.at_y !== null) {
+    line = el("line", {
+      x1: b.minX - 5, y1: sym.at_y, x2: b.maxX + 5, y2: sym.at_y,
+      class: "symmetry-line",
+    });
+  }
+  if (line) root.appendChild(line);
+}
+
+//--------------------------------------------------------------------
+//  Force arrow
+//--------------------------------------------------------------------
+
+function arrowAngleDeg(dof) {
+  if (dof === "x") return 0;
+  if (dof === "y") return 90;
+  return 0; // theta_z handled separately
+}
+
+function drawForceArrow(root) {
+  const m = spec.motion;
+  if (!m) return;
+  const c = regionCentroid(spec.regions.actuator_pad);
+  const dof = m.actuator_dof || m.intended_dof;
+  const force = m.max_actuator_force_n;
+  const lengthMm = force * FORCE_PX_PER_N;
+  if (dof === "theta_z") {
+    drawMomentArrow(root, c, lengthMm, "force", `${force.toFixed(2)} N · θz`);
+    return;
+  }
+  const angle = arrowAngleDeg(dof);
+  const rad = angle * Math.PI / 180;
+  const tip = [c[0] + Math.cos(rad) * lengthMm, c[1] + Math.sin(rad) * lengthMm];
+  const g = el("g", { "data-arrow": "force" });
+  g.appendChild(el("line", {
+    x1: c[0], y1: c[1], x2: tip[0], y2: tip[1],
+    class: "arrow-shaft force",
+    "marker-end": "url(#ah-force)",
+  }));
+  // Tail handle (rotates)
+  g.appendChild(el("circle", {
+    cx: c[0], cy: c[1], r: 0.9,
+    class: "arrow-handle",
+    style: "color:#ef4444",
+    "data-handle": "force-tail",
+  }));
+  // Tip handle (resizes)
+  g.appendChild(el("circle", {
+    cx: tip[0], cy: tip[1], r: 0.7,
+    class: "arrow-handle",
+    style: "color:#ef4444",
+    "data-handle": "force-tip",
+  }));
+  // Label (counter-flipped)
+  const labelG = el("g", {
+    transform: `translate(${(c[0] + tip[0]) / 2 + 1.5}, ${(c[1] + tip[1]) / 2}) scale(1, -1)`,
+  });
+  labelG.appendChild(el("text", { class: "arrow-label force" }));
+  labelG.lastChild.textContent = `${force.toFixed(2)} N`;
+  g.appendChild(labelG);
+  root.appendChild(g);
+}
+
+//--------------------------------------------------------------------
+//  Motion arrow
+//--------------------------------------------------------------------
+
+function drawMotionArrow(root) {
+  const m = spec.motion;
+  if (!m) return;
+  const c = regionCentroid(spec.regions.moving_platform);
+  const dof = m.intended_dof;
+  const stroke = m.target_stroke;
+  const lengthMm = stroke * MOTION_PX_PER_MM;
+  if (dof === "theta_z") {
+    drawMomentArrow(root, c, lengthMm, "motion", `${stroke} mm · θz`);
+    return;
+  }
+  const angle = arrowAngleDeg(dof);
+  const rad = angle * Math.PI / 180;
+  const dx = Math.cos(rad) * lengthMm;
+  const dy = Math.sin(rad) * lengthMm;
+  const tip = [c[0] + dx, c[1] + dy];
+  const tail = [c[0] - dx, c[1] - dy];
+
+  const g = el("g", { "data-arrow": "motion" });
+  g.appendChild(el("line", {
+    x1: tail[0], y1: tail[1], x2: tip[0], y2: tip[1],
+    class: "arrow-shaft motion",
+    "marker-end": "url(#ah-motion)",
+    "marker-start": "url(#ah-motion-tail)",
+  }));
+  // Center handle (rotates the whole bidirectional arrow)
+  g.appendChild(el("circle", {
+    cx: c[0], cy: c[1], r: 0.7,
+    class: "arrow-handle",
+    style: "color:#22c55e",
+    "data-handle": "motion-rotate",
+  }));
+  // Tip handle (resizes)
+  g.appendChild(el("circle", {
+    cx: tip[0], cy: tip[1], r: 0.6,
+    class: "arrow-handle",
+    style: "color:#22c55e",
+    "data-handle": "motion-tip",
+  }));
+  const labelG = el("g", {
+    transform: `translate(${tip[0] + 1.5}, ${tip[1]}) scale(1, -1)`,
+  });
+  labelG.appendChild(el("text", { class: "arrow-label motion" }));
+  labelG.lastChild.textContent = `${stroke.toFixed(2)} mm`;
+  g.appendChild(labelG);
+  root.appendChild(g);
+}
+
+//--------------------------------------------------------------------
+//  Stiff (parasitic) arrows
+//--------------------------------------------------------------------
+
+function drawStiffArrows(root) {
+  const m = spec.motion;
+  if (!m) return;
+  const c = regionCentroid(spec.regions.moving_platform);
+  const intended = m.intended_dof;
+  const others = ["x", "y", "theta_z"].filter((d) => d !== intended);
+  const len = 4;
+  for (const d of others) {
+    if (d === "theta_z") {
+      drawMomentArrow(root, c, len, "stiff", "θz stiff", true);
+      continue;
+    }
+    const a = arrowAngleDeg(d) * Math.PI / 180;
+    const dx = Math.cos(a) * len;
+    const dy = Math.sin(a) * len;
+    root.appendChild(el("line", {
+      x1: c[0] - dx, y1: c[1] - dy,
+      x2: c[0] + dx, y2: c[1] + dy,
+      class: "arrow-shaft stiff",
+    }));
+    // T-bar tips
+    const perp = [-Math.sin(a), Math.cos(a)];
+    const tipA = [c[0] + dx, c[1] + dy];
+    const tipB = [c[0] - dx, c[1] - dy];
+    for (const t of [tipA, tipB]) {
+      root.appendChild(el("line", {
+        x1: t[0] + perp[0] * 0.6, y1: t[1] + perp[1] * 0.6,
+        x2: t[0] - perp[0] * 0.6, y2: t[1] - perp[1] * 0.6,
+        class: "arrow-shaft stiff",
+      }));
+    }
+  }
+}
+
+function drawMomentArrow(root, center, radius, kind, label, dashed = false) {
+  // 270° arc with arrowhead at end. Counter-clockwise positive.
+  const r = Math.max(2, radius);
+  const start = [center[0] + r, center[1]];
+  // 270° CCW endpoint:
+  const end = [
+    center[0] + Math.cos(270 * Math.PI / 180) * r,
+    center[1] + Math.sin(270 * Math.PI / 180) * r,
+  ];
+  const path = `M ${start[0]} ${start[1]} A ${r} ${r} 0 1 0 ${end[0]} ${end[1]}`;
+  const colorMap = { force: "#ef4444", motion: "#22c55e", stiff: "#60a5fa" };
+  const cls = `arrow-shaft ${kind}`;
+  const p = el("path", {
+    d: path,
+    class: cls,
+    fill: "none",
+    "marker-end": kind === "force" ? "url(#ah-force)" : (kind === "motion" ? "url(#ah-motion)" : null),
+  });
+  if (dashed) p.setAttribute("stroke-dasharray", "0.6 0.4");
+  root.appendChild(p);
+  if (label) {
+    const labelG = el("g", {
+      transform: `translate(${center[0] + r + 1}, ${center[1]}) scale(1, -1)`,
+    });
+    labelG.appendChild(el("text", { class: `arrow-label ${kind === "stiff" ? "motion" : kind}` }));
+    labelG.lastChild.textContent = label;
+    labelG.lastChild.style.fill = colorMap[kind];
+    root.appendChild(labelG);
+  }
+}
+
+//--------------------------------------------------------------------
+//  Interaction — drag, select, snap
+//--------------------------------------------------------------------
+
+let drag = null;
+
+function onMouseDown(evt) {
+  const target = evt.target;
+  const handle = target.getAttribute("data-handle");
+  const region = target.getAttribute("data-region");
+  if (handle) {
+    drag = { kind: "handle", handle, start: getMouse(evt) };
+    evt.preventDefault();
+    return;
+  }
+  if (region) {
+    viewState.selected = { kind: "region", name: region };
+    drag = {
+      kind: "region",
+      name: region,
+      start: getMouse(evt),
+      origRegion: JSON.parse(JSON.stringify(spec.regions[region])),
+    };
+    syncFormFromSpec();
+    render();
+    return;
+  }
+  // Click empty canvas → deselect
+  viewState.selected = null;
+  render();
+}
+
+function onMouseMove(evt) {
+  const m = getMouse(evt);
+  if (!drag) {
+    showTooltipForHover(evt);
+    return;
+  }
+  if (drag.kind === "region") {
+    const r = spec.regions[drag.name];
+    const orig = drag.origRegion;
+    const dx = m[0] - drag.start[0];
+    const dy = m[1] - drag.start[1];
+    if (r.shape === "rectangle") {
+      r.xy = [orig.xy[0] + dx, orig.xy[1] + dy];
+    } else {
+      r.center = [orig.center[0] + dx, orig.center[1] + dy];
+    }
+    render();
+    dumpYaml();
+    scheduleValidate();
+    return;
+  }
+  if (drag.kind === "handle") {
+    handleArrowDrag(drag.handle, m, evt.shiftKey);
+  }
+}
+
+function onMouseUp() {
+  drag = null;
+}
+
+function getMouse(evt) {
+  const pt = canvas.createSVGPoint();
+  pt.x = evt.clientX; pt.y = evt.clientY;
+  const ctm = canvas.getScreenCTM();
+  if (!ctm) return [0, 0];
+  const inv = ctm.inverse();
+  const local = pt.matrixTransform(inv);
+  // The root group has scale(1,-1) + translate(0, 2*y + h).
+  // So local.x is plate X, and plate Y = 2*viewBox.y + viewBox.h - local.y.
+  return [local.x, 2 * viewBox.y + viewBox.h - local.y];
+}
+
+function handleArrowDrag(handle, mouse, noSnap) {
+  if (handle.startsWith("force")) {
+    const c = regionCentroid(spec.regions.actuator_pad);
+    const dx = mouse[0] - c[0];
+    const dy = mouse[1] - c[1];
+    if (handle === "force-tail" || handle === "force-tip") {
+      // For tip: also resize
+      if (handle === "force-tip") {
+        const len = Math.hypot(dx, dy);
+        spec.motion.max_actuator_force_n = Math.max(0.01, len / FORCE_PX_PER_N);
+      }
+      const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+      const snap = angleToDof(ang, !noSnap);
+      if (snap.dof) spec.motion.actuator_dof = snap.dof;
+    }
+  }
+  if (handle.startsWith("motion")) {
+    const c = regionCentroid(spec.regions.moving_platform);
+    const dx = mouse[0] - c[0];
+    const dy = mouse[1] - c[1];
+    if (handle === "motion-tip") {
+      const len = Math.hypot(dx, dy);
+      spec.motion.target_stroke = Math.max(0.001, len / MOTION_PX_PER_MM);
+    }
+    const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    const snap = angleToDof(ang, !noSnap);
+    if (snap.dof) spec.motion.intended_dof = snap.dof;
+  }
+  syncFormFromSpec();
+  render();
+  dumpYaml();
+  scheduleValidate();
+}
+
+function showTooltipForHover(evt) {
+  const target = evt.target;
+  const region = target.getAttribute("data-region");
+  if (!region) {
+    tooltip.style.display = "none";
+    return;
+  }
+  const r = spec.regions[region];
+  let lines = [region];
+  if (r.shape === "rectangle") {
+    lines.push(`xy: [${r.xy[0].toFixed(2)}, ${r.xy[1].toFixed(2)}]`);
+    lines.push(`size: [${r.size[0]}, ${r.size[1]}]`);
+  } else {
+    lines.push(`center: [${r.center[0].toFixed(2)}, ${r.center[1].toFixed(2)}]`);
+    lines.push(`radius: ${r.radius}`);
+  }
+  if (errorRegions.has(region)) {
+    lines.push("⚠ " + (errorMessage || "validation error"));
+    tooltip.classList.add("err");
+  } else {
+    tooltip.classList.remove("err");
+  }
+  tooltip.innerHTML = lines.map((l) => `<div>${escapeHtml(l)}</div>`).join("");
+  tooltip.style.left = (evt.clientX + 12) + "px";
+  tooltip.style.top = (evt.clientY + 12) + "px";
+  tooltip.style.display = "block";
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+function updateHud() {
+  if (!spec) { hud.textContent = ""; return; }
+  const m = spec.motion;
+  hud.textContent = `intended ${m.intended_dof}  ·  actuator ${m.actuator_dof || m.intended_dof}  ·  ${m.max_actuator_force_n.toFixed(2)} N  ·  ${m.target_stroke.toFixed(2)} mm`;
+}
+
+//--------------------------------------------------------------------
+//  Form sync
+//--------------------------------------------------------------------
+
+function syncFormFromSpec() {
+  if (!spec) return;
+  document.getElementById("f-intended-dof").value = spec.motion.intended_dof;
+  document.getElementById("f-actuator-dof").value = spec.motion.actuator_dof || spec.motion.intended_dof;
+  document.getElementById("f-stroke").value = spec.motion.target_stroke;
+  document.getElementById("f-force").value = spec.motion.max_actuator_force_n;
+  document.getElementById("f-amp").value = spec.motion.amplification_ratio ?? 1.0;
+
+  // Region form
+  const rf = document.getElementById("region-form");
+  if (viewState.selected && viewState.selected.kind === "region") {
+    const name = viewState.selected.name;
+    const r = spec.regions[name];
+    if (r) {
+      let html = `<div class="form-row"><label>region</label><input value="${name}" disabled></div>`;
+      if (r.shape === "rectangle") {
+        html += `<div class="form-row"><label>x</label><input type="number" step="0.5" data-r-field="xy0" value="${r.xy[0]}"></div>`;
+        html += `<div class="form-row"><label>y</label><input type="number" step="0.5" data-r-field="xy1" value="${r.xy[1]}"></div>`;
+        html += `<div class="form-row"><label>width</label><input type="number" step="0.5" data-r-field="sz0" value="${r.size[0]}"></div>`;
+        html += `<div class="form-row"><label>height</label><input type="number" step="0.5" data-r-field="sz1" value="${r.size[1]}"></div>`;
+      } else {
+        html += `<div class="form-row"><label>center x</label><input type="number" step="0.5" data-r-field="cx" value="${r.center[0]}"></div>`;
+        html += `<div class="form-row"><label>center y</label><input type="number" step="0.5" data-r-field="cy" value="${r.center[1]}"></div>`;
+        html += `<div class="form-row"><label>radius</label><input type="number" step="0.1" data-r-field="rad" value="${r.radius}"></div>`;
+      }
+      rf.innerHTML = html;
+      for (const inp of rf.querySelectorAll("input[data-r-field]")) {
+        inp.addEventListener("input", onRegionFieldEdit);
+      }
+    }
+  } else {
+    rf.innerHTML = `<div class="help">No region selected. Click a region on the canvas.</div>`;
+  }
+
+  // Symmetry
+  const symEl = document.getElementById("symmetry-form");
+  if (spec.symmetry) {
+    const s = spec.symmetry;
+    let html = `<div class="form-row"><label>mirror_axis</label>
+      <select data-sym="axis"><option ${s.mirror_axis==="x"?"selected":""}>x</option><option ${s.mirror_axis==="y"?"selected":""}>y</option></select></div>`;
+    if (s.mirror_axis === "y") {
+      html += `<div class="form-row"><label>at_x</label><input type="number" step="0.5" data-sym="at_x" value="${s.at_x ?? 0}"></div>`;
+    } else {
+      html += `<div class="form-row"><label>at_y</label><input type="number" step="0.5" data-sym="at_y" value="${s.at_y ?? 0}"></div>`;
+    }
+    symEl.innerHTML = html;
+    for (const inp of symEl.querySelectorAll("[data-sym]")) {
+      inp.addEventListener("input", onSymmetryEdit);
+    }
+  } else {
+    symEl.innerHTML = `<div class="help">no symmetry constraint</div>`;
+  }
+}
+
+function onRegionFieldEdit(evt) {
+  const f = evt.target.getAttribute("data-r-field");
+  const v = parseFloat(evt.target.value);
+  if (Number.isNaN(v)) return;
+  const r = spec.regions[viewState.selected.name];
+  if (f === "xy0") r.xy[0] = v;
+  else if (f === "xy1") r.xy[1] = v;
+  else if (f === "sz0") r.size[0] = v;
+  else if (f === "sz1") r.size[1] = v;
+  else if (f === "cx") r.center[0] = v;
+  else if (f === "cy") r.center[1] = v;
+  else if (f === "rad") r.radius = v;
+  render();
+  dumpYaml();
+  scheduleValidate();
+}
+
+function onSymmetryEdit(evt) {
+  const t = evt.target.getAttribute("data-sym");
+  if (t === "axis") {
+    spec.symmetry.mirror_axis = evt.target.value;
+    if (evt.target.value === "y") {
+      spec.symmetry.at_x = spec.symmetry.at_x ?? 0;
+      delete spec.symmetry.at_y;
+    } else {
+      spec.symmetry.at_y = spec.symmetry.at_y ?? 0;
+      delete spec.symmetry.at_x;
+    }
+    syncFormFromSpec();
+  } else {
+    const v = parseFloat(evt.target.value);
+    if (!Number.isNaN(v)) spec.symmetry[t] = v;
+  }
+  render();
+  dumpYaml();
+  scheduleValidate();
+}
+
+// Wire up motion form
+document.getElementById("f-intended-dof").addEventListener("change", (e) => {
+  spec.motion.intended_dof = e.target.value;
+  render(); dumpYaml(); scheduleValidate();
+});
+document.getElementById("f-actuator-dof").addEventListener("change", (e) => {
+  spec.motion.actuator_dof = e.target.value;
+  render(); dumpYaml(); scheduleValidate();
+});
+document.getElementById("f-stroke").addEventListener("input", (e) => {
+  const v = parseFloat(e.target.value);
+  if (!Number.isNaN(v) && v > 0) {
+    spec.motion.target_stroke = v;
+    render(); dumpYaml(); scheduleValidate();
+  }
+});
+document.getElementById("f-force").addEventListener("input", (e) => {
+  const v = parseFloat(e.target.value);
+  if (!Number.isNaN(v) && v > 0) {
+    spec.motion.max_actuator_force_n = v;
+    render(); dumpYaml(); scheduleValidate();
+  }
+});
+document.getElementById("f-amp").addEventListener("input", (e) => {
+  const v = parseFloat(e.target.value);
+  if (!Number.isNaN(v) && v > 0) {
+    spec.motion.amplification_ratio = v;
+    dumpYaml(); scheduleValidate();
+  }
+});
+
+//--------------------------------------------------------------------
+//  Validation
+//--------------------------------------------------------------------
+
+let errorRegions = new Set();
+let errorMessage = "";
+
+function scheduleValidate() {
+  if (validateTimer) clearTimeout(validateTimer);
+  validateTimer = setTimeout(runValidate, 250);
+}
+
+async function runValidate() {
+  if (!spec) return;
+  const v = ++validateVersion;
+  setStatus("validating…");
+  try {
+    const r = await fetch("/api/validate-spec", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ yaml: yamlText }),
+    });
+    if (v !== validateVersion) return; // stale
+    if (r.ok) {
+      errorRegions.clear();
+      errorMessage = "";
+      setStatus("valid", "ok");
+      // Rerender in case error styling needs to clear
+      render();
+    } else {
+      const body = await r.json().catch(() => ({}));
+      errorMessage = (body.detail && (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail))) || `HTTP ${r.status}`;
+      // Heuristic: try to extract region names from the message
+      errorRegions.clear();
+      for (const name of ["fixed_mount", "moving_platform", "actuator_pad", "actuator_allowed_area"]) {
+        if (errorMessage.includes(name)) errorRegions.add(name);
+      }
+      setStatus(errorMessage.slice(0, 80), "err");
+      render();
+    }
+  } catch (e) {
+    setStatus("validate failed: " + e.message, "err");
+  }
+}
+
+//--------------------------------------------------------------------
+//  Top-level wiring
+//--------------------------------------------------------------------
+
+canvas.addEventListener("mousedown", onMouseDown);
+window.addEventListener("mousemove", onMouseMove);
+window.addEventListener("mouseup", onMouseUp);
+canvas.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  if (e.key === "g") { viewState.showGrid = !viewState.showGrid; render(); }
+  if (e.key === "s") { viewState.showSymmetry = !viewState.showSymmetry; render(); }
+  if (e.key === "Escape") { viewState.selected = null; syncFormFromSpec(); render(); }
+});
+
+yamlEl.addEventListener("input", (e) => {
+  // Parse YAML manually (don't loop via loadYaml which writes back to textarea)
+  try {
+    const obj = jsyaml.load(e.target.value);
+    if (obj && typeof obj === "object") {
+      spec = obj;
+      yamlText = e.target.value;
+      syncFormFromSpec();
+      render();
+      scheduleValidate();
+    }
+  } catch (err) {
+    setStatus("YAML parse: " + err.message, "err");
+  }
+});
+
+document.getElementById("load-toy").addEventListener("click", async () => {
+  setStatus("loading toy example…");
+  try {
+    const r = await fetch("/api/example-yaml");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const text = await r.text();
+    loadYaml(text);
+  } catch (e) {
+    setStatus("load failed: " + e.message, "err");
+  }
+});
+
+document.getElementById("copy-yaml").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(yamlText);
+    setStatus("YAML copied", "ok");
+  } catch {
+    yamlEl.select();
+    setStatus("YAML selected — press ⌘C", "ok");
+  }
+});
+
+// Tabs
+for (const t of document.querySelectorAll(".tab")) {
+  t.addEventListener("click", () => {
+    for (const tt of document.querySelectorAll(".tab")) tt.classList.remove("active");
+    for (const p of document.querySelectorAll(".tab-pane")) p.classList.remove("active");
+    t.classList.add("active");
+    document.getElementById(t.dataset.pane).classList.add("active");
+  });
+}
+
+// Auto-load toy example on first run.
+document.getElementById("load-toy").click();
+</script>
+</body>
+</html>

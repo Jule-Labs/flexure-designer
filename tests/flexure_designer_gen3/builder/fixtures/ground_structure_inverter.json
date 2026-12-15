@@ -1,0 +1,218 @@
+{
+ "schema_version": 1,
+ "kind": "builder_composition",
+ "envelope": {
+  "width_mm": 122.0,
+  "height_mm": 152.0
+ },
+ "anchors": [
+  {
+   "id": "mount4",
+   "role": "mount",
+   "x_mm": 0.0,
+   "y_mm": 30.0,
+   "force_n": 0.0,
+   "force_axis": "y",
+   "max_stroke_mm": 0.0,
+   "motion_axis": "y",
+   "parasitic_budget_mm": 0.0,
+   "pin_dofs": [
+    "x",
+    "y",
+    "rz"
+   ]
+  },
+  {
+   "id": "mount12",
+   "role": "mount",
+   "x_mm": 0.0,
+   "y_mm": 90.0,
+   "force_n": 0.0,
+   "force_axis": "y",
+   "max_stroke_mm": 0.0,
+   "motion_axis": "y",
+   "parasitic_budget_mm": 0.0,
+   "pin_dofs": [
+    "x",
+    "y",
+    "rz"
+   ]
+  },
+  {
+   "id": "drive",
+   "role": "input",
+   "x_mm": 30.0,
+   "y_mm": 60.0,
+   "force_n": 1.0,
+   "force_axis": "x",
+   "max_stroke_mm": 1.0,
+   "motion_axis": "y",
+   "parasitic_budget_mm": 0.0,
+   "pin_dofs": [
+    "x",
+    "y",
+    "rz"
+   ]
+  },
+  {
+   "id": "readout",
+   "role": "output",
+   "x_mm": 90.0,
+   "y_mm": 60.0,
+   "force_n": 0.0,
+   "force_axis": "y",
+   "max_stroke_mm": 0.0,
+   "motion_axis": "x",
+   "parasitic_budget_mm": 0.0,
+   "pin_dofs": [
+    "x",
+    "y",
+    "rz"
+   ]
+  }
+ ],
+ "modules": [
+  {
+   "instance_id": "blade0",
+   "module_id": "fixed_guided_blade",
+   "x_mm": 0.0,
+   "y_mm": 30.0,
+   "rotation_deg": 0.0,
+   "parameters": {
+    "length_mm": 30.0,
+    "thickness_mm": 0.5,
+    "out_of_plane_thickness_mm": 4.0,
+    "n_seg": 8
+   },
+   "sign_flip": false,
+   "mirror_x": false,
+   "label": "blade0",
+   "extra_snap_points": []
+  },
+  {
+   "instance_id": "blade1",
+   "module_id": "fixed_guided_blade",
+   "x_mm": 30.0,
+   "y_mm": 30.0,
+   "rotation_deg": 0.0,
+   "parameters": {
+    "length_mm": 30.0,
+    "thickness_mm": 0.5,
+    "out_of_plane_thickness_mm": 4.0,
+    "n_seg": 8
+   },
+   "sign_flip": false,
+   "mirror_x": false,
+   "label": "blade1",
+   "extra_snap_points": []
+  },
+  {
+   "instance_id": "blade2",
+   "module_id": "fixed_guided_blade",
+   "x_mm": 60.0,
+   "y_mm": 30.0,
+   "rotation_deg": 135.0,
+   "parameters": {
+    "length_mm": 42.42640687119285,
+    "thickness_mm": 0.5,
+    "out_of_plane_thickness_mm": 4.0,
+    "n_seg": 8
+   },
+   "sign_flip": false,
+   "mirror_x": false,
+   "label": "blade2",
+   "extra_snap_points": []
+  },
+  {
+   "instance_id": "blade3",
+   "module_id": "fixed_guided_blade",
+   "x_mm": 60.0,
+   "y_mm": 30.0,
+   "rotation_deg": 45.0,
+   "parameters": {
+    "length_mm": 42.42640687119285,
+    "thickness_mm": 0.5,
+    "out_of_plane_thickness_mm": 4.0,
+    "n_seg": 8
+   },
+   "sign_flip": false,
+   "mirror_x": false,
+   "label": "blade3",
+   "extra_snap_points": []
+  },
+  {
+   "instance_id": "blade4",
+   "module_id": "fixed_guided_blade",
+   "x_mm": 30.0,
+   "y_mm": 60.0,
+   "rotation_deg": 45.0,
+   "parameters": {
+    "length_mm": 42.42640687119285,
+    "thickness_mm": 0.5,
+    "out_of_plane_thickness_mm": 4.0,
+    "n_seg": 8
+   },
+   "sign_flip": false,
+   "mirror_x": false,
+   "label": "blade4",
+   "extra_snap_points": []
+  },
+  {
+   "instance_id": "blade5",
+   "module_id": "fixed_guided_blade",
+   "x_mm": 90.0,
+   "y_mm": 60.0,
+   "rotation_deg": 135.0,
+   "parameters": {
+    "length_mm": 42.42640687119285,
+    "thickness_mm": 0.5,
+    "out_of_plane_thickness_mm": 4.0,
+    "n_seg": 8
+   },
+   "sign_flip": false,
+   "mirror_x": false,
+   "label": "blade5",
+   "extra_snap_points": []
+  },
+  {
+   "instance_id": "blade6",
+   "module_id": "fixed_guided_blade",
+   "x_mm": 0.0,
+   "y_mm": 90.0,
+   "rotation_deg": 0.0,
+   "parameters": {
+    "length_mm": 30.0,
+    "thickness_mm": 0.5,
+    "out_of_plane_thickness_mm": 4.0,
+    "n_seg": 8
+   },
+   "sign_flip": false,
+   "mirror_x": false,
+   "label": "blade6",
+   "extra_snap_points": []
+  },
+  {
+   "instance_id": "blade7",
+   "module_id": "fixed_guided_blade",
+   "x_mm": 30.0,
+   "y_mm": 90.0,
+   "rotation_deg": 0.0,
+   "parameters": {
+    "length_mm": 30.0,
+    "thickness_mm": 0.5,
+    "out_of_plane_thickness_mm": 4.0,
+    "n_seg": 8
+   },
+   "sign_flip": false,
+   "mirror_x": false,
+   "label": "blade7",
+   "extra_snap_points": []
+  }
+ ],
+ "connections": [],
+ "groups": [],
+ "mounting_holes": [],
+ "label": "ground_structure_inverter",
+ "snap_tolerance_mm": 0.5,
+ "input_stroke_tolerance_frac": 0.05
+}

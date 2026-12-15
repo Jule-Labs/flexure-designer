@@ -1,0 +1,59 @@
+#force-design-dialog:has(#fd-indexer:not([hidden])) {width:min(1190px,calc(100% - 24px))}
+#fd-indexer {--fi-teal:#007b71;--fi-orange:#b24f0a;--fi-metal:#526480}
+[data-theme="dark"] #fd-indexer {--fi-teal:#55dbc3;--fi-orange:#ffb36b;--fi-metal:#92aacc}
+#fd-indexer .fi-head {padding:2px 0 15px}
+#fd-indexer .fi-head h3 {font-size:19px;margin-bottom:3px;letter-spacing:-.02em}
+#fd-indexer .fi-head p {color:var(--text-secondary)}
+#fd-indexer .fi-layout {grid-template-columns:minmax(290px,.57fr) minmax(0,1.3fr)}
+#fd-indexer summary {font-weight:600;cursor:pointer;color:var(--accent);font-size:12px}
+#fd-indexer details[open]>*+* {margin-top:8px}
+#fd-indexer details p,#fi-evidence p,#fi-basis,#fi-job,#fi-download-status {font-size:12px;color:var(--text-secondary)}
+#fd-indexer :is(#fi-job,#fi-download-status):empty {display:none}
+#fd-indexer button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-subtle);color:var(--accent)}
+#fd-indexer .fi-study,#fi-result,#fi-evidence {display:grid;min-width:0;gap:12px}
+#fi-evidence {gap:4px}
+#fd-indexer .fi-title,#fd-indexer .fi-progress {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#fi-status {flex:1;min-width:160px;font-size:12px;padding:8px 11px;background:var(--surface-sunken);border-left:3px solid var(--accent);border-radius:var(--radius-sm)}
+#fi-status[data-state=pass] {border-color:var(--ok);color:var(--ok)}
+#fi-status[data-state=miss] {border-color:var(--warn);color:var(--warn)}
+#fd-indexer .fi-visual {display:grid;align-content:center;justify-items:center;min-width:0;border-radius:var(--radius-md);
+  background:radial-gradient(var(--border-default) .7px, transparent .9px) center/14px 14px,var(--surface-sunken);
+  padding:10px 6px;border:1px solid var(--border-subtle)}
+#fi-stock,#fi-readout {font:12px var(--font-mono);color:var(--text-secondary)}
+#fi-readout {text-align:center;line-height:1.55}
+#fi-plate {display:block;width:100%;height:clamp(220px,32vh,360px)}
+#fi-plate .fi-fixed {fill:var(--fi-metal)}
+#fi-plate .fi-fork {fill:var(--accent)}
+#fi-plate .fi-output {fill:var(--fi-orange)}
+#fi-plate .fi-leaf {fill:var(--fi-teal);stroke:var(--fi-teal);stroke-width:.35px;vector-effect:non-scaling-stroke}
+#fd-indexer .fi-legend,#fi-key {display:flex;justify-content:center;align-items:center;gap:5px 16px;flex-wrap:wrap;font-size:11px;color:var(--text-secondary)}
+#fd-indexer .fi-legend span:before,#fi-key span:before {display:inline-block;content:"";width:12px;height:7px;margin:0 6px 1px 0;background:var(--fi-metal);border-radius:1px}
+#fd-indexer .fi-legend span:nth-child(2):before,#fi-key .fi-blue:before {background:var(--accent)}
+#fd-indexer .fi-legend span:last-child:before,#fi-key .fi-orange:before {background:var(--fi-orange)}
+#fi-key .fi-green:before {background:var(--fi-teal)}
+#fd-indexer .fi-controls {justify-content:center}
+#fi-motion {width:100%;box-sizing:border-box;min-width:0;accent-color:var(--accent);margin:0}
+#fi-chart {width:100%;max-height:265px;cursor:crosshair;touch-action:pan-y}
+#fi-key .fi-grey:before {height:0;border-bottom:2px dotted var(--text-secondary);background:none}
+#fi-chart text {font:11px var(--font-mono);fill:var(--text-secondary)}
+#fd-indexer .fd-comparison {font-variant-numeric:tabular-nums;font-size:12px}
+#fi-choices .fd-quiet {margin-top:6px}
+#fi-choices button {min-height:26px}
+#fi-error {width:76px;color:inherit;background:var(--surface-sunken);padding:6px;border:1px solid var(--border-strong);border-radius:var(--radius-sm)}
+#fi-measured input {max-width:100%;min-width:0}
+#fi-sensitivity .fd-actions {align-items:center}
+#fi-other button {display:block}
+@media(min-width:1050px) {
+  #fi-result {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  #fi-result > .fi-view {grid-row:span 2}
+  #fi-result > #fi-measured {grid-column:1/-1}
+  #fi-result > :nth-child(2) .fi-title h3 {font-size:13px}
+  #fi-plate {height:clamp(220px,31vh,304px)}
+}
+@media(max-width:780px) {
+  #fd-indexer .fi-layout {grid-template-columns:minmax(0,1fr)}
+  #fd-indexer .fd-comparison {font-size:11px}
+  #fd-indexer .fd-comparison :is(td,th) {padding:4px 2px}
+  #fi-choices button {font-size:11px;padding:4px}
+  #fi-choices .fd-comparison th:nth-child(2),#fi-choices .fd-comparison td:nth-child(2) {display:none}
+}

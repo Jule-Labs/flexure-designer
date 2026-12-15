@@ -1,0 +1,88 @@
+project:
+  name: mid-plate-actuator
+  description: >
+    Toy 80x80 PETG plate but with the actuator pad placed mid-plate (inside
+    the actuator_allowed_area), away from the moving platform. With the AP
+    far from the platform, the optimizer's parallel-blade seeder auto-splits
+    into a compound parallel-blade family so the kinematics still route force
+    correctly to the platform. Same physics targets as the toy: 1.0 mm stroke
+    at 5 N, parasitic ratio >= 50, yield safety factor 2.0.
+
+units: mm
+
+plate:
+  outline: [[0,0], [80,0], [80,80], [0,80]]
+  thickness: 5
+  material:
+    name: PETG
+    young_modulus_gpa: 2.0
+    poisson_ratio: 0.41
+    yield_mpa: 50
+
+regions:
+  fixed_mount:
+    shape: rectangle
+    xy: [10, 0]
+    size: [60, 8]
+  moving_platform:
+    shape: rectangle
+    xy: [10, 72]
+    size: [60, 8]
+    payload_mass_g: 20
+  actuator_pad:
+    shape: circle
+    center: [40, 34]
+    radius: 4
+  actuator_allowed_area:
+    shape: rectangle
+    xy: [28, 28]
+    size: [24, 12]
+
+fixed_holes:
+  - { center: [15, 4], radius: 2 }
+  - { center: [65, 4], radius: 2 }
+  - { center: [15, 76], radius: 2 }
+  - { center: [65, 76], radius: 2 }
+
+symmetry:
+  mirror_axis: y
+  at_x: 40
+
+fab:
+  method: fdm_3d_print
+  min_web_thickness: 1.2
+  min_cut_radius: 0.4
+
+motion:
+  intended_dof: x
+  target_stroke: 1.0
+  max_actuator_force_n: 5
+  amplification_ratio: 1.0
+
+fitness:
+  parasitic_ratio_min: 50
+  yield_safety_factor: 2.0
+  weights:
+    parasitic_ratio_log: 1.0
+    stroke_achievement: 1.0
+    stress_margin: 0.5
+    amplification: 1.0
+    rotational_stiffness_log: 0.3
+
+optimizer:
+  population: 100
+  generations: 50
+  seeding:
+    - { template: parallel_double_blade, count: 60 }
+    - { template: random, count: 40 }
+  mutation_rate: 0.3
+  crossover_rate: 0.6
+  workers: auto
+
+pipeline:
+  evaluators:
+    - method: fea
+      enabled: true
+      score_weight: 1.0
+      validation_only: false
+  parser_fallback: penalty

@@ -1,0 +1,85 @@
+project:
+  name: v1-precision-zstage
+  description: >
+    V1 precision-flexure testbed — WLI Z-stage scaled to 20 µm stroke.
+    Uses the new V1 fitness formulation (target stroke band + parasitic
+    compliance soft term) instead of the legacy parasitic-ratio log score.
+    Aluminium 80x80 plate, 1% cross-coupling cap as a development target.
+
+units: mm
+
+plate:
+  outline: [[0,0], [80,0], [80,80], [0,80]]
+  thickness: 5
+  material:
+    preset: aluminum_6061_t6
+
+regions:
+  fixed_mount:
+    shape: rectangle
+    xy: [10, 0]
+    size: [60, 8]
+  moving_platform:
+    shape: rectangle
+    xy: [10, 72]
+    size: [60, 8]
+    payload_mass_g: 20
+  actuator_pad:
+    shape: circle
+    center: [40, 68]
+    radius: 4
+
+fixed_holes:
+  - { center: [15, 4], radius: 2 }
+  - { center: [65, 4], radius: 2 }
+  - { center: [15, 76], radius: 2 }
+  - { center: [65, 76], radius: 2 }
+
+symmetry:
+  mirror_axis: y
+  at_x: 40
+
+fab:
+  method: wire_edm
+  min_web_thickness: 1.0
+  min_cut_radius: 0.4
+
+motion:
+  intended_dof: y
+  actuator_dof: y
+  target_stroke: 0.020
+  max_actuator_force_n: 50.0
+  amplification_ratio: 1.0
+  cross_coupling_max: 0.01
+
+fitness:
+  parasitic_ratio_min: 50
+  yield_safety_factor: 2.0
+  formulation: v1_precision
+  stroke_constraint_mode: penalty
+  stroke_tolerance_pct: 10.0
+  parasitic_compliance_weight: 1.0
+  weights:
+    parasitic_ratio_log: 1.0
+    stroke_achievement: 1.0
+    stress_margin: 0.5
+    amplification: 1.0
+    rotational_stiffness_log: 0.3
+
+optimizer:
+  population: 100
+  generations: 50
+  seeding:
+    - { template: parallel_double_blade, count: 60 }
+    - { template: random, count: 40 }
+  mutation_rate: 0.3
+  crossover_rate: 0.6
+  workers: auto
+
+pipeline:
+  evaluators:
+    - method: fea
+      enabled: true
+      score_weight: 1.0
+      validation_only: false
+  parser_fallback: penalty

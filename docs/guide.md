@@ -1,0 +1,179 @@
+# Flexure Designer user guide
+
+Design a mechanism from mounting and motion points, search for a stage with a full moving face, or assemble individual flexures in the Freeform builder. Point design supports verified plate export. Moving stage supports plate comparisons and nominal wire EDM drawings for review.
+
+See the [quickstart](../README.md) to install and start the local server. Example links below open in the running app.
+
+- [Three-position indexer](#a-first-design-in-a-few-minutes)
+- [Mounting and motion interfaces](#design-around-the-mounting-and-motion-interfaces)
+- [Workspaces and project files](#move-between-workspaces)
+- [Force and travel studies](#design-for-force-and-travel)
+- [Flexure tuning](#tune-an-edited-design)
+- [Moving stages](#try-a-moving-stage)
+- [Point design](#try-a-point-design)
+- [Model limits](#model-limits)
+
+## A first design in a few minutes
+
+Open [Start here](http://127.0.0.1:8078/studio#start) from any workspace. Choose the motion or job you have in mind. Each sketch explains what to enter and what to check.
+
+For a hands-on example, open the [one-piece indexer](http://127.0.0.1:8078/builder#indexer). It holds an output in three positions using two pairs of curved leaf rows cut into one blank.
+
+1. Choose **Play motion**. The orange pad moves relative to the blue frame. Watch which leaves bend in each direction. **Energy** shows a valley at each predicted rest.
+2. **Compare five layouts**. Choose **Open frame**. Removing one tie leaves the beam prediction unchanged, yet the plate simulation loses an outer stop. Switch back to **S-curve** for the closed version.
+3. Try **Test both limits** at ±0.015 mm, then **Compare with this error**. The narrow design exceeds the example stress limit. **±15 µm example** loads a wider design that meets the same motion and force brief at the three sampled widths.
+4. To try your own dimensions, set your sheet, step and force, expand **Material, tolerances & cutting limits** and enter a stress limit appropriate to your material. Compare again. **Check finalists until one passes** runs any missing whole-plate comparisons in order of blank width. A custom solve can take several minutes per width. The Stop button cancels it.
+5. The workshop ZIP includes a review drawing, nominal millimetre DXF, model data and a CSV template. **Project** keeps editable settings. Reopened designs need a fresh check. Measurements stay in your browser.
+
+The [study and controls](experiments/2026-12-15-series-indexer.md) explain what the simulations can establish. The design has no physical test data yet. Width limits represent a uniform bias across all leaves. Review individual variations, corner geometry, mounting, material, fatigue and out-of-plane behaviour separately.
+
+## Design around the mounting and motion interfaces
+
+Open [Design from interfaces](http://127.0.0.1:8078/builder#interfaces) to try a 15:1 reducer. From an existing sketch in **Point design**, choose **Set interface limits**. In **Freeform builder**, choose **Interfaces** to resume a brief or import canvas anchors.
+
+Select either ground point, the input or the output. Drag it or type its position in millimetres from the lower-left corner. **Fixed** holds that point exactly. **Bounded** allows movement by the specified ±X and ±Y. **Free** lets the search place it. Try fixing the input and output and leaving both ground points free. Add rectangular keep-outs, choose a motion target and click **Search designs**. Choose **Edit in Freeform** to edit or tune an independent copy. Use Back to revisit your sketch.
+
+For a [full output rail](http://127.0.0.1:8078/stage?example=railStiffness), choose the fixed face in **Moving stage**. The opposite face moves. Use **Input placement & keep-outs** to set an external drive point or select a stack arrangement from the current design or sampled layouts. Limits on a piezo apply to both seat centers and optionally the stack angle.
+
+Initial placement checks the resting outline and actuator pockets. Refined slotted stage checks also sample movement relative to keep-outs. Point design still requires a separate motion review. The [interface experiment](experiments/2026-12-14-interface-design.md) covers search limits, a blocked input and the effect of allowing one coordinate to vary.
+
+## Move between workspaces
+
+Switch between **Point design**, **Moving stage** and **Freeform builder** in one browser tab. Each workspace keeps its live edits, results and undo history while you switch. Use the workspace bar or browser Back and Forward. When you open several copies in the same workspace, the menu beside the workspace bar lets you return to any of them. Save projects before reloading or closing the tab. You can still Ctrl-click or Cmd-click a workspace link to open a separate session.
+
+Use **Project → Save project** in any workspace to download one `.flexure.json` file with the open designs, selected candidates, source drawings, edits, analysis settings and previous results. **Project → Open project** opens it alongside the current project. Switch projects in the panel. Designs load as you visit them. Save manually before closing the tab. Undo history and in-progress solver jobs stay in the current session. **Save stage**, **Save brief** and the Builder composition download still write single-editor files.
+
+### Compare an edited hinge with its source
+
+1. Open the [3× slotted example](http://127.0.0.1:8078/stage?example=marginRail) and choose **Edit in Freeform**.
+2. Open **Project**. Click a flexure on the map or select its name. The highlighted necks change together. Try changing the first 0.210 mm neck to 0.215 mm. Choose **Apply thickness**.
+3. Choose **Recheck against source** to compare both plates with the original drive, load and fixed interfaces. **Open source copy** creates an independent Freeform copy of the starting geometry.
+4. Save the project, reopen it in a fresh tab and recheck. The old comparison is historical. A fresh comparison uses the original recipe and checks the saved contour and actuator pockets when available. Moving a mount or changing a link length invalidates the linked model. An independent, single-input Freeform check only estimates linear beam behaviour.
+
+**Point design** can send a selected design to **Freeform builder** with **Edit in Builder**. In **Moving stage**, choose **Edit in Freeform** to copy a generated mechanism as named, grouped primitives. You can edit individual bodies, links and flexures, compare them with the full-scale outline and save them as a Freeform composition. Angled corners and profiled links are approximate. Paired piezo seats become attachment points. Use **Tune flexures** in linked mode to retain paired drives and full-rail measurements.
+
+With a linked piezo stage, drag **Free stroke** in the bottom bar. The range is ± the specified free stroke in mm. Positive commands extend the stack, negative commands contract it. The A/B readings in µm show predicted axial extension under the flexure load. **Rail travel** is the mean displacement away from the fixed edge. **Gain** divides that displacement by the commanded free stroke. **Deform** scales only the drawing. Click **0** for the rest position and attachment points.
+
+The [piezo preview](experiments/2026-12-14-piezo-slider.md) uses the linked linear beam model with axial spring stiffness and configured mismatch. It assumes maintained contact and excludes payload. **Project → Recheck against source** runs plate checks. After edits beyond linked thickness changes, undo them or switch the drive selector to **Freeform** and define an independent input.
+
+Choose **Trace in Freeform** to bring the outline and stack pockets into a blank canvas at the same dimensions. Add primitives over the locked reference, hide it, remove it or use **Reopen original** to rerun the original search and restore the selection. Traced drawings stay outside the saved composition. Editable stage copies save a link to their generating requirements, the lock selection and tuning settings.
+
+## Design for force and travel
+
+Open [Force & travel](http://127.0.0.1:8078/builder#force-design) in Freeform and choose **Search dimensions**. The first two studies use 3 mm sheet, fixed mounts and an ideal vertical guide that keeps the apex upright.
+
+- **Latch** searches for two locally stable unloaded positions and a first force limit. Try 6 ± 0.3 mm spacing and 100 ± 5 N. Under **Reference toggles**, the 4 and 7 mm rise examples lose stability before their apparent switching peaks.
+- **Clamp, preload & gravity → Constant-force clamp** searches for a flat drive reaction across the specified interval. Try 100 ± 5 N from 1 to 2 mm. The dashed curve removes the parallel spring. Change the tolerance to 1.5 N and choose **Recheck saved dimensions** to see how mesh refinement affects the verdict.
+
+Close the panel and use **Project** to save both studies with their targets, dimensions and curves. After reopening, choose **Recheck saved dimensions** for a fresh verdict. **Open toggle in Freeform** copies only the blades and anchors. Edits to that copy leave the guided study unchanged.
+
+These are [experimental nonlinear beam predictions](experiments/2026-12-14-force-design.md). The guide and spring are external. Switching dynamics, capture, cyclic hysteresis, yielding and plate clearance remain unverified.
+
+### Three-position detent
+
+Open the [detent study](http://127.0.0.1:8078/builder#detent) and click **Size pair**. Two opposed toggles share a compression spring. An ideal linkage takes their midpoint as the output. Click **Up**, **Centre** or **Down**, or scrub the slider. Switch to **Stored energy** to see where the mechanism can rest without an external drive force.
+
+The defaults target a 1.25 mm step and 20 N peak effort. Change **Push & brake limit** to 15 N and choose **Check these dimensions**. The mechanism retains its three local minima, but the specified drive cannot control the transitions. The model requires position control and braking in both directions. The spring, guides and midpoint linkage still need physical design.
+
+### Self-guiding detent plate
+
+Open [Self-guiding plate](http://127.0.0.1:8078/builder#detent-plate) and click **Find plate**. Two rows of leaves guide each shuttle. Watch the motion through all three positions, then choose **As cut** to see the unloaded outline. The example uses a 600 MPa beam stress limit for comparison. Set a limit appropriate to your material. Enter 7 in **Use stock** to adjust the span for 7 mm sheet.
+
+**Find plate** starts from the step and effort targets. **Search from this pair** uses the edited reference dimensions instead. **Check this multiplier** evaluates a single span. Try 1.5 mm end margin on the selected example. The shuttle hits the frame, and the DXF becomes unavailable.
+
+The [plate experiment](experiments/2026-12-14-detent-carriage.md) checks two beam meshes and sampled gaps. **Nominal DXF** contains the frame, eight leaves and two shuttles in one plate. The compression spring, its seats and the output linkage still need physical design. The drawing omits kerf compensation, threading holes, mounting details and corner radii.
+
+### Preload and gravity compensation
+
+Open [Preload spring](http://127.0.0.1:8078/builder#preload) to specify installed compression, further travel and the desired force band. Open [Gravity compensation](http://127.0.0.1:8078/builder#gravity) to enter moving mass, installed travel and lift and lowering strokes. Choose **Search dimensions**. The net force is upward support minus weight. The model assumes a direct connection and an externally controlled position. A small net force alone cannot establish that the released load will stay in place.
+
+### Remote-centre pivot
+
+Open the [pivot study](http://127.0.0.1:8078/builder#pivot) and choose **Check pivot**. Scrub the angle to compare geometrically aimed leaves and a pair aimed to correct the centre at rest. The limit applies to displacement of the chosen virtual point on the moving body. The separate instantaneous centre plot shows where the rotation axis moves. Try ±0.5° with a 0.0044 mm limit, then ±5° with a 0.02 mm limit.
+
+**Project** preserves the application inputs. Recheck a saved detent or pivot to obtain current results. The original guided pair and pivot use ideal constraints and have no plate export. See the [application study and controls](experiments/2026-12-14-application-studies.md) for reproduction and limitations.
+
+### Switching and hysteresis
+
+Open [Switching & hysteresis](http://127.0.0.1:8078/builder#cycles) in **Force & travel**. Choose **Switching example** and **Run cycle**. Switch the plot from **Drive force** to **Apex travel** to see how far the apex moves during each jump. Select **Stiff drive** and run again. Both examples use the same toggle. You can also select a saved latch or clamp from the other tabs.
+
+The command moves the far end of a push-pull drive spring. The default 20 N/mm drive predicts jumps at 3.92 and 2.76 mm of command, with 49.74 mJ of drive work per cycle. At 80 N/mm the predicted return path retraces the loading path. The model assumes capture after each jump. These are uncalibrated estimates, and the actuator and guide matter.
+
+Use **Choose CSV** for a recorded cycle, or try either synthetic example. Mechanical data give signed work in mJ. Piezo data give the largest displacement gap at equal voltage in µm. **Download simulated drive CSV** produces a mechanical example you can import. The project saves the accepted CSV, its file name and the drive settings. Reopening recalculates imported metrics and requires a fresh simulation.
+
+See [CSV examples, checks and limitations](experiments/2026-12-14-switching-cycles.md). To compare with the drive model, measure force and displacement at the same drive port and match the load, stiffness and command range.
+
+### Inspect an unguided toggle
+
+[Open the legacy toggle](http://127.0.0.1:8078/builder#bistable) and toggle **2nd equilibrium**. The apex can rotate here. The default second equilibrium at 6.12 mm is unstable. To change the span or rise, open **Generate** and choose **Bistable** under **Synthesize from a goal**. See the [two-rise comparison](experiments/2026-12-14-bistable-equilibria.md) for the distinction between a peak and an unloaded position.
+
+## Tune an edited design
+
+[Try the slotted example with one link locked](http://127.0.0.1:8078/builder#tune-example). Click **Run tuning** to compare the original with a plate-guided proposal. Click a flexure on the map or in the list to lock or unlock it. Gold means fixed. **Apply changes** updates only the proposed thicknesses in one undoable step. Use **Save** to keep the result.
+
+For your own design, choose **Edit in Freeform** or **Edit slotted links in Freeform**, then **Tune flexures**. The linked search accepts changes to blade thickness and keeps your original requirements. **Guide search with plate analysis** checks the original and up to two alternatives. With this off, **Verify plate** checks the quick proposal. **Download DXF** exports the checked nominal outline.
+
+For a hand-built design or changes beyond thickness, choose **Freeform beams**. Provide mounts, one input and one output. This mode adjusts guided blades and notch hinges and uses a linear point-output estimate. **Refine** remains a separate geometry optimizer. [Read about the two models, results and limitations](experiments/2026-12-14-freeform-tuning.md).
+
+## Try a moving stage
+
+[Open the saved 3× slotted stage](http://127.0.0.1:8078/stage?example=marginRail). Its two stacks drive outward at 62°. Choose **Compare plates** to check the selected contour and the standard plate. The ring marks the smallest sampled clearance. Try 10 N under **Try preload per stack** to see a loss-of-contact warning, then run **Test a neck width tolerance** at ±10 µm. The two extra solves rebuild the necks with a common width error. Neither preview changes the saved brief.
+
+For a service load, [start with unequal strokes and 0.1 N at the centre](http://127.0.0.1:8078/stage?example=loadedPair). Set the load under **Search limits** and relative seat tilt under **Piezo stack**. Positive load always acts toward the fixed face. Generate designs, open **Slotted plate & DXF**, then check the plate. The drive-only comparison and three separate 1 N tests remain visible alongside the combined forward and reverse results.
+
+Under **Search scope**, **Explore dimensions across layouts** screens several mechanisms early and varies their dimensions before mesh refinement. Try the 2× example with **Lower drive force**, then type 15 into **Try a spread limit**. The comparison shows which of the same finalists remain eligible. The preview keeps the chosen design and original requirements intact. [Review the three benchmarks and model limitations](experiments/2026-12-14-stage-decisions.md).
+
+Try the [20:1 external drive example](http://127.0.0.1:8078/stage?example=inputSupport). Choose **Generate designs** and look for **Drive point lateral motion**. The default limit is 5% of the input stroke. Set it to zero to skip that measurement as a constraint. The generator always rejects drives that depend on a single flexure for support. **Slotted plate & DXF** marks the external load point in blue. [See the input checks and simulation results](experiments/2026-12-14-input-guide.md).
+
+Choose **New design** in Moving stage or [open the wizard](http://127.0.0.1:8078/stage?new=1). Enter the plate size, choose the fixed edge and pick an external actuator, a piezo stack, a pair, or a search across both stack counts. Enter the available input stroke and the wanted output travel in µm or mm. The wizard computes the ratio, lists eligible mechanisms and checks basic compatibility. Piezo travel is a nominal target based on free stroke. Actual travel depends on stack and mechanism stiffness. **Apply settings** fills in the editable sidebar. **Generate designs** also runs the search. Cancel or press Escape to keep your current work.
+
+To compare different mechanisms, generate designs and open **Slotted plate & DXF**. Choose **Compare layouts** under **Search scope**, pick an objective and run **Compare layouts**. Expand the layout count to see what was screened and why candidates missed limits. [See the folded-guide comparison](experiments/2026-12-14-layout-competition.md).
+
+For a compact plate, open the [2× outward stage](http://127.0.0.1:8078/stage?example=railStiffness) or [3× search](http://127.0.0.1:8078/stage?example=railStiffness3). Choose **Generate designs**, **Slotted plate & DXF**, then **Compare plates**. Toggle the original outline to see where material was added. **Edit slotted links in Freeform** copies the short flexible ends and thick centers. The additional stationary fill and fillets remain in the outline reference.
+
+To search the slotted contours, select higher rotational stiffness, lower drive force or lower loaded travel spread and choose **Optimize plate**. The search compares up to ten shapes within the selected architecture. It can also vary orientation when the stage allows angle exploration. Choose a finalist to inspect its neck detail, compare its measurements against the standard slotted design or export that exact profile. **Save project** preserves the selected shape. Reopen the slotted plate panel and rerun **Compare plates** to check it again. [See the search results](experiments/2026-12-14-stock-search.md).
+
+The kerf field checks planar access. The DXF and SVG contain nominal closed contours in millimetres. Review radii, compensation, threading, workholding, preload, full-stroke clearance and local stresses separately. [See the original comparison](experiments/2026-12-14-slotted-stage.md).
+
+Try [automatic 2×](http://127.0.0.1:8078/stage?example=autoRail) or [automatic 3×](http://127.0.0.1:8078/stage?example=autoRail3) with a 1,500 N·m/rad rotational stiffness minimum. Choose **Generate designs**, then **Run plate cross-check**. The red dots show where the cranks connect to the moving face. **View inward drive** shows the matched reversal. To fix the angle at 67°, use [Compare directions at 2×](http://127.0.0.1:8078/stage?example=railStiffness). The stiffness target is under **Search limits**. See [measurements and limitations](experiments/2026-12-14-stage-drive-search.md).
+
+[Compare piezo transmissions](http://127.0.0.1:8078/stage?example=pairedCrank) keeps both stacks at 67° and lets the search try straight links and pivoted levers. [Guided piezo cranks](http://127.0.0.1:8078/stage?example=crankAmplifier) explores angles for 3× gain. Choose **Generate designs** and **Run plate cross-check**. Green shows the levers and gold shows the moving seats. See [measurements and limitations](experiments/2026-12-14-paired-crank.md).
+
+Open [Design a stage](http://127.0.0.1:8078/stage) for a fixed base and a continuous moving face. Choose the fixed side and press **Generate designs**. The first example asks for a 15:1 reduction and at most 25 µm/N of variation in travel across the face. The generator can add end guides to resist loads near the corners. Choose a candidate in **Compare**, then **Run plate cross-check** and expand **Moving-face load tests**.
+
+[Compare piezo seats](http://127.0.0.1:8078/stage?example=guidedPair) searches paired stacks with a 2 µm transverse motion limit. Choose **Generate designs**, then **View direct seats** to compare the same angle and rail guides. The gold parts are the guided seats. **Run plate cross-check** also shows a beam estimate for unequal stack strokes. See [measurements and limitations](experiments/2026-12-14-guided-pair.md).
+
+Use [Explore arm angles](http://127.0.0.1:8078/stage?example=angledArms) to compare a folded reducer with horizontal and inclined arms. [Explore paired piezos](http://127.0.0.1:8078/stage?example=inclinedPair) searches the angle of two stacks driving a common rail. Under **Mechanism**, choose **Explore angles** with **Automatic** to include the pair in a piezo search. Check transverse motion at each seat before interpreting gain. See the [angle comparison](experiments/2026-12-14-lever-directions.md).
+
+Try the [automatic 3× piezo search](http://127.0.0.1:8078/stage?example=autoAmplifier). Choose **Generate designs**, then **Find first plate match**. The editor checks ranked beam matches in order and selects the first that meets the available plate limits on agreeing meshes. Inspect the other candidates under **Compare**. The [transverse piezo](http://127.0.0.1:8078/stage?example=transverseAmplifier), [nested guide](http://127.0.0.1:8078/stage?example=nestedGuide) and [four-lever cascade](http://127.0.0.1:8078/stage?example=cascadedReducer) examples target specific architectures. See the [comparison and limitations](experiments/2026-12-14-stage-evolution.md).
+
+Try **Internal piezo** to model an expanding and contracting stack between two seats. **Save stage** stores settings and a preferred result. Reopening repeats the search. **Download results** includes the checks you ran. See the [connected-stage experiment](experiments/2026-12-14-connected-stage.md) for modeling limits.
+
+## Try a point design
+
+Open [Point design](http://127.0.0.1:8078/studio), or compare the compact [folded 10:1](http://127.0.0.1:8078/studio?example=folded10) and [folded 15:1](http://127.0.0.1:8078/studio?example=folded15) presets with the [straight 10:1](http://127.0.0.1:8078/studio?example=10to1) and [straight 15:1](http://127.0.0.1:8078/studio?example=15to1) references.
+
+1. Choose **Design for me** above the blank plate. Studio uses the envelope, axis, stroke, ratio and performance limits to place both motion ports and supports, compare layouts and size the mechanism. Try the default 15:1 target first.
+2. To fix the motion ports yourself, choose **New sketch** and click twice on the plate. Studio starts optimizing when you place the second point. Drag to adjust a point, then choose **Optimize designs**. Dragging a support locks both supports. Use **Fixed A/B** and **Generate designs** to size the mechanism while holding all four points fixed. The **Mounting hole** tool edits the bolt pattern separately.
+3. Use **Beam motion** to scrub or play the displacement at true scale. Zoom in for small motions. Set absolute stiffness and rotation requirements under **Stiffness and rotation limits**.
+4. Choose **Run verification**. Allow about a minute for the local solver. Inspect the plate ratio, the beam ratio at stroke, stress, drift and any warnings. Download the simulation report for the inputs and numerical evidence.
+5. Export the passing geometry as SVG or DXF in millimetres. Editing a constraint requires a fresh check. **Save brief** records the actual four points and selected dimensions. Reopening evaluates that exact size with fixed points. Use **Edit in Builder** to open an independent copy in the manual editor or **Builder JSON** for a downloadable composition. Builder uses its own analysis defaults.
+
+## Placing the interfaces
+
+With **Automatic supports**, the green area shows where the current layouts have room for the point you are placing. Place either motion port first. The area updates for the second port. For 1:1 motion the second point snaps to a line. Hover outside the area for a direction and distance. An invalid drop keeps the previous position. The estimate covers the frame, pivots and basic arm geometry. Run optimization and verification to check the actual mechanism, holes and performance.
+
+On the default 130 × 52 mm plate with Y travel, try input (39, 16) and output (13, 34). With the output above the input, leave at least 15 mm below the input for the frame and first pivot. If the output is below it, leave 15 mm above the input. The first pivot can move closer to the input without moving either port.
+
+Point coordinates are in millimetres from the lower-left corner. Hold Shift to drag along a single axis. With Y travel, try A (109, 13), B (69, 38), input (39, 19) and output (13, 34) on a 130 × 52 mm plate. At 15:1 or 10:1, the second lever comes back over the first. Both motion ports face left. For a straight cascade, put the second pivot between the coupler and an output farther to the right. Mirrored and reversed arrangements also work. Allow 11 mm around the mechanism for the frame. Changing to X travel rotates the entire layout clockwise.
+
+For 1:1 motion choose the guide example. Its supports must align along the travel axis, and both motion ports must lie on the perpendicular bisector of the support pair. The separate Translation guide and Lever reducer tabs still accept dimensions and saved projects from the earlier workflow.
+
+## Model limits
+
+- A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth and the internal lever split. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.
+- A 15:1 reduction means 15 units of input for one unit of output in the same direction. Drift is lateral displacement divided by output travel. Stiffness is measured at the output with the drive free. Cross-axis and Z limits use multiples of travel-axis stiffness. Optional absolute limits use N/mm. Z stiffness comes from a 3D beam estimate.
+- Ground markers identify clamped regions. Bolt holes change the plate geometry. The model does not simulate bolt contact, preload or fixture compliance. The solver checks a positive input stroke, with no external payload. Motion playback interpolates the linear beam solution.
+- Verification compares nonlinear beam results at stroke with small-displacement, in-plane finite element analysis of the slotted plate. Stress is a corrected beam estimate. The actuator load uses the more demanding of the beam prediction and a plate-stiffness correction. Results are uncalibrated against physical parts. Export supplies cut outlines. Process planning, tolerances, material condition and service-life qualification remain separate.
+
+For the evidence behind the checks and the remaining physical uncertainties, see [Validation](validation.md).

@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Flexure Designer — V2(a) Compound Parallelogram</title>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+         margin: 0; padding: 24px; background: #0e1015; color: #e8e8ec; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px 0; font-weight: 600; }
+  .sub { color: #8b8e98; font-size: 13px; margin-bottom: 4px; }
+  .nav-link { color: #4287f5; font-size: 13px; text-decoration: none; margin-bottom: 24px; display: inline-block; }
+  .nav-link:hover { color: #5a96f8; }
+
+  form { display: grid; grid-template-columns: auto 1fr auto; gap: 12px 16px;
+         align-items: center; padding: 16px; background: #181a22;
+         border: 1px solid #262834; border-radius: 8px; margin-bottom: 20px; margin-top: 16px; }
+  label { font-size: 13px; color: #b6b9c4; }
+  input[type=number], input[type=text] {
+    width: 100%; padding: 6px 10px; background: #0e1015;
+    border: 1px solid #2a2d3b; border-radius: 4px; color: #e8e8ec;
+    font-family: inherit; box-sizing: border-box; }
+  input[type=text].readonly-field {
+    color: #8b8e98; cursor: default; }
+  .unit { color: #8b8e98; font-size: 13px; }
+  .section-divider { grid-column: 1 / -1; border: 0; border-top: 1px solid #262834; margin: 4px 0; }
+  .section-label { grid-column: 1 / -1; font-size: 11px; text-transform: uppercase;
+                   letter-spacing: 0.08em; color: #555870; margin-top: 4px; }
+  button[type=submit] { grid-column: 1 / -1; padding: 10px 20px; background: #4287f5;
+           color: white; border: 0; border-radius: 4px; cursor: pointer;
+           font-size: 14px; font-weight: 600; }
+  button[type=submit]:hover { background: #5a96f8; }
+  button[type=submit]:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .loading { display: none; padding: 32px; background: #181a22; border: 1px solid #262834;
+             border-radius: 8px; text-align: center; margin-bottom: 20px; }
+  .loading.active { display: block; }
+  .loading .spinner { display: inline-block; width: 20px; height: 20px;
+                      border: 3px solid #2a2d3b; border-top-color: #4287f5;
+                      border-radius: 50%; animation: spin 1s linear infinite;
+                      vertical-align: middle; margin-right: 12px; }
+  .loading .timer { font-variant-numeric: tabular-nums; font-size: 18px; color: #e8e8ec; }
+  .loading .hint { color: #8b8e98; font-size: 13px; margin-top: 8px; }
+  .loading .stage-hint { color: #6b7280; font-size: 12px; margin-top: 4px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .results { display: none; }
+  .results.active { display: block; }
+
+  .tabs { display: flex; border-bottom: 1px solid #262834; margin-bottom: 16px; }
+  .tab { padding: 10px 20px; cursor: pointer; color: #8b8e98;
+         border-bottom: 2px solid transparent; font-size: 14px; }
+  .tab.active { color: #e8e8ec; border-bottom-color: #4287f5; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Topology tab */
+  .topology-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; margin-bottom: 16px; }
+  .topology-grid img { width: 100%; image-rendering: pixelated; background: #2a2d3b; border-radius: 6px; }
+  .topology-grid h3 { font-size: 13px; color: #8b8e98; margin: 0 0 8px 0; font-weight: 500; }
+  .topology-legend { font-size: 12px; color: #6b7280; margin-top: 4px; }
+
+  /* Gate 1 tab */
+  .gate-verdict { font-size: 32px; font-weight: 700; margin-bottom: 16px; padding: 16px 24px;
+                  background: #181a22; border-radius: 8px; border: 1px solid #262834; display: inline-block; }
+  .gate-verdict.pass { color: #4ade80; }
+  .gate-verdict.fail { color: #fbbf24; }
+  .gate-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; margin-top: 16px; }
+  .check { background: #181a22; border: 1px solid #262834; border-radius: 6px;
+           padding: 10px 14px; display: flex; align-items: flex-start; gap: 10px; }
+  .check.pass { border-left: 3px solid #4ade80; }
+  .check.fail { border-left: 3px solid #fbbf24; }
+  .check-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+  .check-dot.pass { background: #4ade80; }
+  .check-dot.fail { background: #fbbf24; }
+  .check-body { flex: 1; min-width: 0; }
+  .check-name { font-size: 12px; font-weight: 600; color: #e8e8ec; margin-bottom: 2px; }
+  .check-detail { font-size: 11px; color: #8b8e98; font-variant-numeric: tabular-nums; }
+  .check-error { font-size: 11px; color: #f87171; }
+  .topology-obs { background: #181a22; border: 1px solid #262834; border-radius: 6px;
+                  padding: 12px 14px; margin-top: 16px; font-size: 13px; color: #b6b9c4; }
+  .topology-obs-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: #555870; margin-bottom: 4px; }
+
+  /* Per-η tab */
+  .per-eta-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .per-eta-table th { background: #181a22; color: #8b8e98; font-weight: 600; padding: 8px 12px;
+                      text-align: left; border-bottom: 1px solid #262834; }
+  .per-eta-table td { padding: 7px 12px; border-bottom: 1px solid #1a1d28;
+                      font-variant-numeric: tabular-nums; }
+  .per-eta-table tr:hover td { background: #181a22; }
+  .per-eta-table td.worst { color: #f87171; font-weight: 600; }
+  .per-eta-table th.col-eroded { color: #93c5fd; }
+  .per-eta-table th.col-nominal { color: #a3e635; }
+  .per-eta-table th.col-dilated { color: #fb923c; }
+
+  /* Stage history tab */
+  .stage-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .stage-table th { background: #181a22; color: #8b8e98; font-weight: 600; padding: 8px 12px;
+                    text-align: left; border-bottom: 1px solid #262834; }
+  .stage-table td { padding: 7px 12px; border-bottom: 1px solid #1a1d28;
+                    font-variant-numeric: tabular-nums; }
+  .stage-table tr:hover td { background: #181a22; }
+
+  /* Worst field summary */
+  .field-trace-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+                      gap: 10px; margin-top: 16px; }
+  .field-trace-card { background: #181a22; border: 1px solid #262834; border-radius: 6px; padding: 12px 14px; }
+  .field-trace-card h4 { font-size: 13px; color: #e8e8ec; margin: 0 0 8px 0; }
+  .field-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12px; }
+  .field-bar-fill { height: 8px; border-radius: 2px; min-width: 2px; }
+  .field-bar-fill.eroded { background: #93c5fd; }
+  .field-bar-fill.nominal { background: #a3e635; }
+  .field-bar-fill.dilated { background: #fb923c; }
+  .field-bar-label { color: #8b8e98; width: 56px; flex-shrink: 0; }
+  .field-bar-count { color: #e8e8ec; margin-left: auto; }
+
+  pre { background: #0e1015; border: 1px solid #262834; padding: 12px; border-radius: 6px;
+        overflow: auto; font-size: 12px; color: #b6b9c4; max-height: 400px; }
+
+  .error { background: #2a1a1a; border: 1px solid #5a2a2a; color: #fca5a5;
+           padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; }
+
+  .run-info { font-size: 12px; color: #555870; margin-bottom: 16px; }
+
+  .last-run-bar { background: #181a22; border: 1px solid #262834; border-radius: 6px;
+                  padding: 10px 14px; font-size: 12px; color: #8b8e98; margin-bottom: 16px;
+                  display: none; align-items: center; gap: 12px; }
+  .last-run-bar.visible { display: flex; }
+  .last-run-bar a { color: #4287f5; cursor: pointer; text-decoration: none; }
+  .last-run-bar a:hover { color: #5a96f8; }
+</style>
+</head>
+<body>
+
+<h1>Flexure Designer — V2(a) Compound Parallelogram</h1>
+<div class="sub">Multi-port density topology optimization with passive moving bodies. Run takes ~10 minutes.</div>
+<a class="nav-link" href="/gen2/">← V1 single-port testbed</a>
+
+<div id="last-run-bar" class="last-run-bar">
+  <span>Last run:</span>
+  <span id="last-run-info"></span>
+  <a id="last-run-restore" href="#">Restore results</a>
+</div>
+
+<form id="run-form">
+  <div class="section-label">Testbed</div>
+
+  <label for="testbed-kind">Testbed</label>
+  <select id="testbed-kind" name="kind" style="width:100%; padding:6px 10px; background:#0e1015; border:1px solid #2a2d3b; border-radius:4px; color:#e8e8ec; font-family:inherit; box-sizing:border-box;">
+    <option value="compound" selected>Compound parallelogram (foundation, K=0.5)</option>
+    <option value="bridge">Bridge amplifier (K=10 reduction)</option>
+    <option value="lever">Lever amplifier (K=10 reduction)</option>
+    <option value="extras">Free-domain compound discovery (V2(a)-extras)</option>
+  </select>
+  <span class="unit"></span>
+
+  <hr class="section-divider" />
+  <div class="section-label">Physics</div>
+
+  <label for="force_n">Actuator force</label>
+  <input id="force_n" type="number" name="force_n" value="75" min="5" max="500" step="5" />
+  <span class="unit">N</span>
+
+  <label for="target_stroke_um">Target output stroke</label>
+  <input id="target_stroke_um" type="number" name="target_stroke_um" value="10" min="1" max="100" step="1" />
+  <span class="unit">µm</span>
+
+  <label for="stroke_band_pct">Output stroke band</label>
+  <input id="stroke_band_pct" type="number" name="stroke_band_pct" value="10" min="1" max="50" step="1" />
+  <span class="unit">%</span>
+
+  <label for="intermediate_stroke_band_pct">Intermediate stroke band</label>
+  <input id="intermediate_stroke_band_pct" type="number" name="intermediate_stroke_band_pct" value="25" min="1" max="50" step="1" />
+  <span class="unit">%</span>
+
+  <label for="cross_coupling_max">Cross-coupling cap</label>
+  <input id="cross_coupling_max" type="number" name="cross_coupling_max" value="0.01" min="0.001" max="0.2" step="0.001" />
+  <span class="unit">ratio</span>
+
+  <hr class="section-divider" />
+  <div class="section-label">Topology</div>
+
+  <label for="volume_target">Volume target (active physical)</label>
+  <input id="volume_target" type="number" name="volume_target" value="0.40" min="0.10" max="0.80" step="0.05" />
+  <span class="unit">fraction</span>
+
+  <label for="filter_radius_mm">Filter radius</label>
+  <input id="filter_radius_mm" type="number" name="filter_radius_mm" value="2.0" min="0.5" max="8.0" step="0.5" />
+  <span class="unit">mm</span>
+
+  <label for="grid_cell_size_mm">Grid cell size</label>
+  <input id="grid_cell_size_mm" type="number" name="grid_cell_size_mm" value="1.0" min="0.5" max="4.0" step="0.5" />
+  <span class="unit">mm</span>
+
+  <hr class="section-divider" />
+  <div class="section-label">Continuation schedule</div>
+
+  <label for="beta_values">β values</label>
+  <input id="beta_values" type="text" name="beta_values" value="1, 2, 4, 8" />
+  <span class="unit">comma-separated</span>
+
+  <label for="beta_iters">Iterations per stage</label>
+  <input id="beta_iters" type="text" name="beta_iters" value="60, 60, 90, 120" />
+  <span class="unit">comma-separated</span>
+
+  <label for="seed">Random seed</label>
+  <input id="seed" type="number" name="seed" value="42" min="0" max="99999" step="1" />
+  <span class="unit"></span>
+
+  <button type="submit">Run V2(a) compound testbed (~10 min)</button>
+</form>
+
+<div id="loading" class="loading">
+  <div><span class="spinner"></span><span class="timer">0.0 s</span></div>
+  <div class="hint">Backend running full β continuation: β=1 → β=2 → β=4 → β=8</div>
+  <div class="stage-hint">Stages run sequentially. Final stage (β=8, 120 iters) takes the longest (~3 min).</div>
+</div>
+
+<div id="error" class="error" style="display:none;"></div>
+
+<div id="results" class="results">
+  <div id="run-info-bar" class="run-info"></div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="topology">Topology</div>
+    <div class="tab" data-tab="gate1">Gate 1</div>
+    <div class="tab" data-tab="pereta">Per-η</div>
+    <div class="tab" data-tab="history">Stage history</div>
+  </div>
+
+  <!-- Topology tab -->
+  <div id="tab-topology" class="tab-panel active">
+    <div class="topology-grid">
+      <div>
+        <h3>Physical density (continuous)</h3>
+        <img id="img-density" alt="density"/>
+      </div>
+      <div>
+        <h3>Binary + region overlay</h3>
+        <img id="img-overlay" alt="overlay"/>
+      </div>
+    </div>
+    <div class="topology-legend">
+      white = solid material &nbsp;|&nbsp; black = void &nbsp;|&nbsp;
+      <span style="color:#ff4444">red outline</span> = passive solid (actuator / intermediate / output bands) &nbsp;|&nbsp;
+      <span style="color:#00ffff">cyan outline</span> = fixed mount
+    </div>
+  </div>
+
+  <!-- Gate 1 tab -->
+  <div id="tab-gate1" class="tab-panel">
+    <div id="gate-verdict" class="gate-verdict">—</div>
+    <div id="gate-checks" class="gate-checks"></div>
+    <div class="topology-obs">
+      <div class="topology-obs-label">Topology observation (check 10)</div>
+      <div id="gate-topo-obs"></div>
+    </div>
+  </div>
+
+  <!-- Per-η tab -->
+  <div id="tab-pereta" class="tab-panel">
+    <p style="color:#8b8e98; font-size:13px;">
+      Per-field (eroded / nominal / dilated) robust diagnostics on the final density.
+      Red = worst field.
+    </p>
+    <div id="per-eta-content"></div>
+  </div>
+
+  <!-- Stage history tab -->
+  <div id="tab-history" class="tab-panel">
+    <table class="stage-table" id="stage-table">
+      <thead>
+        <tr>
+          <th>Stage</th>
+          <th>β</th>
+          <th>Iters</th>
+          <th>Loss</th>
+          <th>Output (µm)</th>
+          <th>Intermediate (µm)</th>
+          <th>Grayness</th>
+          <th>Active vol</th>
+        </tr>
+      </thead>
+      <tbody id="stage-tbody"></tbody>
+    </table>
+    <div id="worst-field-section" style="margin-top:24px;"></div>
+  </div>
+</div>
+
+<script>
+const form = document.getElementById('run-form');
+const loading = document.getElementById('loading');
+const timerEl = loading.querySelector('.timer');
+const errorBox = document.getElementById('error');
+const resultsEl = document.getElementById('results');
+
+let timerInterval = null;
+let timerStart = 0;
+
+function startTimer() {
+  timerStart = performance.now();
+  timerEl.textContent = '0.0 s';
+  timerInterval = setInterval(() => {
+    const elapsed = (performance.now() - timerStart) / 1000;
+    timerEl.textContent = elapsed.toFixed(1) + ' s';
+  }, 100);
+}
+function stopTimer() {
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+}
+
+// Tab switching
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// ---- LocalStorage persistence ----
+const LS_KEY = 'v2a_last_run';
+
+function saveToStorage(data) {
+  try {
+    // Don't store image blobs — too large. Store everything else.
+    const slim = Object.assign({}, data);
+    delete slim.density_png_b64;
+    delete slim.binary_png_b64;
+    delete slim.passive_overlay_png_b64;
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      ts: new Date().toISOString(),
+      data: slim,
+      // Store images separately with a size check
+      density_png_b64: data.density_png_b64 || '',
+      binary_png_b64: data.binary_png_b64 || '',
+      passive_overlay_png_b64: data.passive_overlay_png_b64 || '',
+    }));
+  } catch(e) {
+    // LocalStorage quota exceeded — skip silently
+  }
+}
+
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return null;
+    const stored = JSON.parse(raw);
+    const full = Object.assign({}, stored.data, {
+      density_png_b64: stored.density_png_b64,
+      binary_png_b64: stored.binary_png_b64,
+      passive_overlay_png_b64: stored.passive_overlay_png_b64,
+    });
+    return { ts: stored.ts, data: full };
+  } catch(e) { return null; }
+}
+
+function showLastRunBar(stored) {
+  const bar = document.getElementById('last-run-bar');
+  document.getElementById('last-run-info').textContent =
+    `${stored.ts.replace('T', ' ').slice(0, 19)} UTC — ${stored.data.run_dir || ''}`;
+  bar.classList.add('visible');
+  document.getElementById('last-run-restore').onclick = (e) => {
+    e.preventDefault();
+    renderResults(stored.data);
+    bar.classList.remove('visible');
+  };
+}
+
+// ---- Form submission ----
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  errorBox.style.display = 'none';
+  resultsEl.classList.remove('active');
+  loading.classList.add('active');
+  startTimer();
+  const submitBtn = form.querySelector('button[type=submit]');
+  submitBtn.disabled = true;
+
+  const target_um = parseFloat(form.target_stroke_um.value);
+
+  // Parse β schedule
+  let beta_schedule;
+  try {
+    const betas = form.beta_values.value.split(',').map(s => parseFloat(s.trim()));
+    const iters = form.beta_iters.value.split(',').map(s => parseInt(s.trim(), 10));
+    if (betas.length !== iters.length) throw new Error('β count must match iter count');
+    beta_schedule = betas.map((b, i) => [b, iters[i]]);
+  } catch(err) {
+    errorBox.textContent = 'Invalid β schedule: ' + err.message;
+    errorBox.style.display = 'block';
+    loading.classList.remove('active');
+    stopTimer();
+    submitBtn.disabled = false;
+    return;
+  }
+
+  const body = {
+    kind: document.getElementById('testbed-kind').value,
+    force_n: parseFloat(form.force_n.value),
+    target_stroke_mm: target_um / 1000.0,
+    stroke_band_pct: parseFloat(form.stroke_band_pct.value),
+    intermediate_stroke_band_pct: parseFloat(form.intermediate_stroke_band_pct.value),
+    cross_coupling_max: parseFloat(form.cross_coupling_max.value),
+    volume_target: parseFloat(form.volume_target.value),
+    filter_radius_mm: parseFloat(form.filter_radius_mm.value),
+    grid_cell_size_mm: parseFloat(form.grid_cell_size_mm.value),
+    seed: parseInt(form.seed.value, 10),
+    beta_schedule: beta_schedule,
+  };
+
+  try {
+    const resp = await fetch('/gen2/run_v2a', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`HTTP ${resp.status}: ${text}`);
+    }
+    const data = await resp.json();
+    saveToStorage(data);
+    renderResults(data);
+  } catch (err) {
+    errorBox.textContent = 'Run failed: ' + err.message;
+    errorBox.style.display = 'block';
+  } finally {
+    stopTimer();
+    loading.classList.remove('active');
+    submitBtn.disabled = false;
+  }
+});
+
+// ---- Render results ----
+function renderResults(data) {
+  // Topology tab
+  document.getElementById('img-density').src = data.density_png_b64 || '';
+  document.getElementById('img-overlay').src = data.passive_overlay_png_b64 || data.binary_png_b64 || '';
+
+  // Run info bar
+  document.getElementById('run-info-bar').textContent =
+    `Run dir: ${data.run_dir || '—'}  |  Elapsed: ${data.elapsed_s ? data.elapsed_s.toFixed(1) + ' s' : '—'}`;
+
+  // Gate 1 tab
+  renderGate1(data.gate_evaluation || {});
+
+  // Per-η tab
+  renderPerEta(data.per_eta_metrics || {});
+
+  // Stage history tab
+  renderStageHistory(data.stage_history || [], data.worst_field_trace_summary || {});
+
+  resultsEl.classList.add('active');
+
+  // Switch to topology tab on first render
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('.tab[data-tab="topology"]').classList.add('active');
+  document.getElementById('tab-topology').classList.add('active');
+}
+
+function renderGate1(gate) {
+  const verdictEl = document.getElementById('gate-verdict');
+  const verdict = gate.verdict || (gate.gating_pass ? 'PASS' : 'FAIL');
+  verdictEl.textContent = 'Verdict: ' + verdict;
+  verdictEl.className = 'gate-verdict ' + (verdict === 'PASS' ? 'pass' : 'fail');
+
+  const checks = gate.checks || [];
+  const checksHtml = checks.map(c => {
+    const passClass = c.passed ? 'pass' : 'fail';
+    let detail = '';
+    if (c.error) {
+      detail = `<div class="check-error">Error: ${escHtml(c.error)}</div>`;
+    } else if (c.metric !== undefined && c.metric !== null) {
+      const metricFmt = typeof c.metric === 'number' ? c.metric.toExponential(3) : c.metric;
+      const thresh = c.threshold !== undefined ? c.threshold :
+        (c.threshold_low !== undefined ? `[${c.threshold_low}, ${c.threshold_high}]` : '—');
+      detail = `<div class="check-detail">metric: ${metricFmt} &nbsp;${escHtml(c.comparator || '')} ${thresh}</div>`;
+      if (c.active_volume_fraction !== undefined) {
+        detail += `<div class="check-detail">active vol: ${c.active_volume_fraction.toFixed(4)} (target ${c.volume_target})</div>`;
+      }
+    }
+    return `<div class="check ${passClass}">
+      <div class="check-dot ${passClass}"></div>
+      <div class="check-body">
+        <div class="check-name">${escHtml(c.name || String(c.id))}</div>
+        ${detail}
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('gate-checks').innerHTML = checksHtml;
+
+  const topoObs = gate.topology_observation || {};
+  document.getElementById('gate-topo-obs').textContent =
+    topoObs.description || '(topology observation not available)';
+}
+
+function renderPerEta(perEta) {
+  // Group keys by base metric name
+  const fields = ['eroded', 'nominal', 'dilated'];
+  const metricNames = new Set();
+  for (const key of Object.keys(perEta)) {
+    for (const f of fields) {
+      if (key.startsWith(f + '_')) {
+        metricNames.add(key.slice(f.length + 1));
+      }
+    }
+  }
+  if (metricNames.size === 0) {
+    document.getElementById('per-eta-content').innerHTML =
+      '<p style="color:#8b8e98; font-size:13px;">No per-η data available.</p>';
+    return;
+  }
+
+  const worstField = perEta.worst_field || null;
+
+  let html = `<table class="per-eta-table">
+    <thead>
+      <tr>
+        <th>Metric</th>
+        <th class="col-eroded">Eroded</th>
+        <th class="col-nominal">Nominal</th>
+        <th class="col-dilated">Dilated</th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  for (const name of [...metricNames].sort()) {
+    const vals = fields.map(f => {
+      const k = f + '_' + name;
+      return k in perEta ? perEta[k] : null;
+    });
+
+    // Determine worst cell (highest abs value among finite values)
+    let worstIdx = -1;
+    if (worstField !== null) {
+      worstIdx = fields.indexOf(worstField);
+    } else {
+      let worstAbs = -Infinity;
+      vals.forEach((v, i) => {
+        if (v !== null && Math.abs(v) > worstAbs) { worstAbs = Math.abs(v); worstIdx = i; }
+      });
+    }
+
+    const cells = vals.map((v, i) => {
+      const cls = (i === worstIdx) ? ' class="worst"' : '';
+      const txt = v === null ? '—' : (typeof v === 'number' ? v.toExponential(3) : String(v));
+      return `<td${cls}>${txt}</td>`;
+    }).join('');
+
+    html += `<tr><td>${escHtml(name)}</td>${cells}</tr>`;
+  }
+
+  html += '</tbody></table>';
+  document.getElementById('per-eta-content').innerHTML = html;
+}
+
+function renderStageHistory(stages, worstFieldSummary) {
+  const tbody = document.getElementById('stage-tbody');
+  if (!stages || stages.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="color:#8b8e98;">No stage data.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = stages.map(s => {
+    const outUm = s.output_y_mean_um !== null ? s.output_y_mean_um.toFixed(3) : '—';
+    const intUm = s.intermediate_y_mean_um !== null ? s.intermediate_y_mean_um.toFixed(3) : '—';
+    const gray = s.grayness !== null && s.grayness !== undefined ? s.grayness.toFixed(3) : '—';
+    const vol = s.active_volume_fraction !== null && s.active_volume_fraction !== undefined
+      ? s.active_volume_fraction.toFixed(3) : '—';
+    const loss = s.loss !== null && s.loss !== undefined ? s.loss.toExponential(3) : '—';
+    return `<tr>
+      <td>${s.stage}</td>
+      <td>${s.beta}</td>
+      <td>${s.n_iters}</td>
+      <td>${loss}</td>
+      <td>${outUm}</td>
+      <td>${intUm}</td>
+      <td>${gray}</td>
+      <td>${vol}</td>
+    </tr>`;
+  }).join('');
+
+  // Worst field summary cards
+  const summaryKeys = Object.keys(worstFieldSummary);
+  if (summaryKeys.length === 0) {
+    document.getElementById('worst-field-section').innerHTML = '';
+    return;
+  }
+
+  let summaryHtml = '<h3 style="font-size:13px; color:#8b8e98; margin-bottom:12px;">Worst-field trace summary</h3><div class="field-trace-grid">';
+  for (const stageKey of summaryKeys) {
+    const counts = worstFieldSummary[stageKey];
+    const total = (counts.eroded || 0) + (counts.nominal || 0) + (counts.dilated || 0) || 1;
+    const stageNum = stageKey.replace('stage_', 'Stage ');
+    summaryHtml += `<div class="field-trace-card">
+      <h4>${stageNum}</h4>
+      ${['eroded', 'nominal', 'dilated'].map(f => {
+        const cnt = counts[f] || 0;
+        const pct = Math.round(cnt / total * 100);
+        return `<div class="field-bar">
+          <span class="field-bar-label">${f}</span>
+          <div class="field-bar-fill ${f}" style="width:${Math.max(pct, 2)}px;"></div>
+          <span class="field-bar-count">${cnt}</span>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+  summaryHtml += '</div>';
+  document.getElementById('worst-field-section').innerHTML = summaryHtml;
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ---- On load: check for stored last run ----
+(function() {
+  const stored = loadFromStorage();
+  if (stored && stored.data && stored.data.run_dir) {
+    showLastRunBar(stored);
+  }
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "tree": {
+    "type": "node",
+    "op": "nest_chained",
+    "outer": {
+      "type": "leaf",
+      "kind": "lever",
+      "params": {
+        "blade_len_mm": 0.0,
+        "blade_t_mm": 0.0,
+        "span_mm": 0.0,
+        "motion_axis": "x",
+        "input_arm_mm": 99.90064046369258,
+        "output_arm_mm": 1.0,
+        "hinge_len_mm": 4.884757883331924,
+        "hinge_t_mm": 0.500920228119214
+      },
+      "label": "reducer100_compliant"
+    },
+    "inner": {
+      "type": "leaf",
+      "kind": "compound_parallelogram",
+      "params": {
+        "blade_len_mm": 17.08151145733528,
+        "blade_t_mm": 0.44459760897575396,
+        "span_mm": 18.604713532028995,
+        "motion_axis": "y",
+        "input_arm_mm": 12.95010408542774,
+        "output_arm_mm": 0.4310324855469754,
+        "hinge_len_mm": 12.442314421711764,
+        "hinge_t_mm": 0.0
+      },
+      "label": "final_cp_thin"
+    },
+    "coupler_len_mm": 10.52799804495286,
+    "coupler_t_mm": 0.2,
+    "label": "chain"
+  }
+}

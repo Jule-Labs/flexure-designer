@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flexure Designer — Gen 3 Archive Browser</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    background: #0f1117;
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    background: #1a1d27;
+    border-bottom: 1px solid #2d3147;
+    padding: 14px 24px;
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+  }
+  header h1 { font-size: 18px; font-weight: 700; color: #a78bfa; }
+  nav a {
+    color: #94a3b8; text-decoration: none; font-size: 13px;
+    padding: 4px 10px; border-radius: 4px;
+  }
+  nav a:hover { background: #2d3147; color: #e2e8f0; }
+  nav a.active { color: #a78bfa; font-weight: 600; }
+  main { flex: 1; padding: 20px 24px; }
+  .page-title {
+    font-size: 16px; font-weight: 700; color: #c4b5fd; margin-bottom: 6px;
+  }
+  .page-subtitle { font-size: 13px; color: #64748b; margin-bottom: 20px; }
+
+  /* ---- Views ---- */
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ---- Archive list ---- */
+  .archive-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .archive-card {
+    background: #11141d;
+    border: 1px solid #2d3147;
+    border-radius: 8px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .archive-card:hover { border-color: #7c3aed; background: #13172b; }
+  .archive-card.track-a { border-left: 4px solid #6366f1; }
+  .archive-ts { font-size: 12px; font-family: "SF Mono", monospace; color: #818cf8; margin-bottom: 8px; font-weight: 600; }
+  .archive-meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+  .archive-top1 { font-size: 13px; }
+  .badge {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    padding: 2px 6px; border-radius: 4px; letter-spacing: 0.05em;
+    text-transform: uppercase; margin-left: 6px;
+  }
+  .badge-track-a { background: #312e81; color: #a5b4fc; }
+  .badge-no-rerank { background: #292524; color: #78716c; }
+  .val-good { color: #6ee7a8; }
+  .val-warn { color: #fcd34d; }
+  .val-bad { color: #fca5a5; }
+  .val-na { color: #475569; font-style: italic; }
+  .null-val { color: #475569; font-style: italic; }
+
+  /* ---- Archive detail ---- */
+  #detail-view h2 { font-size: 15px; font-weight: 700; color: #c4b5fd; margin-bottom: 12px; }
+  .back-btn {
+    background: none; border: 1px solid #2d3147; color: #94a3b8;
+    border-radius: 5px; padding: 5px 12px; cursor: pointer; font-size: 13px;
+    margin-bottom: 16px;
+  }
+  .back-btn:hover { border-color: #7c3aed; color: #e2e8f0; }
+
+  .detail-meta {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    background: #11141d; border: 1px solid #2d3147; border-radius: 6px;
+    padding: 12px 16px; margin-bottom: 16px; font-size: 13px;
+  }
+  .detail-meta-item { color: #94a3b8; }
+  .detail-meta-item strong { color: #e2e8f0; }
+
+  /* ---- Ranked table ---- */
+  .table-wrapper { overflow-x: auto; }
+  table {
+    border-collapse: collapse; width: 100%; min-width: 760px;
+    margin-bottom: 20px; font-size: 12px;
+  }
+  th {
+    background: #1e2235; border: 1px solid #2d3147;
+    padding: 7px 10px; text-align: left; color: #94a3b8;
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  th:hover { background: #252a40; color: #e2e8f0; }
+  th.sort-asc::after { content: " ▲"; }
+  th.sort-desc::after { content: " ▼"; }
+  td {
+    border: 1px solid #2d3147; padding: 6px 10px; color: #cbd5e1;
+    font-family: "SF Mono", monospace; font-size: 11px; white-space: nowrap;
+  }
+  tr:nth-child(even) td { background: #11141d; }
+  tr:hover td { background: #13172b; }
+  td.cand-link { font-size: 12px; }
+  td.cand-link a { color: #818cf8; text-decoration: none; }
+  td.cand-link a:hover { color: #a5b4fc; text-decoration: underline; }
+  .sign-ok { color: #6ee7a8; font-weight: 700; }
+  .sign-bad { color: #fca5a5; font-weight: 700; }
+  .stress-warn { color: #fcd34d; }
+  .stress-ok { color: #6ee7a8; }
+  .stress-high { color: #fca5a5; }
+
+  /* ---- Candidate detail ---- */
+  #candidate-view h2 { font-size: 15px; font-weight: 700; color: #c4b5fd; margin-bottom: 12px; }
+  .cand-section { margin-bottom: 20px; }
+  .cand-section h3 { font-size: 13px; font-weight: 700; color: #ddd6fe; margin-bottom: 8px; border-bottom: 1px solid #2d3147; padding-bottom: 4px; }
+  .kv-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: 12px; }
+  .kv-grid .k { color: #64748b; font-family: "SF Mono", monospace; white-space: nowrap; }
+  .kv-grid .v { color: #e2e8f0; font-family: "SF Mono", monospace; }
+  .stress-compare {
+    display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .stress-box {
+    background: #11141d; border: 1px solid #2d3147; border-radius: 6px;
+    padding: 12px 16px; min-width: 200px;
+  }
+  .stress-box h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 6px; }
+  .stress-box .stress-val { font-size: 20px; font-weight: 700; font-family: "SF Mono", monospace; }
+  .stress-box .stress-note { font-size: 11px; color: #64748b; margin-top: 4px; }
+  .tb-card {
+    background: #11141d; border: 1px solid #2d3147; border-radius: 6px;
+    padding: 12px 16px; margin-bottom: 10px; font-size: 12px;
+  }
+  .tb-card h4 { color: #818cf8; margin-bottom: 8px; font-size: 13px; }
+
+  /* ---- Track B diagnostics ---- */
+  #trackb-view .tb-diag-card {
+    background: #11141d; border: 1px solid #2d3147; border-radius: 8px;
+    padding: 14px 16px; margin-bottom: 12px;
+  }
+  #trackb-view .tb-diag-card h3 {
+    font-size: 13px; font-family: "SF Mono", monospace;
+    color: #818cf8; margin-bottom: 8px;
+  }
+  .verdict-pill {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    padding: 2px 8px; border-radius: 10px; text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .verdict-same-body-same-element { background: #7f1d1d; color: #fecaca; }
+  .verdict-same-body-different-element { background: #78350f; color: #fde68a; }
+  .verdict-different-body { background: #14532d; color: #bbf7d0; }
+  .verdict-all_same { background: #7f1d1d; color: #fecaca; }
+  .verdict-mixed { background: #78350f; color: #fde68a; }
+  .verdict-all_different { background: #14532d; color: #bbf7d0; }
+
+  /* ---- Track B leaderboard section ---- */
+  .track-b-leaderboard {
+    margin-top: 24px; border: 1px solid #4f46e5; border-radius: 8px;
+    padding: 14px 16px; background: #0f1127;
+  }
+  .track-b-leaderboard h3 {
+    font-size: 13px; font-weight: 700; color: #818cf8; margin-bottom: 10px;
+  }
+  .track-b-leaderboard .tb-lb-summary {
+    font-size: 12px; color: #94a3b8; margin-bottom: 12px; display: flex; gap: 20px; flex-wrap: wrap;
+  }
+  .track-b-leaderboard .tb-lb-summary span strong { color: #e2e8f0; }
+  .track-b-leaderboard h4 { font-size: 12px; font-weight: 600; color: #c4b5fd; margin-bottom: 6px; margin-top: 12px; }
+  .badge-track-b { background: #1e1b4b; color: #818cf8; }
+
+  /* ---- Loading / error states ---- */
+  .loading { color: #64748b; font-style: italic; padding: 20px 0; }
+  .error-msg { color: #fca5a5; background: #1c1014; border: 1px solid #7f1d1d; border-radius: 6px; padding: 10px 14px; }
+
+  /* ---- Section header row ---- */
+  .section-hdr {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 12px;
+  }
+  .section-hdr h2 { margin-bottom: 0; }
+  .section-hdr a { font-size: 12px; color: #818cf8; text-decoration: none; }
+  .section-hdr a:hover { text-decoration: underline; }
+
+  /* ---- Tab bar ---- */
+  .tab-bar {
+    display: flex; gap: 4px; border-bottom: 1px solid #2d3147;
+    margin-bottom: 20px;
+  }
+  .tab-btn {
+    background: none; border: none; color: #94a3b8;
+    padding: 8px 16px; cursor: pointer; font-size: 13px; border-radius: 4px 4px 0 0;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab-btn:hover { color: #e2e8f0; }
+  .tab-btn.active { color: #a78bfa; border-bottom-color: #7c3aed; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Flexure Designer</h1>
+  <nav>
+    <a href="/">Gen 1</a>
+    <a href="/gen2/">Gen 2</a>
+    <a href="/v2a/">V2(a)</a>
+    <a href="/gen3/" class="active">Gen 3 Browser</a>
+    <a href="/gen3/about">About / Docs</a>
+  </nav>
+</header>
+
+<main>
+  <div class="page-title">Gen 3 Archive Browser</div>
+  <div class="page-subtitle">Read-only browser for <code>runs_gen3/wli_v0/</code> research outputs.</div>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="showTab('archives')">Archives</button>
+    <button class="tab-btn" onclick="showTab('trackb')">Track B Diagnostics</button>
+  </div>
+
+  <!-- ======================== ARCHIVES TAB ======================== -->
+  <div id="tab-archives">
+
+    <!-- Archive list view -->
+    <div id="list-view" class="view active">
+      <div class="section-hdr">
+        <h2 class="page-title" style="font-size:14px;">All runs — newest first</h2>
+      </div>
+      <div id="archive-list" class="archive-grid">
+        <div class="loading">Loading archives…</div>
+      </div>
+    </div>
+
+    <!-- Archive detail view -->
+    <div id="detail-view" class="view">
+      <button class="back-btn" onclick="showList()">&#8592; Back to archives</button>
+      <div class="section-hdr">
+        <h2 id="detail-title">Archive detail</h2>
+      </div>
+      <div id="detail-meta" class="detail-meta"></div>
+      <div id="track-b-leaderboard-section"></div>
+
+      <div class="table-wrapper">
+        <table id="ranked-table">
+          <thead>
+            <tr>
+              <th onclick="sortTable(0)" data-col="0">Rank</th>
+              <th onclick="sortTable(1)" data-col="1">Candidate ID</th>
+              <th onclick="sortTable(2)" data-col="2">Family</th>
+              <th onclick="sortTable(3)" data-col="3">Closeness ↓</th>
+              <th onclick="sortTable(4)" data-col="4">Signed ratio</th>
+              <th onclick="sortTable(5)" data-col="5">Sign OK</th>
+              <th onclick="sortTable(6)" data-col="6">stress_proxy (legacy) MPa</th>
+              <th onclick="sortTable(7)" data-col="7">bend_stress_in_plane MPa</th>
+              <th onclick="sortTable(8)" data-col="8">legacy/in-plane ratio</th>
+              <th onclick="sortTable(9)" data-col="9">Source</th>
+              <th>Track B</th>
+            </tr>
+          </thead>
+          <tbody id="ranked-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Candidate detail view -->
+    <div id="candidate-view" class="view">
+      <button class="back-btn" onclick="showDetail(_currentTs)">&#8592; Back to archive</button>
+      <div id="cand-content"></div>
+    </div>
+
+  </div>
+
+  <!-- ======================== TRACK B TAB ======================== -->
+  <div id="tab-trackb" style="display:none;">
+    <div id="trackb-list">
+      <div class="loading">Loading Track B diagnostics…</div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+let _archives = [];
+let _currentTs = null;
+let _sortCol = 3;
+let _sortAsc = true;
+let _rankedRows = [];
+
+// ---- Tab switching ----
+function showTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-archives').style.display = name === 'archives' ? '' : 'none';
+  document.getElementById('tab-trackb').style.display = name === 'trackb' ? '' : 'none';
+  if (name === 'trackb') loadTrackB();
+}
+
+// ---- View helpers ----
+function showList() {
+  document.getElementById('list-view').classList.add('active');
+  document.getElementById('detail-view').classList.remove('active');
+  document.getElementById('candidate-view').classList.remove('active');
+}
+function showDetail(ts) {
+  _currentTs = ts;
+  document.getElementById('list-view').classList.remove('active');
+  document.getElementById('detail-view').classList.add('active');
+  document.getElementById('candidate-view').classList.remove('active');
+  loadDetail(ts);
+}
+function showCandidate(ts, candidateId) {
+  document.getElementById('list-view').classList.remove('active');
+  document.getElementById('detail-view').classList.remove('active');
+  document.getElementById('candidate-view').classList.add('active');
+  loadCandidate(ts, candidateId);
+}
+
+// ---- Formatting helpers ----
+function fmtNum(v, digits) {
+  if (v === null || v === undefined) return '<span class="null-val">—</span>';
+  return Number(v).toFixed(digits);
+}
+function fmtBool(v) {
+  if (v === null || v === undefined) return '<span class="null-val">—</span>';
+  return v ? '<span class="sign-ok">✓</span>' : '<span class="sign-bad">✗</span>';
+}
+function stressClass(mpa) {
+  if (mpa === null || mpa === undefined) return 'null-val';
+  if (mpa > 10000) return 'stress-high';
+  if (mpa > 1000) return 'stress-warn';
+  return 'stress-ok';
+}
+function closenessClass(c) {
+  if (c === null || c === undefined) return 'null-val';
+  if (c < 0.2) return 'val-good';
+  if (c < 0.5) return 'val-warn';
+  return 'val-bad';
+}
+
+// ---- Archive list ----
+async function loadArchives() {
+  try {
+    const resp = await fetch('/api/gen3/archives');
+    const data = await resp.json();
+    _archives = data.archives || [];
+    renderArchiveList();
+  } catch (e) {
+    document.getElementById('archive-list').innerHTML = `<div class="error-msg">Failed to load archives: ${e}</div>`;
+  }
+}
+
+function renderArchiveList() {
+  const el = document.getElementById('archive-list');
+  if (!_archives.length) {
+    el.innerHTML = '<div class="loading">No archives found in runs_gen3/wli_v0/</div>';
+    return;
+  }
+  el.innerHTML = _archives.map(a => {
+    const c = a.top1_closeness;
+    const sr = a.top1_signed_ratio;
+    const sign = a.top1_sign_ok;
+    const cClass = closenessClass(c);
+    const srDisp = sr !== null && sr !== undefined ? (sr >= 0 ? '+' : '') + sr.toFixed(2) : '—';
+    const trackABadge = a.track_a ? '<span class="badge badge-track-a">Track A</span>' : '';
+    const noRerankBadge = !a.has_finite_stroke_rerank ? '<span class="badge badge-no-rerank">no rerank</span>' : '';
+    const famCount = a.families ? a.families.length : '?';
+    const families = (a.families || []).join(', ') || '—';
+    return `
+      <div class="archive-card ${a.track_a ? 'track-a' : ''}" onclick="showDetail('${a.timestamp}')">
+        <div class="archive-ts">${a.timestamp} ${trackABadge} ${noRerankBadge}</div>
+        <div class="archive-meta">seed ${a.seed ?? '?'} · pop ${a.pop_size ?? '?'} · gen ${a.n_gen ?? '?'} · ${famCount} families</div>
+        ${a.top1_candidate_id ? `
+        <div class="archive-top1">
+          <span style="color:#64748b">top-1:</span>
+          <span style="color:#c4b5fd;font-family:monospace;font-size:12px">${a.top1_candidate_id}</span><br>
+          <span style="color:#64748b">closeness:</span> <span class="${cClass}">${c !== null ? c.toFixed(4) : '—'}</span>
+          &nbsp;
+          <span style="color:#64748b">ratio:</span> <span style="color:#e2e8f0">${srDisp}</span>
+          &nbsp;
+          <span style="color:#64748b">sign:</span> ${fmtBool(sign)}
+        </div>` : '<div class="archive-top1 null-val">No rerank data</div>'}
+      </div>`;
+  }).join('');
+}
+
+// ---- Archive detail ----
+async function loadDetail(ts) {
+  document.getElementById('detail-title').textContent = ts;
+  document.getElementById('detail-meta').innerHTML = '<div class="loading">Loading…</div>';
+  document.getElementById('ranked-body').innerHTML = '';
+  document.getElementById('track-b-leaderboard-section').innerHTML = '';
+  try {
+    const resp = await fetch(`/api/gen3/archives/${ts}`);
+    const data = await resp.json();
+    renderDetailMeta(data);
+    renderRankedTable(data.ranked || [], ts);
+    renderTrackBLeaderboard(data, ts);
+  } catch (e) {
+    document.getElementById('detail-meta').innerHTML = `<div class="error-msg">Failed to load: ${e}</div>`;
+  }
+}
+
+function renderDetailMeta(data) {
+  const cfg = data.config || {};
+  const taBadge = data.has_track_a ? ' <span class="badge badge-track-a">Track A</span>' : '';
+  const tbBadge = data.track_b_active ? ' <span class="badge badge-track-b">Track B</span>' : '';
+  const fams = (cfg.families || []).join(', ') || '—';
+  document.getElementById('detail-meta').innerHTML = `
+    <div class="detail-meta-item">Timestamp: <strong>${data.timestamp}</strong>${taBadge}${tbBadge}</div>
+    <div class="detail-meta-item">Seed: <strong>${cfg.seed ?? '—'}</strong></div>
+    <div class="detail-meta-item">Pop: <strong>${cfg.pop_size ?? '—'}</strong></div>
+    <div class="detail-meta-item">Gens: <strong>${cfg.n_gen ?? '—'}</strong></div>
+    <div class="detail-meta-item">Polish top-N: <strong>${cfg.polish_top_n ?? '—'}</strong></div>
+    <div class="detail-meta-item" style="flex-basis:100%;">Families: <strong>${fams}</strong></div>
+  `;
+}
+
+function renderTrackBLeaderboard(data, ts) {
+  const el = document.getElementById('track-b-leaderboard-section');
+  const tbs = data.track_b_summary || {};
+  if (!data.track_b_active) {
+    el.innerHTML = '';
+    return;
+  }
+  const stressEntries = data.ranked_track_b_stress || [];
+  const ntsEntries = data.ranked_track_b_near_target_subyield || [];
+
+  function tbRow(e, i) {
+    const sr = e.finite_transform_signed_ratio;
+    const srDisp = sr !== null && sr !== undefined ? (sr >= 0 ? '+' : '') + sr.toFixed(2) : '—';
+    const ip = e.bending_stress_proxy_in_plane_mpa;
+    const ipDisp = ip != null ? `<span class="${stressClass(ip)}">${ip.toFixed(0)} MPa</span>` : '—';
+    return `<tr>
+      <td>${i + 1}</td>
+      <td class="cand-link"><a href="#" onclick="showCandidate('${ts}','${e.candidate_id}');return false;">${e.candidate_id}</a></td>
+      <td>${srDisp}</td>
+      <td>${fmtBool(e.finite_transform_sign_ok)}</td>
+      <td>${ipDisp}</td>
+      <td style="color:#64748b;font-size:11px;">${e.pool_source ?? '—'}</td>
+    </tr>`;
+  }
+
+  const stressTableHtml = stressEntries.length ? `
+    <h4>Best by stress (top ${stressEntries.length}, sorted ascending)</h4>
+    <div class="table-wrapper"><table style="min-width:0;">
+      <thead><tr>
+        <th style="cursor:default;">#</th>
+        <th style="cursor:default;">Candidate ID</th>
+        <th style="cursor:default;">Signed ratio</th>
+        <th style="cursor:default;">Sign OK</th>
+        <th style="cursor:default;">In-plane stress</th>
+        <th style="cursor:default;">Pool source</th>
+      </tr></thead>
+      <tbody>${stressEntries.map(tbRow).join('')}</tbody>
+    </table></div>` : '<div style="color:#64748b;font-size:12px;margin-top:8px;">No Track B stress entries in rerank pool.</div>';
+
+  const ntsTableHtml = `
+    <h4>Near-target sub-yield [+70,+130] &amp; &lt;${tbs.target_yield_mpa ?? 1200} MPa</h4>` +
+    (ntsEntries.length ? `
+    <div class="table-wrapper"><table style="min-width:0;">
+      <thead><tr>
+        <th style="cursor:default;">#</th>
+        <th style="cursor:default;">Candidate ID</th>
+        <th style="cursor:default;">Signed ratio</th>
+        <th style="cursor:default;">Sign OK</th>
+        <th style="cursor:default;">In-plane stress</th>
+        <th style="cursor:default;">Pool source</th>
+      </tr></thead>
+      <tbody>${ntsEntries.map(tbRow).join('')}</tbody>
+    </table></div>` : '<div style="color:#64748b;font-size:12px;margin-top:4px;">No near-target sub-yield candidates.</div>');
+
+  el.innerHTML = `<div class="track-b-leaderboard">
+    <h3>Track B Leaderboard <span class="badge badge-track-b" style="font-size:10px;">active</span></h3>
+    <div class="tb-lb-summary">
+      <span>Archive kinematic_stress_hits: <strong>${tbs.archive_kinematic_stress_hit_count ?? 0}</strong></span>
+      <span>Near-target sub-yield hits: <strong>${tbs.archive_near_target_subyield_hit_count ?? 0}</strong></span>
+      <span>Pool Track B entries: <strong>${tbs.rerank_pool_track_b_count ?? 0}</strong></span>
+      <span>Yield gate: <strong>${tbs.target_yield_mpa ?? 1200} MPa</strong></span>
+    </div>
+    ${stressTableHtml}
+    ${ntsTableHtml}
+  </div>`;
+}
+
+function renderRankedTable(ranked, ts) {
+  _rankedRows = ranked;
+  _sortCol = 3;
+  _sortAsc = true;
+  applySortAndRender(ts);
+}
+
+function sortTable(col) {
+  if (_sortCol === col) { _sortAsc = !_sortAsc; } else { _sortCol = col; _sortAsc = col === 3; }
+  applySortAndRender(_currentTs);
+}
+
+function applySortAndRender(ts) {
+  const colKeys = ['_rank', 'candidate_id', 'family', 'closeness_to_target',
+    'finite_transform_signed_ratio', 'finite_transform_sign_ok',
+    'stress_proxy_mpa', 'bending_stress_proxy_in_plane_mpa', '_ratio', 'source'];
+  const col = colKeys[_sortCol] || 'closeness_to_target';
+
+  const sorted = [..._rankedRows].sort((a, b) => {
+    let va = a[col] ?? (col === '_rank' ? 9999 : col === '_ratio' ? 9999 : null);
+    let vb = b[col] ?? (col === '_rank' ? 9999 : col === '_ratio' ? 9999 : null);
+    if (col === '_ratio') {
+      const la = a.stress_proxy_mpa, ip = a.bending_stress_proxy_in_plane_mpa;
+      va = (la != null && ip != null && ip > 0) ? la / ip : null;
+      const lb = b.stress_proxy_mpa, ip2 = b.bending_stress_proxy_in_plane_mpa;
+      vb = (lb != null && ip2 != null && ip2 > 0) ? lb / ip2 : null;
+    }
+    if (va === null && vb === null) return 0;
+    if (va === null) return 1;
+    if (vb === null) return -1;
+    if (typeof va === 'string') return _sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+    return _sortAsc ? va - vb : vb - va;
+  });
+
+  // Update th sort indicators
+  document.querySelectorAll('#ranked-table th').forEach((th, i) => {
+    th.classList.remove('sort-asc', 'sort-desc');
+    if (i === _sortCol) th.classList.add(_sortAsc ? 'sort-asc' : 'sort-desc');
+  });
+
+  const tbody = document.getElementById('ranked-body');
+  tbody.innerHTML = sorted.map((row, i) => {
+    const legacy = row.stress_proxy_mpa;
+    const inPlane = row.bending_stress_proxy_in_plane_mpa;
+    const ratio = (legacy != null && inPlane != null && inPlane > 0) ? (legacy / inPlane).toFixed(1) + '×' : '<span class="null-val">—</span>';
+    const sr = row.finite_transform_signed_ratio;
+    const srDisp = sr !== null && sr !== undefined ? (sr >= 0 ? '+' : '') + sr.toFixed(2) : '—';
+    const inPlaneDisp = inPlane != null
+      ? `<span class="${stressClass(inPlane)}">${inPlane.toFixed(0)}</span>`
+      : '<span class="null-val" title="not yet rederived (Q44 sidecar pending)">not yet rederived</span>';
+    const tbDirs = row.track_b_diagnostic_dirs || [];
+    const tbCell = tbDirs.length
+      ? `<a href="#" onclick="showCandidate('${ts}','${row.candidate_id}');return false;" style="color:#818cf8;">diag (${tbDirs.length})</a>`
+      : '—';
+    return `<tr>
+      <td>${i + 1}</td>
+      <td class="cand-link"><a href="#" onclick="showCandidate('${ts}','${row.candidate_id}');return false;">${row.candidate_id ?? '—'}</a></td>
+      <td>${row.family ?? '—'}</td>
+      <td class="${closenessClass(row.closeness_to_target)}">${fmtNum(row.closeness_to_target, 4)}</td>
+      <td>${srDisp}</td>
+      <td>${fmtBool(row.finite_transform_sign_ok)}</td>
+      <td class="${stressClass(legacy)}">${legacy != null ? legacy.toFixed(0) : '<span class="null-val">—</span>'}</td>
+      <td>${inPlaneDisp}</td>
+      <td>${ratio}</td>
+      <td style="color:#64748b;font-size:11px;">${row.source ?? '—'}</td>
+      <td>${tbCell}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ---- Candidate detail ----
+async function loadCandidate(ts, candidateId) {
+  const el = document.getElementById('cand-content');
+  el.innerHTML = '<div class="loading">Loading candidate detail…</div>';
+  try {
+    const resp = await fetch(`/api/gen3/archives/${ts}/candidates/${candidateId}`);
+    const data = await resp.json();
+    renderCandidateDetail(data);
+  } catch (e) {
+    el.innerHTML = `<div class="error-msg">Failed to load candidate: ${e}</div>`;
+  }
+}
+
+function renderCandidateDetail(data) {
+  const el = document.getElementById('cand-content');
+  const re = data.rerank_entry || {};
+  const arch = data.architecture || {};
+
+  // Stress comparison section
+  const legacy = re.stress_proxy_mpa;
+  const inPlane = re.bending_stress_proxy_in_plane_mpa;
+  const ratio = (legacy != null && inPlane != null && inPlane > 0) ? (legacy / inPlane).toFixed(2) + '×' : 'N/A';
+
+  const stressHtml = `
+    <div class="cand-section">
+      <h3>Stress comparison (Q42)</h3>
+      <div class="stress-compare">
+        <div class="stress-box">
+          <h4>stress_proxy_mpa (legacy, out-of-plane fiber)</h4>
+          <div class="stress-val ${stressClass(legacy)}">${legacy != null ? legacy.toFixed(1) + ' MPa' : '—'}</div>
+          <div class="stress-note">Overstates in-plane bending by ~3–8× (see Q42)</div>
+        </div>
+        <div class="stress-box">
+          <h4>bending_stress_proxy_in_plane_mpa (new, Q42 option B)</h4>
+          <div class="stress-val ${stressClass(inPlane)}">${inPlane != null ? inPlane.toFixed(1) + ' MPa' : 'not yet rederived'}</div>
+          <div class="stress-note">${inPlane != null ? 'Correct in-plane fiber for H3 co-rotational solver' : 'Q44 sidecar will populate this field in future archives'}</div>
+        </div>
+        <div class="stress-box">
+          <h4>Legacy / in-plane ratio</h4>
+          <div class="stress-val">${ratio}</div>
+          <div class="stress-note">How much the legacy field overstates the real bending stress</div>
+        </div>
+      </div>
+    </div>`;
+
+  // Kinematic metrics
+  const sr = re.finite_transform_signed_ratio;
+  const srDisp = sr !== null && sr !== undefined ? (sr >= 0 ? '+' : '') + sr.toFixed(4) : '—';
+  const kinemHtml = `
+    <div class="cand-section">
+      <h3>Kinematic metrics</h3>
+      <div class="kv-grid">
+        <span class="k">candidate_id</span><span class="v">${data.candidate_id}</span>
+        <span class="k">archive_ts</span><span class="v">${data.timestamp}</span>
+        <span class="k">family</span><span class="v">${re.family ?? '—'}</span>
+        <span class="k">source</span><span class="v">${re.source ?? '—'}</span>
+        <span class="k">closeness_to_target</span><span class="v ${closenessClass(re.closeness_to_target)}">${re.closeness_to_target != null ? re.closeness_to_target.toFixed(6) : '—'}</span>
+        <span class="k">signed_ratio</span><span class="v">${srDisp}</span>
+        <span class="k">sign_ok</span><span class="v">${re.finite_transform_sign_ok ? '✓ TRUE' : '✗ FALSE'}</span>
+        <span class="k">arc_error/stroke</span><span class="v">${re.arc_error_to_stroke_ratio != null ? re.arc_error_to_stroke_ratio.toExponential(3) : '—'}</span>
+        <span class="k">max_elem_rotation_rad</span><span class="v">${re.max_abs_element_rotation_rad != null ? re.max_abs_element_rotation_rad.toFixed(4) : '—'}</span>
+      </div>
+    </div>`;
+
+  // Parameters
+  let paramsHtml = '';
+  const params = arch.candidate_metadata?.parameter_values || arch.global_params || {};
+  const flexures = arch.candidate_metadata ? [] : (arch.flexures || []);
+  if (Object.keys(params).length) {
+    paramsHtml = `<div class="cand-section"><h3>Parameter values</h3><div class="kv-grid">` +
+      Object.entries(params).map(([k, v]) =>
+        `<span class="k">${k}</span><span class="v">${typeof v === 'number' ? v.toFixed(4) : v}</span>`
+      ).join('') +
+      `</div></div>`;
+  } else if (flexures.length) {
+    // Older architecture.json format
+    paramsHtml = `<div class="cand-section"><h3>Architecture (flexures)</h3>` +
+      flexures.map(f => {
+        const ps = Object.entries(f.params || {}).map(([k, v]) =>
+          `<span class="k">${f.name}.${k}</span><span class="v">${typeof v === 'number' ? v.toFixed(4) : v}</span>`
+        ).join('');
+        return `<div style="margin-bottom:8px;color:#64748b;font-size:11px">${f.name} (${f.family || f.kind})</div><div class="kv-grid">${ps}</div>`;
+      }).join('') +
+      `</div>`;
+  }
+
+  // Track B diagnostics
+  let tbHtml = '';
+  if (data.track_b_diagnostics && data.track_b_diagnostics.length) {
+    tbHtml = `<div class="cand-section"><h3>Track B diagnostic outputs</h3>`;
+    for (const tb of data.track_b_diagnostics) {
+      const d = tb.data || {};
+      const cv = d.convergence_verdict ?? '—';
+      const hv = d.hotspot_body ?? '—';
+      tbHtml += `<div class="tb-card">
+        <h4>${tb.diagnostic_dir} / ${tb.file}</h4>
+        <div class="kv-grid">
+          <span class="k">convergence_verdict</span><span class="v">${cv}</span>
+          <span class="k">hotspot_body</span><span class="v">${hv}</span>
+          ${d.peak_bending_stress_mpa != null ? `<span class="k">peak_bending_stress_mpa</span><span class="v ${stressClass(d.peak_bending_stress_mpa)}">${d.peak_bending_stress_mpa.toFixed(1)}</span>` : ''}
+          ${d.bending_stress_proxy_in_plane_mpa != null ? `<span class="k">bending_stress_proxy_in_plane_mpa</span><span class="v ${stressClass(d.bending_stress_proxy_in_plane_mpa)}">${d.bending_stress_proxy_in_plane_mpa.toFixed(1)}</span>` : ''}
+        </div>
+      </div>`;
+    }
+    tbHtml += `</div>`;
+  }
+
+  el.innerHTML = `<h2>${data.candidate_id}</h2>${kinemHtml}${stressHtml}${paramsHtml}${tbHtml}`;
+}
+
+// ---- Track B diagnostics tab ----
+let _tbLoaded = false;
+async function loadTrackB() {
+  if (_tbLoaded) return;
+  _tbLoaded = true;
+  const el = document.getElementById('trackb-list');
+  try {
+    const resp = await fetch('/api/gen3/track_b_diagnostics');
+    const data = await resp.json();
+    if (!data.diagnostics || !data.diagnostics.length) {
+      el.innerHTML = '<div class="loading">No Track B diagnostic runs found.</div>';
+      return;
+    }
+    el.innerHTML = data.diagnostics.map(d => {
+      const rv = d.rollup_verdict ?? '—';
+      const pillClass = `verdict-${rv}`;
+      const cands = (d.candidates || []).join(', ') || '—';
+      return `<div class="tb-diag-card">
+        <h3>${d.name}</h3>
+        <div style="margin-bottom:8px;">
+          Rollup verdict: <span class="verdict-pill ${pillClass}">${rv}</span>
+        </div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px;">Candidates: ${d.candidates.length}</div>
+        <details style="font-size:12px;color:#94a3b8;">
+          <summary style="cursor:pointer;color:#818cf8;">Show candidate files</summary>
+          <div style="padding:8px 0;font-family:monospace;">${d.candidates.join('<br>')}</div>
+        </details>
+        ${d.summary?.pairwise_hotspot_verdicts ? `
+        <details style="font-size:12px;margin-top:8px;">
+          <summary style="cursor:pointer;color:#818cf8;">Pairwise hotspot verdicts (${d.summary.pairwise_hotspot_verdicts.length} pairs)</summary>
+          <table style="margin-top:8px;font-size:11px;min-width:0;">
+            <thead><tr>
+              <th style="cursor:default;">A candidate</th>
+              <th style="cursor:default;">B candidate</th>
+              <th style="cursor:default;">Verdict</th>
+            </tr></thead>
+            <tbody>
+              ${d.summary.pairwise_hotspot_verdicts.map(p => `<tr>
+                <td>${p.a_candidate_id ?? '—'}</td>
+                <td>${p.b_candidate_id ?? '—'}</td>
+                <td><span class="verdict-pill verdict-${p.verdict}">${p.verdict}</span></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </details>` : ''}
+      </div>`;
+    }).join('');
+  } catch (e) {
+    el.innerHTML = `<div class="error-msg">Failed to load Track B diagnostics: ${e}</div>`;
+  }
+}
+
+// ---- Init ----
+loadArchives();
+</script>
+</body>
+</html>

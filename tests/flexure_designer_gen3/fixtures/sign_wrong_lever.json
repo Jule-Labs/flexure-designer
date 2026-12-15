@@ -1,0 +1,52 @@
+{
+  "_comment": "Sign-wrong fixture: a lever where the output node is placed on the same side as the input relative to the pivot, so a positive input drives a positive (same-direction) output instead of an inverted one. Connectivity is fine; the failure surfaces as nonlinear_transform_input_to_output_sign_ok=false in the H4/H5 metrics. Used by future phases as a known-bad geometric case.",
+  "nodes": [
+    {"name": "mount", "x_mm": 0.0, "y_mm": 0.0, "role": "mount", "fixed": true},
+    {"name": "pivot", "x_mm": 0.0, "y_mm": 10.0, "role": "pivot", "fixed": false},
+    {"name": "input", "x_mm": -5.0, "y_mm": 10.0, "role": "input", "fixed": false},
+    {"name": "output", "x_mm": -20.0, "y_mm": 10.0, "role": "output", "fixed": false}
+  ],
+  "elements": [
+    {
+      "name": "mount_to_pivot",
+      "node_a": "mount",
+      "node_b": "pivot",
+      "E_mpa": 68900.0,
+      "area_mm2": 0.5,
+      "inertia_mm4": 0.0104,
+      "length_mm": 10.0,
+      "family": "parallel_blade",
+      "blade_count": 1
+    },
+    {
+      "name": "pivot_to_input",
+      "node_a": "pivot",
+      "node_b": "input",
+      "E_mpa": 68900.0,
+      "area_mm2": 5.0,
+      "inertia_mm4": 100.0,
+      "length_mm": 5.0,
+      "family": "lever",
+      "blade_count": 0
+    },
+    {
+      "name": "pivot_to_output",
+      "node_a": "pivot",
+      "node_b": "output",
+      "E_mpa": 68900.0,
+      "area_mm2": 5.0,
+      "inertia_mm4": 100.0,
+      "length_mm": 20.0,
+      "family": "lever",
+      "blade_count": 0
+    }
+  ],
+  "input_port": "input",
+  "output_port": "output",
+  "motion_transforms": [
+    {"input_port": "input", "output_port": "output", "ratio_input_to_output": -10.0, "tolerance_pct": 20.0}
+  ],
+  "witness_motion_transforms": [],
+  "mode": "parametric",
+  "model_warnings": ["test fixture: sign-wrong lever (input and output on same side of pivot, target ratio is negative)"]
+}

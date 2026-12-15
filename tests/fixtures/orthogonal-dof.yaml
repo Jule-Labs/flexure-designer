@@ -1,0 +1,66 @@
+project:
+  name: orthogonal-dof-test
+  description: >
+    Synthetic side-mounted-platform layout with orthogonal actuator and
+    intended DOFs. Actuator pushes vertically (y) on the central pad;
+    output is measured horizontally (x) at the right-side moving platform.
+    This exercises the FEA region-polygon node selection and the
+    actuator_dof != intended_dof code path.
+
+units: mm
+
+plate:
+  outline: [[0, 0], [80, 0], [80, 40], [0, 40]]
+  thickness: 5
+  material:
+    name: steel
+    young_modulus_gpa: 200
+    poisson_ratio: 0.30
+    yield_mpa: 250
+
+regions:
+  fixed_mount:
+    shape: rectangle
+    xy: [0, 0]
+    size: [10, 40]
+  moving_platform:
+    shape: rectangle
+    xy: [70, 16]
+    size: [10, 8]
+  actuator_pad:
+    shape: rectangle
+    xy: [35, 0]
+    size: [10, 6]
+  actuator_allowed_area:
+    shape: rectangle
+    xy: [30, 8]
+    size: [20, 6]
+
+fab:
+  method: wire_edm
+  min_web_thickness: 0.5
+  min_cut_radius: 0.1
+
+motion:
+  intended_dof: x
+  actuator_dof: y
+  target_stroke: 0.1
+  max_actuator_force_n: 10
+  amplification_ratio: 1.0
+
+fitness:
+  parasitic_ratio_min: 50
+  yield_safety_factor: 1.5
+  weights:
+    parasitic_ratio_log: 0.5
+    stroke_achievement: 1.5
+    stress_margin: 0.5
+    amplification: 1.0
+    rotational_stiffness_log: 0.3
+
+optimizer:
+  population: 10
+  generations: 5
+  mutation_rate: 0.3
+  crossover_rate: 0.6
+  workers: 1

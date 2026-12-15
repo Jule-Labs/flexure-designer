@@ -1,0 +1,287 @@
+"""Tolerance / robustness analysis → manufacturing YIELD score.
+
+`tolerance_analysis(comp, process, ...)` answers the question a nominal-only verdict can't:
+**given real manufacturing tolerances, what fraction of a manufactured batch meets spec?**
+
+It Monte-Carlo perturbs the flexure blades' dimensional parameters within the chosen process's
+tolerance band, re-runs the FAST linear metrics (reduction ratio + parasitic via
+`precision_report`, a member bending-stress estimate scaled to the rated input stroke) plus the
+authoritative `gate_manufacturability`, checks each sample against a requirements spec, and
+reports a yield fraction + per-metric distributions + a per-dimension sensitivity ranking.
+
+Modeling decisions (see docs/experiments/2026-06-19-tool-maturation-overnight-plan.md, D1):
+- LINEAR-regime per-sample physics (same regime as the validation card's PRECISION block) —
+  realized-FEA/arc-length are too slow for hundreds of samples. Output is labelled as such.
+- Perturbs blade `thickness_mm` (in-plane, INDEPENDENT per blade) and
+  `out_of_plane_thickness_mm` (plate thickness, SHARED across blades). `length_mm` is NOT
+  perturbed (its sensitivity is ~10× below thickness AND perturbing it breaks the snap-
+  connectivity model — D2); `n_seg` is not perturbed (discretization).
+- Gaussian noise, 3σ = the process dimensional tolerance (Cpk≈1), truncated at ±3σ.
+- Requirements auto-derived from the nominal design when not supplied.
+
+Fail-closed: a composition with no input/output, or whose nominal linear solve fails, returns
+``ok=False`` with a note; never raises.
+"""
+from __future__ import annotations
+
+import dataclasses
+from typing import Any
+
+import numpy as np
+
+from flexure_designer_gen3.builder.composition import Composition
+from flexure_designer_gen3.builder.lowering import lower_composition_to_model
+from flexure_designer_gen3.builder.fabrication import _PROCESS_FLOOR_MM
+from flexure_designer_gen3.builder.manufacturability_gate import gate_manufacturability
+from flexure_designer_gen3.builder.precision import precision_report
+from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
+from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
+
+# 3σ dimensional tolerance per process (mm): (in_plane, out_of_plane/plate).
+_PROCESS_TOLERANCE_MM: dict[str, tuple[float, float]] = {
+    "wire_edm": (0.02, 0.05),
+    "fdm": (0.10, 0.10),
+}
+_DEFAULT_YIELD_MPA = 1500.0   # spring steel (matches the validation card reference)
+# Blade module ids whose dimensional params are tolerance-sensitive flexure features.
+_BLADE_MODULE_IDS = {"fixed_guided_blade", "notch_hinge"}
+
+
+class _LinResultShim:
+    """Adapt a LinearFrameResult (displacements_mm + dof_map) to the (trajectory, dof_map)
+    shape sample_element_stresses expects, scaling the field to a target input stroke."""
+    def __init__(self, disp: np.ndarray, dof_map, scale: float):
+        self.trajectory = [disp * scale]
+        self.dof_map = dof_map
+
+
+def _max_bending_stress_mpa(comp: Composition, rated_stroke_mm: float) -> float | None:
+    """Fast linear max member bending-stress estimate at the rated input stroke (MPa)."""
+    lo = lower_composition_to_model(comp)
+    if not lo.input_dof or not lo.input_dof[0]:
+        return None
+    res = solve_linear_frame(lo.model, loads=lo.base_loads, fixed_dofs=lo.fixed_dofs,
+                             moment_springs=getattr(lo.model, "pivot_moment_springs", ()))
+    in_node, in_dof = lo.input_dof
+    in_u = float(res.displacements_mm[res.dof_map[in_node][in_dof]])
+    if abs(in_u) < 1e-12:
+        return None
+    scale = rated_stroke_mm / in_u  # linear → scale the unit-load field to the rated stroke
+    shim = _LinResultShim(res.displacements_mm, res.dof_map, scale)
+    samples = sample_element_stresses(lo.model, shim, 0)
+    bends = [s.max_bending_stress_proxy_mpa for s in samples] if samples else []
+    return max(bends) if bends else None
+
+
+def _eval_sample(comp: Composition, process: str, rated_stroke_mm: float,
+                 require_gate: bool) -> dict[str, Any]:
+    """Fast linear metrics + gate for one (perturbed) composition. Fail-closed: any
+    lowering/solve exception → ok=False (a sample that can't be evaluated is not a pass)."""
+    try:
+        pr = precision_report(comp)
+    except Exception:  # noqa: BLE001 — fail-closed per sample
+        return {"ok": False}
+    out: dict[str, Any] = {"ok": bool(pr.ok)}
+    if not pr.ok:
+        return out
+    out["ratio"] = float(pr.reduction_ratio)
+    out["parasitic"] = float(pr.parasitic_frac)
+    try:
+        out["stress_mpa"] = _max_bending_stress_mpa(comp, rated_stroke_mm)
+    except Exception:  # noqa: BLE001
+        out["stress_mpa"] = None
+    if require_gate:
+        try:
+            out["gate_pass"] = bool(gate_manufacturability(comp, process, make_overlay=False).passed)
+        except Exception:  # noqa: BLE001 — a gate failure counts as not-passing, not a crash
+            out["gate_pass"] = False
+    else:
+        out["gate_pass"] = True
+    return out
+
+
+def _derive_spec(nominal: dict, rated_stroke_mm: float, process: str) -> dict:
+    """Sensible requirements from the nominal design when the caller gives none."""
+    r = nominal.get("ratio") or 1.0
+    return {
+        "ratio_target": r,
+        "ratio_tol_frac": 0.20,                                   # ±20%
+        "max_parasitic_frac": max(2.0 * (nominal.get("parasitic") or 0.0), 0.01),
+        "max_stress_mpa": _DEFAULT_YIELD_MPA,
+        "min_feature_mm": _PROCESS_FLOOR_MM.get(process, 0.35),   # printability floor
+        "rated_input_stroke_mm": rated_stroke_mm,
+        "require_gate_pass": True,
+        "_auto": True,
+    }
+
+
+def _passes(s: dict, spec: dict) -> tuple[bool, list[str]]:
+    """Does a sample meet ALL requirements? Returns (passed, list of failed-requirement keys)."""
+    fails = []
+    if not s.get("ok"):
+        return False, ["solve"]
+    lo = spec["ratio_target"] * (1.0 - spec["ratio_tol_frac"])
+    hi = spec["ratio_target"] * (1.0 + spec["ratio_tol_frac"])
+    if not (lo <= s["ratio"] <= hi):
+        fails.append("ratio")
+    if s["parasitic"] > spec["max_parasitic_frac"]:
+        fails.append("parasitic")
+    if spec.get("max_stress_mpa") is not None:
+        if s.get("stress_mpa") is None:
+            fails.append("stress")             # fail-closed: stress required but unavailable
+        elif s["stress_mpa"] > spec["max_stress_mpa"]:
+            fails.append("stress")
+    # printability: a perturbed blade thinner than the process floor cuts sub-feature (the
+    # gate's own min_feature check is only WARN-tier — Q-COUPLER-PRINTABLE — so check it here).
+    if (spec.get("min_feature_mm") is not None and s.get("min_thickness") is not None
+            and s["min_thickness"] < spec["min_feature_mm"]):
+        fails.append("min_feature")
+    if spec.get("require_gate_pass") and not s.get("gate_pass", False):
+        fails.append("gate")
+    return (len(fails) == 0), fails
+
+
+def _dist(vals: list[float]) -> dict | None:
+    a = np.array([v for v in vals if v is not None], dtype=float)
+    if a.size == 0:
+        return None
+    return {"mean": float(a.mean()), "std": float(a.std()),
+            "p5": float(np.percentile(a, 5)), "p50": float(np.percentile(a, 50)),
+            "p95": float(np.percentile(a, 95))}
+
+
+def tolerance_analysis(
+    comp: Composition,
+    process: str = "wire_edm",
+    *,
+    n_samples: int = 200,
+    seed: int = 0,
+    spec: dict | None = None,
+    require_gate: bool = True,
+) -> dict[str, Any]:
+    """Monte-Carlo manufacturing-yield analysis. See module docstring.
+
+    Returns a JSON-safe dict::
+
+        {"ok": bool, "process": str, "n_samples": int,
+         "yield_frac": float, "fidelity": "linear-regime estimate",
+         "spec": {...}, "tolerance_3sigma_mm": {"in_plane", "out_of_plane"},
+         "nominal": {"ratio", "parasitic", "stress_mpa"},
+         "distributions": {"ratio"|"parasitic"|"stress_mpa": {mean,std,p5,p50,p95}},
+         "fail_breakdown": {requirement: count},
+         "sensitivity": [{"driver", "metric", "corr"} ...],  # |corr|-ranked
+         "note": str}
+
+    Fail-closed: no input/output or a failed nominal solve → ``ok=False`` + note.
+    """
+    out: dict[str, Any] = {"ok": False, "process": process, "n_samples": 0,
+                           "fidelity": "linear-regime estimate", "note": ""}
+    in_tol, oop_tol = _PROCESS_TOLERANCE_MM.get(process, _PROCESS_TOLERANCE_MM["wire_edm"])
+    out["tolerance_3sigma_mm"] = {"in_plane": in_tol, "out_of_plane": oop_tol}
+
+    # nominal evaluation + rated stroke (fail-closed: unknown module / disconnected /
+    # no modules all raise inside lower_composition_to_model — never let that crash the call).
+    try:
+        lo = lower_composition_to_model(comp)
+    except Exception as exc:  # noqa: BLE001
+        out["note"] = f"cannot lower composition: {exc}"
+        return out
+    if not lo.input_dof or not lo.input_dof[0]:
+        out["note"] = "no input anchor — cannot assess tolerance"
+        return out
+    in_anchor = next((a for a in comp.anchors if a.role == "input"), None)
+    rated = float(getattr(in_anchor, "max_stroke_mm", 0.0)) or 1.0
+    nom = _eval_sample(comp, process, rated, require_gate)
+    if not nom.get("ok"):
+        out["note"] = "nominal linear solve failed — cannot assess tolerance"
+        return out
+    out["nominal"] = {"ratio": nom["ratio"], "parasitic": nom["parasitic"],
+                      "stress_mpa": nom.get("stress_mpa")}
+    # Merge a caller-supplied (possibly PARTIAL) spec over the auto-derived defaults, so a
+    # caller can override just one field (e.g. max_stress_mpa) without a KeyError downstream.
+    derived = _derive_spec(nom, rated, process)
+    if spec is not None:                       # any caller-supplied spec (incl. empty) is explicit
+        derived.update(spec)
+        derived.pop("_auto", None)             # don't leak the internal auto-derive marker
+    spec = derived
+    out["spec"] = spec
+
+    rng = np.random.default_rng(seed)
+    metrics = {"ratio": [], "parasitic": [], "stress_mpa": []}
+    # sensitivity predictors per sample (the perturbation summary)
+    drivers = {"mean_d_thickness": [], "d_oop": [], "std_d_thickness": []}
+    n_pass = 0
+    fail_breakdown: dict[str, int] = {}
+
+    for i in range(n_samples):
+        # Perturb in-plane blade THICKNESS (independent per blade) + the SHARED plate
+        # out-of-plane thickness. length_mm is NOT perturbed: its tolerance sensitivity is
+        # ~10× smaller (±tol on a ~22 mm length is ≪ ±tol on a ~0.5 mm thickness) AND
+        # perturbing it shifts blade endpoints out of snap range, breaking the builder's
+        # snap-connectivity model (an artifact — a monolithic part stays connected).
+        oop_delta = float(np.clip(rng.normal(0.0, oop_tol / 3.0), -oop_tol, oop_tol))
+        t_deltas: list[float] = []
+        min_thickness = float("inf")
+        new_mods = []
+        for m in comp.modules:
+            if m.module_id in _BLADE_MODULE_IDS and m.parameters:
+                p = dict(m.parameters)
+                if "thickness_mm" in p:
+                    dt = float(np.clip(rng.normal(0.0, in_tol / 3.0), -in_tol, in_tol))
+                    p["thickness_mm"] = max(1e-3, p["thickness_mm"] + dt); t_deltas.append(dt)
+                    min_thickness = min(min_thickness, p["thickness_mm"])
+                if "out_of_plane_thickness_mm" in p:
+                    p["out_of_plane_thickness_mm"] = max(1e-3, p["out_of_plane_thickness_mm"] + oop_delta)
+                new_mods.append(dataclasses.replace(m, parameters=p))
+            else:
+                new_mods.append(m)
+        sample_comp = dataclasses.replace(comp, modules=tuple(new_mods))
+        s = _eval_sample(sample_comp, process, rated, require_gate)
+        s["min_thickness"] = min_thickness if min_thickness != float("inf") else None
+        if not s.get("ok"):
+            # a sample whose perturbed geometry can't even be evaluated is scrap — it counts
+            # as a FAILURE in the yield denominator (reviewer High), surfaced as "solve".
+            fail_breakdown["solve"] = fail_breakdown.get("solve", 0) + 1
+            continue
+        metrics["ratio"].append(s["ratio"]); metrics["parasitic"].append(s["parasitic"])
+        metrics["stress_mpa"].append(s.get("stress_mpa"))
+        drivers["mean_d_thickness"].append(float(np.mean(t_deltas)) if t_deltas else 0.0)
+        drivers["d_oop"].append(oop_delta)
+        drivers["std_d_thickness"].append(float(np.std(t_deltas)) if len(t_deltas) > 1 else 0.0)
+        passed, fails = _passes(s, spec)
+        if passed:
+            n_pass += 1
+        for f in fails:
+            fail_breakdown[f] = fail_breakdown.get(f, 0) + 1
+
+    n_solved = len(metrics["ratio"])
+    out["n_samples"] = n_samples           # ALL requested samples = the yield denominator
+    out["n_solved"] = n_solved             # how many produced a usable metric set
+    if n_solved == 0:
+        out["note"] = "no samples solved — cannot assess tolerance"
+        return out
+    out["ok"] = True
+    # yield over ALL requested samples: a sample that fails to solve is scrap, NOT excluded
+    # from the denominator (reviewer High — excluding them inflated the yield).
+    out["yield_frac"] = n_pass / n_samples
+    out["distributions"] = {k: _dist(v) for k, v in metrics.items()}
+    out["fail_breakdown"] = fail_breakdown
+
+    # sensitivity: |Pearson corr| of each driver vs each metric (the asymmetry driver,
+    # std_d_thickness, is the one that surfaces parasitic). Ranked, top entries kept.
+    sens = []
+    for dname, dv in drivers.items():
+        dv_a = np.array(dv)
+        if dv_a.std() < 1e-15:
+            continue
+        for mname, mv in metrics.items():
+            mv_a = np.array([x for x in mv if x is not None], dtype=float)
+            if mv_a.size != dv_a.size or mv_a.std() < 1e-15:
+                continue
+            c = float(np.corrcoef(dv_a, mv_a)[0, 1])
+            if not np.isnan(c):
+                sens.append({"driver": dname, "metric": mname, "corr": c})
+    sens.sort(key=lambda e: -abs(e["corr"]))
+    out["sensitivity"] = sens[:8]
+    out["note"] = "ok"
+    return out

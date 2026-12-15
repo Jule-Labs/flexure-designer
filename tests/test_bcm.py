@@ -1,0 +1,134 @@
+"""Tests for the Beam Constraint Model (BCM) — v1.6."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from flexure_designer.bcm import BcmBeam, bcm_fixed_guided_compliance
+
+
+def test_bcm_fixed_guided_matches_analytical():
+    """BCM fixed-guided compliance must match L³/(12·E·I) within 1%."""
+    L = 60.0
+    EI = 2000.0 * (5.0 * 1.0 ** 3 / 12)  # PETG, t=5 mm, w=1 mm
+    C_bcm = bcm_fixed_guided_compliance(L, EI)
+    C_analytical = L ** 3 / (12 * EI)
+    err = abs(C_bcm - C_analytical) / C_analytical
+    assert err < 0.01, f"BCM error {err:.2%} > 1%"
+
+
+def test_bcm_compliance_matrix_shape():
+    """Normalized and physical compliance matrices must be (3,3) and symmetric."""
+    beam = BcmBeam(length_mm=50, EI_n_mm2=1000)
+    Cn = beam.normalized_compliance_matrix()
+    Cp = beam.physical_compliance_matrix()
+
+    assert Cn.shape == (3, 3)
+    assert Cp.shape == (3, 3)
+
+    # Compliance matrices are symmetric for conservative systems
+    assert np.allclose(Cn, Cn.T)
+
+    # Cross-coupling between transverse force and tip rotation must be non-zero
+    assert Cn[0, 2] > 0
+
+
+def test_bcm_vs_prbm_on_parallel_blade():
+    """BCM and PRBM must agree on a single fixed-guided blade within 5%."""
+    from flexure_designer.prbm import prbm_fixed_guided_compliance
+
+    L = 60.0
+    EI = 2000.0 * (5.0 * 1.0 ** 3 / 12)
+    C_bcm = bcm_fixed_guided_compliance(L, EI)
+    C_prbm = prbm_fixed_guided_compliance(length_mm=L, EI_n_mm2=EI)
+    err = abs(C_bcm - C_prbm) / C_bcm
+    assert err < 0.05, f"BCM vs PRBM disagreement: {err:.2%}"
+
+
+def test_pipeline_bcm_only_on_toy_spec():
+    """BCM as a *validation-only* evaluator must score the toy spec without
+    crashing. BCM-as-primary-scoring is intentionally rejected (validated by
+    ``test_pipeline_bcm_primary_scoring_rejected`` below) since BCM currently
+    treats necks as independent fixed-guided beams in parallel — heuristic,
+    not mechanism-level physics. Once a graph-level BCM solve lands
+    (Phase 2 #9), this gate can be lifted.
+    """
+    from flexure_designer.optimizer import seed_parallel_double_blade
+    from flexure_designer.pipeline import run_pipeline
+    from flexure_designer.spec import (
+        EvaluatorConfig,
+        EvaluatorMethod,
+        PipelineConfig,
+        load_spec,
+    )
+
+    spec = load_spec("tests/fixtures/toy-flexure.yaml")
+    spec.pipeline = PipelineConfig(
+        evaluators=[
+            # FEA does the actual scoring; BCM runs as a validation-only check.
+            EvaluatorConfig(method=EvaluatorMethod.FEA, score_weight=1.0),
+            EvaluatorConfig(
+                method=EvaluatorMethod.BCM,
+                score_weight=0.0,
+                validation_only=True,
+                promote_top_n=1,
+            ),
+        ]
+    )
+    cand = seed_parallel_double_blade(spec)
+    total, results = run_pipeline(cand, spec, is_top_n=True)
+
+    assert math.isfinite(total)
+    methods = {r.method for r in results}
+    assert EvaluatorMethod.BCM in methods, "BCM validation evaluator must run on top_n"
+    assert EvaluatorMethod.FEA in methods, "FEA primary evaluator must run"
+
+
+def test_pipeline_bcm_primary_scoring_accepted_for_real_seed():
+    """Phase 2 #9: BCM-as-primary is now allowed because BCM is a graph-level
+    plane-frame solver (``bcm_mechanism``). Run on a real seeded candidate
+    and verify the pipeline returns finite numbers without raising."""
+    from flexure_designer.optimizer import seed_parallel_double_blade
+    from flexure_designer.pipeline import run_pipeline
+    from flexure_designer.spec import (
+        EvaluatorConfig,
+        EvaluatorMethod,
+        PipelineConfig,
+        load_spec,
+    )
+
+    spec = load_spec("tests/fixtures/toy-flexure.yaml")
+    spec.pipeline = PipelineConfig(
+        evaluators=[EvaluatorConfig(method=EvaluatorMethod.BCM, score_weight=1.0)]
+    )
+    cand = seed_parallel_double_blade(spec)
+    total, results = run_pipeline(cand, spec)
+    assert math.isfinite(total)
+    assert len(results) == 1
+    assert results[0].method == EvaluatorMethod.BCM
+    assert results[0].diagnostics.get("status") == "ok"
+
+
+def test_pipeline_bcm_primary_scoring_degrades_on_degenerate():
+    """A degenerate candidate (no cuts) under BCM-as-primary still fails
+    cleanly — the per-evaluator status reports ``failed`` and the run
+    doesn't crash."""
+    from flexure_designer.encoding import Candidate
+    from flexure_designer.pipeline import run_pipeline
+    from flexure_designer.spec import (
+        EvaluatorConfig,
+        EvaluatorMethod,
+        PipelineConfig,
+        load_spec,
+    )
+
+    spec = load_spec("tests/fixtures/toy-flexure.yaml")
+    spec.pipeline = PipelineConfig(
+        evaluators=[EvaluatorConfig(method=EvaluatorMethod.BCM, score_weight=1.0)]
+    )
+    total, results = run_pipeline(Candidate(cuts=[]), spec)
+    assert len(results) == 1
+    assert results[0].diagnostics.get("status") in {"failed", "exception"}

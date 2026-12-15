@@ -1,0 +1,1026 @@
+{
+  "envelope": {
+    "width_mm": 130,
+    "height_mm": 80
+  },
+  "anchors": [
+    {
+      "id": "mount_1",
+      "role": "mount",
+      "x_mm": 16.25,
+      "y_mm": 0,
+      "force_n": 0,
+      "force_axis": "y",
+      "max_stroke_mm": 0,
+      "motion_axis": "y",
+      "parasitic_budget_mm": 0,
+      "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+      ]
+    },
+    {
+      "id": "mount_2",
+      "role": "mount",
+      "x_mm": 113.75,
+      "y_mm": 0,
+      "force_n": 0,
+      "force_axis": "y",
+      "max_stroke_mm": 0,
+      "motion_axis": "y",
+      "parasitic_budget_mm": 0,
+      "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+      ]
+    },
+    {
+      "id": "moving_rail",
+      "role": "output",
+      "x_mm": 65,
+      "y_mm": 77,
+      "force_n": 0,
+      "force_axis": "y",
+      "max_stroke_mm": 0,
+      "motion_axis": "y",
+      "parasitic_budget_mm": 0.0025,
+      "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+      ]
+    },
+    {
+      "id": "drive",
+      "role": "input",
+      "x_mm": 69,
+      "y_mm": 7.5,
+      "force_n": 5,
+      "force_axis": "y",
+      "max_stroke_mm": 1,
+      "motion_axis": "y",
+      "parasitic_budget_mm": 0,
+      "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "instance_id": "stage_web_1_a",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 27.73,
+      "y_mm": 67.6,
+      "rotation_deg": 0,
+      "parameters": {
+        "length_mm": 4.690500000000004,
+        "thickness_mm": 0.411,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 1, first neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_1_center",
+      "module_id": "rigid_link_straight",
+      "x_mm": 32.420500000000004,
+      "y_mm": 67.6,
+      "rotation_deg": 0,
+      "parameters": {
+        "length_mm": 21.888999999999996,
+        "link_width_mm": 3.35
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 1, center",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_1_b",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 54.3095,
+      "y_mm": 67.6,
+      "rotation_deg": 0,
+      "parameters": {
+        "length_mm": 4.6905,
+        "thickness_mm": 0.411,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 1, second neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_2_a",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 27.73,
+      "y_mm": 72,
+      "rotation_deg": 0,
+      "parameters": {
+        "length_mm": 4.690500000000004,
+        "thickness_mm": 0.411,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 2, first neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_2_center",
+      "module_id": "rigid_link_straight",
+      "x_mm": 32.420500000000004,
+      "y_mm": 72,
+      "rotation_deg": 0,
+      "parameters": {
+        "length_mm": 21.888999999999996,
+        "link_width_mm": 2.68
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 2, center",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_2_b",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 54.3095,
+      "y_mm": 72,
+      "rotation_deg": 0,
+      "parameters": {
+        "length_mm": 4.6905,
+        "thickness_mm": 0.411,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 2, second neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_3_a",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 102.27,
+      "y_mm": 67.6,
+      "rotation_deg": 180,
+      "parameters": {
+        "length_mm": 4.6905,
+        "thickness_mm": 0.411,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 3, first neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_3_center",
+      "module_id": "rigid_link_straight",
+      "x_mm": 97.5795,
+      "y_mm": 67.6,
+      "rotation_deg": 180,
+      "parameters": {
+        "length_mm": 21.888999999999996,
+        "link_width_mm": 2.01
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 3, center",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_3_b",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 75.6905,
+      "y_mm": 67.6,
+      "rotation_deg": 180,
+      "parameters": {
+        "length_mm": 4.6905,
+        "thickness_mm": 0.411,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 3, second neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_4_a",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 102.27,
+      "y_mm": 72,
+      "rotation_deg": 180,
+      "parameters": {
+        "length_mm": 4.6905,
+        "thickness_mm": 0.411,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 4, first neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_4_center",
+      "module_id": "rigid_link_straight",
+      "x_mm": 97.5795,
+      "y_mm": 72,
+      "rotation_deg": 180,
+      "parameters": {
+        "length_mm": 21.888999999999996,
+        "link_width_mm": 2.68
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 4, center",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_4_b",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 75.6905,
+      "y_mm": 72,
+      "rotation_deg": 180,
+      "parameters": {
+        "length_mm": 4.6905,
+        "thickness_mm": 0.411,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to rail blade 4, second neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_5_a",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 118.405,
+      "y_mm": 5,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 0.7999999999999998,
+        "thickness_mm": 0.22,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to right input arm blade 5, first neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_5_center",
+      "module_id": "rigid_link_straight",
+      "x_mm": 118.405,
+      "y_mm": 5.8,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 2.7,
+        "link_width_mm": 1.4620000000000004
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to right input arm blade 5, center",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_5_b",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 118.405,
+      "y_mm": 8.5,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 0.8000000000000007,
+        "thickness_mm": 0.22,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to right input arm blade 5, second neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_6_a",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 93.02,
+      "y_mm": 62,
+      "rotation_deg": -90,
+      "parameters": {
+        "length_mm": 0.7999999999999972,
+        "thickness_mm": 0.22,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to right output arm blade 6, first neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_6_center",
+      "module_id": "rigid_link_straight",
+      "x_mm": 93.02,
+      "y_mm": 61.2,
+      "rotation_deg": -90,
+      "parameters": {
+        "length_mm": 1.4000000000000057,
+        "link_width_mm": 1.02
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to right output arm blade 6, center",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_6_b",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 93.02,
+      "y_mm": 59.8,
+      "rotation_deg": -90,
+      "parameters": {
+        "length_mm": 0.7999999999999972,
+        "thickness_mm": 0.22,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Base to right output arm blade 6, second neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_7_a",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 121.8,
+      "y_mm": 13.3,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 6.254999999999999,
+        "thickness_mm": 0.26,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right input arm to right output arm blade 7, first neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_7_center",
+      "module_id": "rigid_link_straight",
+      "x_mm": 121.8,
+      "y_mm": 19.555,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 29.189999999999998,
+        "link_width_mm": 3.35
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right input arm to right output arm blade 7, center",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_7_b",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 121.8,
+      "y_mm": 48.745,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 6.255000000000003,
+        "thickness_mm": 0.26,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right input arm to right output arm blade 7, second neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_8_a",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 68.5,
+      "y_mm": 59,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 1.1400000000000006,
+        "thickness_mm": 0.3499999999999999,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right output arm to rail blade 8, first neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_8_center",
+      "module_id": "rigid_link_straight",
+      "x_mm": 68.5,
+      "y_mm": 60.14,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 5.319999999999993,
+        "link_width_mm": 2.5839999999999983
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right output arm to rail blade 8, center",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_web_8_b",
+      "module_id": "fixed_guided_blade",
+      "x_mm": 68.5,
+      "y_mm": 65.46,
+      "rotation_deg": 90,
+      "parameters": {
+        "length_mm": 1.1400000000000006,
+        "thickness_mm": 0.3499999999999999,
+        "out_of_plane_thickness_mm": 12,
+        "material": "spring_steel"
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right output arm to rail blade 8, second neck",
+      "extra_snap_points": []
+    },
+    {
+      "instance_id": "stage_base_1",
+      "module_id": "rigid_island",
+      "x_mm": 65,
+      "y_mm": 2.5,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 130,
+        "height_mm": 5
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Fixed frame 1",
+      "extra_snap_points": [
+        {
+          "id": "web_5_a",
+          "local_x_mm": 53.405,
+          "local_y_mm": 2.5,
+          "region_id": "body"
+        },
+        {
+          "id": "mount_1",
+          "local_x_mm": -48.75,
+          "local_y_mm": -2.5,
+          "region_id": "body"
+        },
+        {
+          "id": "mount_2",
+          "local_x_mm": 48.75,
+          "local_y_mm": -2.5,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_1_2",
+          "local_x_mm": -62,
+          "local_y_mm": 0,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_1_4",
+          "local_x_mm": 62,
+          "local_y_mm": 0,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_base_2",
+      "module_id": "rigid_island",
+      "x_mm": 3,
+      "y_mm": 36.5,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 6,
+        "height_mm": 73
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Fixed frame 2",
+      "extra_snap_points": [
+        {
+          "id": "joint_1_2",
+          "local_x_mm": 0,
+          "local_y_mm": -34,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_2_3",
+          "local_x_mm": 0,
+          "local_y_mm": 31,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_base_3",
+      "module_id": "rigid_island",
+      "x_mm": 13.865000000000002,
+      "y_mm": 67.5,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 27.730000000000004,
+        "height_mm": 11
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Fixed frame 3",
+      "extra_snap_points": [
+        {
+          "id": "web_1_a",
+          "local_x_mm": 13.864999999999998,
+          "local_y_mm": 0.09999999999999432,
+          "region_id": "body"
+        },
+        {
+          "id": "web_2_a",
+          "local_x_mm": 13.864999999999998,
+          "local_y_mm": 4.5,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_2_3",
+          "local_x_mm": -10.865000000000002,
+          "local_y_mm": 0,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_base_4",
+      "module_id": "rigid_island",
+      "x_mm": 127,
+      "y_mm": 36.5,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 6,
+        "height_mm": 73
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Fixed frame 4",
+      "extra_snap_points": [
+        {
+          "id": "joint_1_4",
+          "local_x_mm": 0,
+          "local_y_mm": -34,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_4_5",
+          "local_x_mm": 0,
+          "local_y_mm": 31,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_4_6",
+          "local_x_mm": 0,
+          "local_y_mm": 27.5,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_base_5",
+      "module_id": "rigid_island",
+      "x_mm": 116.13499999999998,
+      "y_mm": 67.5,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 27.730000000000004,
+        "height_mm": 11
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Fixed frame 5",
+      "extra_snap_points": [
+        {
+          "id": "web_3_a",
+          "local_x_mm": -13.86499999999998,
+          "local_y_mm": 0.09999999999999432,
+          "region_id": "body"
+        },
+        {
+          "id": "web_4_a",
+          "local_x_mm": -13.86499999999998,
+          "local_y_mm": 4.5,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_4_5",
+          "local_x_mm": 10.865000000000023,
+          "local_y_mm": 0,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_base_6",
+      "module_id": "rigid_island",
+      "x_mm": 110.81,
+      "y_mm": 64,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 38.379999999999995,
+        "height_mm": 4
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Fixed frame 6",
+      "extra_snap_points": [
+        {
+          "id": "web_6_a",
+          "local_x_mm": -17.790000000000006,
+          "local_y_mm": -2,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_4_6",
+          "local_x_mm": 16.189999999999998,
+          "local_y_mm": 0,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_rail_1",
+      "module_id": "rigid_island",
+      "x_mm": 65,
+      "y_mm": 77,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 130,
+        "height_mm": 6
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Moving rail 1",
+      "extra_snap_points": [
+        {
+          "id": "moving_rail",
+          "local_x_mm": 0,
+          "local_y_mm": 0,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_rail_2",
+      "module_id": "rigid_island",
+      "x_mm": 65,
+      "y_mm": 70.3,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 12,
+        "height_mm": 7.400000000000006
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Moving rail 2",
+      "extra_snap_points": [
+        {
+          "id": "web_1_b",
+          "local_x_mm": -6,
+          "local_y_mm": -2.700000000000003,
+          "region_id": "body"
+        },
+        {
+          "id": "web_2_b",
+          "local_x_mm": -6,
+          "local_y_mm": 1.7000000000000028,
+          "region_id": "body"
+        },
+        {
+          "id": "web_3_b",
+          "local_x_mm": 6,
+          "local_y_mm": -2.700000000000003,
+          "region_id": "body"
+        },
+        {
+          "id": "web_4_b",
+          "local_x_mm": 6,
+          "local_y_mm": 1.7000000000000028,
+          "region_id": "body"
+        },
+        {
+          "id": "web_8_b",
+          "local_x_mm": 3.5,
+          "local_y_mm": -3.700000000000003,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_right_input_arm_1",
+      "module_id": "rigid_island",
+      "x_mm": 94.75,
+      "y_mm": 11.300000000000002,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 55.5,
+        "height_mm": 4
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right input arm 1",
+      "extra_snap_points": [
+        {
+          "id": "web_5_b",
+          "local_x_mm": 23.655,
+          "local_y_mm": -2.0000000000000018,
+          "region_id": "body"
+        },
+        {
+          "id": "web_7_a",
+          "local_x_mm": 27.049999999999997,
+          "local_y_mm": 1.9999999999999982,
+          "region_id": "body"
+        },
+        {
+          "id": "joint_1_2",
+          "local_x_mm": -25.75,
+          "local_y_mm": -2.0000000000000018,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_right_input_arm_2",
+      "module_id": "rigid_island",
+      "x_mm": 69,
+      "y_mm": 7.8999999999999995,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 4,
+        "height_mm": 2.8000000000000007
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right input arm 2",
+      "extra_snap_points": [
+        {
+          "id": "drive",
+          "local_x_mm": 0,
+          "local_y_mm": -0.39999999999999947,
+          "region_id": "body"
+        }
+      ]
+    },
+    {
+      "instance_id": "stage_right_output_arm_1",
+      "module_id": "rigid_island",
+      "x_mm": 95.15,
+      "y_mm": 57,
+      "rotation_deg": 0,
+      "parameters": {
+        "width_mm": 54.7,
+        "height_mm": 4
+      },
+      "sign_flip": false,
+      "mirror_x": false,
+      "label": "Right output arm",
+      "extra_snap_points": [
+        {
+          "id": "web_6_b",
+          "local_x_mm": -2.1300000000000097,
+          "local_y_mm": 2,
+          "region_id": "body"
+        },
+        {
+          "id": "web_7_b",
+          "local_x_mm": 26.64999999999999,
+          "local_y_mm": -2,
+          "region_id": "body"
+        },
+        {
+          "id": "web_8_a",
+          "local_x_mm": -26.650000000000006,
+          "local_y_mm": 2,
+          "region_id": "body"
+        }
+      ]
+    }
+  ],
+  "connections": [],
+  "groups": [
+    {
+      "id": "stage_web_1",
+      "label": "Base to rail blade 1",
+      "instance_ids": [
+        "stage_web_1_a",
+        "stage_web_1_center",
+        "stage_web_1_b"
+      ]
+    },
+    {
+      "id": "stage_web_2",
+      "label": "Base to rail blade 2",
+      "instance_ids": [
+        "stage_web_2_a",
+        "stage_web_2_center",
+        "stage_web_2_b"
+      ]
+    },
+    {
+      "id": "stage_web_3",
+      "label": "Base to rail blade 3",
+      "instance_ids": [
+        "stage_web_3_a",
+        "stage_web_3_center",
+        "stage_web_3_b"
+      ]
+    },
+    {
+      "id": "stage_web_4",
+      "label": "Base to rail blade 4",
+      "instance_ids": [
+        "stage_web_4_a",
+        "stage_web_4_center",
+        "stage_web_4_b"
+      ]
+    },
+    {
+      "id": "stage_web_5",
+      "label": "Base to right input arm blade 5",
+      "instance_ids": [
+        "stage_web_5_a",
+        "stage_web_5_center",
+        "stage_web_5_b"
+      ]
+    },
+    {
+      "id": "stage_web_6",
+      "label": "Base to right output arm blade 6",
+      "instance_ids": [
+        "stage_web_6_a",
+        "stage_web_6_center",
+        "stage_web_6_b"
+      ]
+    },
+    {
+      "id": "stage_web_7",
+      "label": "Right input arm to right output arm blade 7",
+      "instance_ids": [
+        "stage_web_7_a",
+        "stage_web_7_center",
+        "stage_web_7_b"
+      ]
+    },
+    {
+      "id": "stage_web_8",
+      "label": "Right output arm to rail blade 8",
+      "instance_ids": [
+        "stage_web_8_a",
+        "stage_web_8_center",
+        "stage_web_8_b"
+      ]
+    },
+    {
+      "id": "stage_base",
+      "label": "Fixed frame",
+      "instance_ids": [
+        "stage_base_1",
+        "stage_base_2",
+        "stage_base_3",
+        "stage_base_4",
+        "stage_base_5",
+        "stage_base_6"
+      ]
+    },
+    {
+      "id": "stage_rail",
+      "label": "Moving rail",
+      "instance_ids": [
+        "stage_rail_1",
+        "stage_rail_2"
+      ]
+    },
+    {
+      "id": "stage_right_input_arm",
+      "label": "Right input arm",
+      "instance_ids": [
+        "stage_right_input_arm_1",
+        "stage_right_input_arm_2"
+      ]
+    }
+  ],
+  "mounting_holes": [],
+  "label": "Moving stage \u00b7 Single",
+  "snap_tolerance_mm": 0.05,
+  "input_stroke_tolerance_frac": 0.05,
+  "flexure_tuning": {
+    "settings": {
+      "objective": "travel",
+      "stroke": 0.1,
+      "ratio": 1,
+      "min_web": 0.2,
+      "range_pct": 25,
+      "locked": [
+        "stage_web_1_a",
+        "stage_web_1_b"
+      ],
+      "simpleModel": false,
+      "plateSearch": true
+    },
+    "link": {
+      "spec": {
+        "width": 130,
+        "height": 80,
+        "fixed": "bottom",
+        "family": "auto",
+        "orientation": "standard",
+        "input_angle": 0,
+        "return_angle": 0,
+        "pair_path": "straight",
+        "crank_direction": "inward",
+        "pair_seats": "direct",
+        "stack_angle": 45,
+        "max_stack_side": 0,
+        "mismatch_pct": 0,
+        "guidance": "auto",
+        "drive": "external",
+        "depth": 12,
+        "stroke": 1,
+        "ratio": 20,
+        "tolerance": 10,
+        "min_web": 0.2,
+        "max_force": 5,
+        "max_drift": 5,
+        "max_input_drift": 5,
+        "max_stress": 750,
+        "min_cross": 5,
+        "min_rotation": 0,
+        "min_z": 0.5,
+        "max_tilt": 100,
+        "max_bow": 1,
+        "max_spread": 0,
+        "max_seat_skew": 0,
+        "stack_length": 10,
+        "stack_width": 6,
+        "stack_k": 40000,
+        "preload": 20
+      },
+      "id": "0a40d81f67ac5c3e1f67",
+      "stock": true,
+      "kerf": 0.25
+    },
+    "coupled": [
+      [
+        "stage_web_1_a",
+        "stage_web_1_b"
+      ],
+      [
+        "stage_web_2_a",
+        "stage_web_2_b"
+      ],
+      [
+        "stage_web_3_a",
+        "stage_web_3_b"
+      ],
+      [
+        "stage_web_4_a",
+        "stage_web_4_b"
+      ],
+      [
+        "stage_web_5_a",
+        "stage_web_5_b"
+      ],
+      [
+        "stage_web_6_a",
+        "stage_web_6_b"
+      ],
+      [
+        "stage_web_7_a",
+        "stage_web_7_b"
+      ],
+      [
+        "stage_web_8_a",
+        "stage_web_8_b"
+      ]
+    ]
+  }
+}
