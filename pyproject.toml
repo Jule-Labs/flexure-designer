@@ -55,6 +55,8 @@ packages = ["src/flexure_designer", "src/flexure_designer_gen3", "src/flexure_de
 "scripts/run_gen3_wli_v0.py" = "flexure_designer_gen3/_helpers/run_gen3_wli_v0.py"
 "scripts/run_tree_proposer.py" = "flexure_designer_gen3/_helpers/run_tree_proposer.py"
 "scripts/audit_geometric_crossings.py" = "flexure_designer_gen3/_helpers/audit_geometric_crossings.py"
+"docs/experiments/artifacts/manufacturability-corpus" = "flexure_designer_gen3/builder/_fixtures/docs/experiments/artifacts/manufacturability-corpus"
+"docs/experiments/artifacts/proposer-gym-fixtures" = "flexure_designer_gen3/builder/_fixtures/docs/experiments/artifacts/proposer-gym-fixtures"
 
 [tool.ruff]
 line-length = 100

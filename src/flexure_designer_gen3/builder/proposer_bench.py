@@ -117,7 +117,7 @@ _BENCH_V1: tuple[BenchGoal, ...] = (
         tier="T2",
         goal_text=_T2_PRINTABLE_100X,
         target_ratio=100.0,
-        known_winner="runs_gen3/.compositions/p9_wli_100x_printable/rescue_tree.json",
+        known_winner="docs/experiments/artifacts/proposer-gym-fixtures/p9_100x_printable_winner.json",
         notes="0/48 today. First real climb. Winner controller-derived.",
     ),
     BenchGoal(
@@ -128,7 +128,7 @@ _BENCH_V1: tuple[BenchGoal, ...] = (
         envelope_wh_mm=(220.0, 120.0),
         dual_z_gain=0.01,
         min_f1_hz=300.0,
-        known_winner="runs_gen3/.compositions/p11_wli_2dof_mirrored_manufacturable.json",
+        known_winner="docs/experiments/artifacts/proposer-gym-fixtures/p11_2dof_mirrored_winner.json",
         notes="0/48 today. Second climb. Winner controller-derived (p11).",
     ),
 )
@@ -184,8 +184,8 @@ def bench_goal_extra_guidance(goal: BenchGoal) -> str | None:
 # measures whether a related example helps the proposer GENERALISE, vs. the
 # leaked own-winner few-shot which only measures replication.
 _HOLDOUT_WINNER: dict[str, str] = {
-    "T2_printable_100x": "runs_gen3/.compositions/p11_wli_2dof_mirrored_manufacturable.json",
-    "T3_mirrored_2dof_100x": "runs_gen3/.compositions/p9_wli_100x_printable/rescue_tree.json",
+    "T2_printable_100x": "docs/experiments/artifacts/proposer-gym-fixtures/p11_2dof_mirrored_winner.json",
+    "T3_mirrored_2dof_100x": "docs/experiments/artifacts/proposer-gym-fixtures/p9_100x_printable_winner.json",
 }
 
 
@@ -205,7 +205,9 @@ def bench_goal_fewshot(
     import json  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
-    root = Path(repo_root) if repo_root else Path(__file__).resolve().parents[3]
+    packaged = Path(__file__).with_name("_fixtures")
+    default_root = packaged if packaged.is_dir() else Path(__file__).resolve().parents[3]
+    root = Path(repo_root) if repo_root else default_root
     try:
         data = json.loads((root / winner).read_text())
     except Exception:

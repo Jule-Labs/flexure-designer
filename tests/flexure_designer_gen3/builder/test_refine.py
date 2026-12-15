@@ -10,26 +10,16 @@ from __future__ import annotations
 import copy
 import json
 import math
-import os
+from pathlib import Path
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Fixture: load builder_test_1_v2.json from the repo root.
-# ---------------------------------------------------------------------------
-
-_REPO_ROOT = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "..")
-)
-_TEST_JSON = os.path.join(_REPO_ROOT, "builder_test_1_v2.json")
+_TEST_JSON = Path(__file__).with_name("fixtures") / "linked_blades.json"
 
 
 @pytest.fixture(scope="module")
 def comp_dict():
-    if not os.path.exists(_TEST_JSON):
-        pytest.skip(f"builder_test_1_v2.json absent at {_TEST_JSON}")
-    with open(_TEST_JSON) as f:
-        return json.load(f)
+    return json.loads(_TEST_JSON.read_text())
 
 
 # ---------------------------------------------------------------------------
@@ -90,23 +80,22 @@ def test_build_attachment_map_large_capture_geq_small_capture(comp_dict):
 # 2. repair with frozen attachments
 # ---------------------------------------------------------------------------
 
+def _blade_attachments(att):
+    """Select an island targeted by a blade, excluding anchors on blade ends."""
+    ends = {k: v for k, v in att.items() if k[0].startswith("fixed_guided_blade_")
+            and v.startswith("rigid_island_")}
+    assert ends, "expected blade ends attached to a rigid island in the fixture"
+    island_id = min(ref.split(".")[0] for ref in ends.values())
+    return island_id, {k: v for k, v in ends.items() if v.startswith(island_id + ".")}
+
+
 def test_repair_frozen_blades_follow_island(comp_dict):
     """Move one island +3 mm in x; repair with frozen map → attached blades follow."""
     from flexure_designer_gen3.builder.repair import build_attachment_map, repair
 
     # Pick the first rigid_island module that appears in the attachment map as a target.
     att = build_attachment_map(comp_dict, capture=2.5)
-    target_islands: set[str] = set()
-    for key, ref in att.items():
-        target_islands.add(ref.split(".")[0])
-
-    assert target_islands, "no rigid_island appears as a frozen target in the fixture"
-    island_id = sorted(target_islands)[0]
-
-    # Find which blade ends are frozen to this island.
-    frozen_ends = {k: v for k, v in att.items() if v.startswith(island_id + ".")}
-    if not frozen_ends:
-        pytest.skip(f"No frozen connector ends on island {island_id}")
+    island_id, frozen_ends = _blade_attachments(att)
 
     # Move the island +3 mm in x.
     d2 = copy.deepcopy(comp_dict)
@@ -127,8 +116,6 @@ def test_repair_frozen_blades_follow_island(comp_dict):
 
     for (mid, port_name), target_ref in frozen_ends.items():
         connector_end_ref = f"{mid}.{port_name}"
-        if connector_end_ref not in worlds or target_ref not in worlds:
-            continue  # skip if resolution fails (may not be present post-move)
         cx, cy = worlds[connector_end_ref]
         tx, ty = worlds[target_ref]
         gap = math.hypot(cx - tx, cy - ty)
@@ -146,17 +133,7 @@ def test_repair_frozen_does_not_snap_to_wrong_neighbor(comp_dict):
     from flexure_designer_gen3.builder.connectivity import resolve_all_port_worlds
 
     att = build_attachment_map(comp_dict, capture=2.5)
-    target_islands: set[str] = set()
-    for ref in att.values():
-        target_islands.add(ref.split(".")[0])
-    if not target_islands:
-        pytest.skip("no islands in attachment map")
-
-    island_id = sorted(target_islands)[0]
-    frozen_ends = {k: v for k, v in att.items()
-                   if k[0] != "anchor" and v.startswith(island_id + ".")}
-    if not frozen_ends:
-        pytest.skip(f"no frozen connector ends on island {island_id}")
+    island_id, frozen_ends = _blade_attachments(att)
 
     # Move island +3 mm
     d2 = copy.deepcopy(comp_dict)
@@ -174,8 +151,6 @@ def test_repair_frozen_does_not_snap_to_wrong_neighbor(comp_dict):
     # not any other rigid port.
     for (mid, port_name), expected_ref in frozen_ends.items():
         connector_ref = f"{mid}.{port_name}"
-        if connector_ref not in worlds or expected_ref not in worlds:
-            continue
         cx, cy = worlds[connector_ref]
         tx, ty = worlds[expected_ref]
         gap_to_target = math.hypot(cx - tx, cy - ty)
@@ -309,13 +284,8 @@ def test_refine_keeps_snap_points_on_island_bodies():
     hanging in the air') — the analysis-only spoke still tied it rigidly, so
     the solver rewarded an unbuildable mechanism. Snap locals must stay
     within the island rectangle."""
-    import json, pathlib
-    fixture = pathlib.Path("builder_test_1_v2.json")
-    if not fixture.exists():
-        import pytest
-        pytest.skip("user fixture not present")
     from flexure_designer_gen3.builder.refine import refine_composition
-    d = json.load(open(fixture))
+    d = json.loads(_TEST_JSON.read_text())
     refined, rep = refine_composition(d, target_ratio=12.0, budget_evals=120,
                                       log=lambda s: None)
     for m in refined["modules"]:

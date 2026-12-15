@@ -10,6 +10,8 @@ import flexure_designer_next.problem
 from flexure_designer_gen3 import server
 from flexure_designer_gen3.builder.indexer import Request
 from flexure_designer_gen3.builder.indexer_plate import FAMILIES, recorded
+from flexure_designer_gen3.builder.manufacturability_corpus import load_corpus
+from flexure_designer_gen3.builder.proposer_bench import bench_goal_fewshot, load_bench
 
 
 def main():
@@ -18,6 +20,10 @@ def main():
     assert server.app.version == version("flexure-designer")
     for helper in ("run_gen3_wli_v0", "run_tree_proposer", "audit_geometric_crossings"):
         assert (server._BUNDLED / (helper + ".py")).is_file()
+    assert len(load_corpus()) >= 3
+    for goal in load_bench():
+        if goal.known_winner:
+            assert bench_goal_fewshot(goal) and bench_goal_fewshot(goal, holdout=True)
     for family in FAMILIES:
         result = recorded(Request(family=family))
         assert result is not None, f"Missing or incompatible plate data for {family}"

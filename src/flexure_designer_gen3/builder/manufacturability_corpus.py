@@ -5,7 +5,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[3]
+_PACKAGED = Path(__file__).with_name("_fixtures")
+_ROOT = _PACKAGED if _PACKAGED.is_dir() else Path(__file__).resolve().parents[3]
 _MANIFEST = _ROOT / "docs/experiments/artifacts/manufacturability-corpus/corpus.json"
 
 
