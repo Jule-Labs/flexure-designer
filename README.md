@@ -38,6 +38,10 @@ Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **P
 - [Roberts straight-line linkage for 3 mm 6061 sheet](examples/roberts-straight-line-3mm-6061.flexure.json): a four-notch Roberts linkage after Stojiljković et al. 2025. Open it with **Project**. Predicted only, not yet cut or measured.
 - [Indexer for 2 or 3 mm 6061 sheet](examples/indexer-2-3mm-6061.flexure.json): the wide indexer resized to 0.6 mm leaves for laser cutting. Open it with **Project**, then **Check these dimensions** in **Force & travel** for each sheet. Beam check only: the plate check refuses this outline. Predicted only, not yet cut or measured.
 
+### Experimental PETG examples
+
+Open the [parallel guide](examples/printed-parallel-guide-petg.flexure.json), [serpentine spring](examples/printed-serpentine-spring-petg.flexure.json) or [cross-spring pivot](examples/printed-cross-pivot-petg.flexure.json) with **Project**. The guide and spring use 10 mm deep blades, outside the 1–6 mm range validated for those modules. These simulations do not establish printed strength or fatigue life.
+
 ## License
 
 Flexure Designer is distributed under [GNU GPL version 3](LICENSE). Dependencies retain their own licenses. See [third-party notes](THIRD_PARTY.md).
