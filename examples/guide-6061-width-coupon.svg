@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="30mm" viewBox="0 0 60 30">
+  <title>Nominal 60 × 30 mm web coupon for the 6061 guide</title>
+  <desc>Four closed slots leave horizontal webs of 0.5, 0.6 and 0.8 mm from top to bottom. No kerf compensation.</desc>
+  <g fill="none" stroke="#000" stroke-width="0.01">
+    <path d="M5 6 H55 V10 H5 Z"/>
+    <path d="M5 10.5 H55 V14.5 H5 Z"/>
+    <path d="M5 15.1 H55 V19.1 H5 Z"/>
+    <path d="M5 19.9 H55 V23.9 H5 Z"/>
+    <path d="M0 0 H60 V30 H0 Z"/>
+  </g>
+</svg>

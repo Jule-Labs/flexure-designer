@@ -628,7 +628,7 @@ def frame_held_ground_nodes(points, conn, comp, mount_anchors, polygon,
 
 
 def verify_realized_graded(comp, process: str, *, spec: FlexureMeshSpec, target_ratio=None,
-                           fixed_area: bool = False, ground: str = GROUND_MOUNT_DISCS):
+                           fixed_area: bool = False, ground: str = GROUND_MOUNT_DISCS, material=None):
     """The ``flexure_mesh`` branch of ``realized_fea.verify_realized`` (same gates, same verdict type).
 
     Gates: 1 acquire geometry, 1b fixed-area, 2 mesh (graded), 3 patches, 4 solve, 5 kinematic validity
@@ -735,7 +735,7 @@ def verify_realized_graded(comp, process: str, *, spec: FlexureMeshSpec, target_
 
     # --- Gate 4: solve (one factorisation, two load directions) ----------------------------------
     try:
-        material = rf._DEFAULT_MATERIAL
+        material = material or rf._DEFAULT_MATERIAL
         K = assemble_stiffness(points, conn, material.D, material.thickness)
         fac = _Factor(K, mount_idx)
         ia_axis, oa_axis = ia.force_axis, oa.motion_axis

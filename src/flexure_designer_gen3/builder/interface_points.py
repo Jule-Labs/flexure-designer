@@ -19,6 +19,7 @@ from flexure_designer_gen3.builder.composition import (
     MountingHole,
     composition_to_dict,
 )
+from flexure_designer_gen3.builder.fabrication import _PROCESS_FLOOR_MM
 from flexure_designer_gen3.builder.freeform_seed import evaluate
 from flexure_designer_gen3.builder.manufacturability_gate import (
     _attached_pairs,
@@ -461,7 +462,10 @@ def _distinct(results: list[_Evaluation]) -> list[_Evaluation]:
 
 
 def _usable_outline(
-    comp: Composition, envelope: Geometry, obstacles: tuple[Geometry, ...]
+    comp: Composition,
+    envelope: Geometry,
+    obstacles: tuple[Geometry, ...],
+    process: str = "wire_edm",
 ) -> Geometry:
     assembly = render_members(comp)
     outline = assembly.union
@@ -489,7 +493,7 @@ def _usable_outline(
     # routing and stock checks belong to the separate fabrication workflow.
     ctx = _GateContext(
         comp=comp,
-        process="wire_edm",
+        process=process,
         assembly=assembly,
         attached=_attached_pairs(comp),
         contact_regions=_contact_regions(comp),
@@ -525,18 +529,28 @@ def search(req: PointBrief) -> dict:
         for arm, thickness, depth in sizes:
             if solved >= _MAX_SOLVES:
                 break
+            if thickness < _PROCESS_FLOOR_MM[req.process]:
+                continue
+            depth = req.stock_depth_mm or depth
             size = arm, thickness, depth
             trial = layout.points, size
             if trial in attempted:
                 continue
             attempted.add(trial)
             try:
-                comp = layout.build(arm=arm, thickness=thickness, depth=depth, stroke=req.stroke)
+                comp = layout.build(
+                    arm=arm,
+                    thickness=thickness,
+                    depth=depth,
+                    stroke=req.stroke,
+                    laser=req.process == "laser",
+                    material_id=req.material_id,
+                )
                 comp = replace(comp, mounting_holes=holes)
                 key = layout.points, arm, thickness
                 if key not in geometries:
                     geometries[key] = None
-                    geometries[key] = _usable_outline(comp, envelope, obstacles)
+                    geometries[key] = _usable_outline(comp, envelope, obstacles, req.process)
                 outline = geometries[key]
                 if outline is None:
                     continue

@@ -32,7 +32,7 @@ import sys
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
@@ -3086,17 +3086,17 @@ def _rotate_translate_rings(rings: list, world_x: float, world_y: float,
 
 
 @app.post("/api/builder/validate")
-def builder_validate(body: dict) -> dict:
+def builder_validate(body: dict, process: Literal["wire_edm", "fdm", "laser"] = "wire_edm") -> dict:
     try:
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    result = _builder_audit(comp)
+    result = _builder_audit(comp, process=process)
     return _builder_audit_to_dict(result)
 
 
 @app.post("/api/builder/manufacturability_overlay")
-def builder_manufacturability_overlay(body: dict):
+def builder_manufacturability_overlay(body: dict, process: Literal["wire_edm", "fdm", "laser"] = "wire_edm"):
     """Annotated SVG of the manufacturability-gate failures for a composition,
     or HTTP 204 when the gate passes (no overlay)."""
     # ``Response`` is already imported at module scope (from fastapi.responses).
@@ -3106,7 +3106,7 @@ def builder_manufacturability_overlay(body: dict):
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
     try:
         from flexure_designer_gen3.builder.manufacturability_gate import gate_manufacturability  # noqa: PLC0415
-        res = gate_manufacturability(comp, process="wire_edm", make_overlay=True)
+        res = gate_manufacturability(comp, process=process, make_overlay=True)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"manufacturability gate failed: {e}")
     if res.overlay_svg is None:
@@ -3723,13 +3723,13 @@ async def builder_plate_ratio(body: dict) -> dict:
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
     process = str(body.get("process", "wire_edm"))
-    if process not in ("wire_edm", "fdm"):
+    if process not in ("wire_edm", "fdm", "laser"):
         process = "wire_edm"
     out: dict = {"ok": False, "process": process, "beam_ratio": None, "plate_ratio": None,
                  "difference_pct": None, "reason": None, "gate_warning": None, "notes": [],
                  "wall_seconds": None}
     try:
-        ad = _builder_audit_to_dict(_builder_audit(comp))
+        ad = _builder_audit_to_dict(_builder_audit(comp, process=process))
         if ad.get("coupled_converged") is True and ad.get("coupled_signed_ratio") is not None:
             out["beam_ratio"] = float(ad["coupled_signed_ratio"])
         else:
@@ -3788,7 +3788,7 @@ async def builder_realized_deformation(body: dict) -> dict:
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
     process = str(body.get("process", "wire_edm"))
-    if process not in ("wire_edm", "fdm"):
+    if process not in ("wire_edm", "fdm", "laser"):
         process = "wire_edm"
     return _rd(comp, process)
 
@@ -3803,10 +3803,10 @@ def _builder_fab_geometry(comp, technique: str):
         return _builder_refine_for_fdm(comp)
     if technique == "wire_edm":
         return _builder_refine_for_wire_edm(comp)
-    if technique in ("slot_plate_fdm", "slot_plate_edm"):
+    if technique in ("slot_plate_fdm", "slot_plate_edm", "slot_plate_laser"):
         from flexure_designer_gen3.builder.fabrication import refine_slot_plate
 
-        process = "fdm" if technique == "slot_plate_fdm" else "wire_edm"
+        process = "wire_edm" if technique == "slot_plate_edm" else technique.removeprefix("slot_plate_")
         try:
             geom, report = refine_slot_plate(comp, process=process)
         except ValueError as exc:

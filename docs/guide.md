@@ -152,6 +152,10 @@ Try **Internal piezo** to model an expanding and contracting stack between two s
 
 ## Try a point design
 
+Open the [3 mm aluminum guide](http://127.0.0.1:8078/studio?example=aluminum) or load its [saved brief](../examples/guide-6061-laser.flexure.json). **Stock & process** selects spring steel or 6061-T6 aluminum, wire EDM or laser cutting, and an optional fixed sheet thickness. Clear the thickness to search available depths. Older briefs default to steel and wire EDM. When changing materials, review the stress limit under **Performance limits**.
+
+Laser cutting uses an assumed 0.6 mm minimum web and slot. The outline has no kerf compensation. See the [steel comparison, width coupon and measurement protocol](experiments/2026-12-17-guide-stock.md).
+
 Open [Point design](http://127.0.0.1:8078/studio), or compare the compact [folded 10:1](http://127.0.0.1:8078/studio?example=folded10) and [folded 15:1](http://127.0.0.1:8078/studio?example=folded15) presets with the [straight 10:1](http://127.0.0.1:8078/studio?example=10to1) and [straight 15:1](http://127.0.0.1:8078/studio?example=15to1) references.
 
 1. Choose **Design for me** above the blank plate. Studio uses the envelope, axis, stroke, ratio and performance limits to place both motion ports and supports, compare layouts and size the mechanism. Try the default 15:1 target first.

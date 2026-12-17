@@ -552,3 +552,5 @@ h2 { font-size: 14px; line-height: 1.25; font-weight: 730; letter-spacing: -.017
   .geometry .anchor-text, .geometry .dimension-text { font-size: calc(.85 * var(--label)); }
   .sketch-toolbar .primary { margin-left: 0; }
 }
+
+.stock-note { display: block; color: var(--muted); font-size: 11px; line-height: 1.45; }

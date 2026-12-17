@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from itertools import islice, zip_longest
 
 from flexure_designer_gen3.builder.export import composition_outline
+from flexure_designer_gen3.builder.fabrication import _PROCESS_FLOOR_MM
 from flexure_designer_gen3.builder.lowering import compliant_body_model
 from flexure_designer_gen3.builder.point_layout import Layout, Point, Points
 from flexure_designer_gen3.builder.studio import (
@@ -230,6 +231,9 @@ def optimize_many(requests: list[MotionRequest]) -> dict:
     def screen(trial: _SupportTrial, sizes: Iterator[_Section]):
         nonlocal tried
         for arm, thickness, depth in sizes:
+            if thickness < _PROCESS_FLOOR_MM[trial.spec.process]:
+                continue
+            depth = trial.spec.stock_depth_mm or depth
             size = arm, thickness, depth
             if size in trial.attempted:
                 continue

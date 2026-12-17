@@ -17,7 +17,12 @@ from flexure_designer_gen3.builder.audit import audit_composition
 from flexure_designer_gen3.builder.composition import MountingHole, composition_to_dict
 from flexure_designer_gen3.builder.design_bench import Requirements
 from flexure_designer_gen3.builder.design_bench.evaluate import evaluate
-from flexure_designer_gen3.builder.fabrication import frame_fallback_provenance, refine_slot_plate
+from flexure_designer_gen3.builder.fabrication import (
+    _PROCESS_FLOOR_MM,
+    frame_fallback_provenance,
+    minimum_web_between_loops,
+    refine_slot_plate,
+)
 from flexure_designer_gen3.builder.fe_preview import fe_preview
 from flexure_designer_gen3.builder.fixed_layout import make_layout
 from flexure_designer_gen3.builder.lowering import compliant_body_model
@@ -26,7 +31,7 @@ from flexure_designer_gen3.builder.point_layout import Layout, Points, resolve_p
 from flexure_designer_gen3.builder.stiffness_map import stiffness_map
 from flexure_designer_gen3.design_agent.bounded import bounded_evaluate
 
-STEEL = MATERIALS["spring_steel"]
+PROCESS_NAMES = {"wire_edm": "Wire EDM", "laser": "Laser cutting"}
 
 
 class Record(BaseModel):
@@ -40,6 +45,9 @@ class Hole(Record):
 
 
 class Targets(Record):
+    material_id: Literal["spring_steel", "Al6061T6"] = "spring_steel"
+    process: Literal["wire_edm", "laser"] = "wire_edm"
+    stock_depth_mm: float | None = Field(default=None, ge=1, le=15, strict=True)
     axis: Literal["x", "y"]
     width: float = Field(ge=25, le=500, strict=True)
     height: float = Field(ge=25, le=500, strict=True)
@@ -50,12 +58,21 @@ class Targets(Record):
     min_cross: float = Field(gt=0, le=1e8, strict=True)
     min_z: float = Field(gt=0, le=1e8, strict=True)
     max_drift: float = Field(gt=0, le=100, strict=True)
-    max_stress: float = Field(ge=1, le=STEEL.yield_mpa, strict=True)
+    max_stress: float = Field(ge=1, strict=True)
     min_cross_n_mm: float | None = Field(default=None, gt=0, le=1e9, strict=True)
     min_z_n_mm: float | None = Field(default=None, gt=0, le=1e9, strict=True)
     max_travel_n_mm: float | None = Field(default=None, gt=0, le=1e9, strict=True)
     max_rotation_deg: float | None = Field(default=None, ge=1e-8, le=180, strict=True)
     holes: tuple[Hole, ...] = Field(default=(), max_length=32)
+
+    @model_validator(mode="after")
+    def check_stress(self):
+        ceiling = MATERIALS[self.material_id].yield_mpa
+        if self.max_stress > ceiling:
+            raise ValueError(
+                f"Review the stress limit for {self.material_id} (at most {ceiling:g} MPa)."
+            )
+        return self
 
 
 class SupportRequest(Targets):
@@ -114,8 +131,8 @@ class Brief(Targets):
             goal_text="Fixed mounting points",
             kinematic_class=self.family,
             axis=self.axis,
-            process="wire_edm",
-            material_id=STEEL.name,
+            process=self.process,
+            material_id=self.material_id,
             stroke_mm=self.stroke,
             ratio_in_over_out=self.ratio,
             ratio_band_in_over_out=(self.ratio - delta, self.ratio + delta),
@@ -125,7 +142,7 @@ class Brief(Targets):
             ),
             stiffness_floors={self.transverse: self.min_cross},
             envelope_wh_mm=(self.width, self.height),
-            stress_fraction_max=self.max_stress / STEEL.yield_mpa,
+            stress_fraction_max=self.max_stress / MATERIALS[self.material_id].yield_mpa,
         )
 
 
@@ -140,6 +157,8 @@ class Selection(Size):
 
     @model_validator(mode="after")
     def check_arm(self):
+        if self.spec.stock_depth_mm is not None and self.depth != self.spec.stock_depth_mm:
+            raise ValueError("Selected depth differs from the specified sheet thickness.")
         if (self.spec.family == "reducer") != (self.arm is not None):
             raise ValueError("Only reducers require a first output arm.")
         return self
@@ -149,7 +168,12 @@ class Selection(Size):
         layout = s.resolve()
         if layout is not None:
             c = layout.build(
-                thickness=self.thickness, depth=self.depth, stroke=s.stroke, arm=self.arm
+                thickness=self.thickness,
+                depth=self.depth,
+                stroke=s.stroke,
+                arm=self.arm,
+                laser=s.process == "laser",
+                material_id=s.material_id,
             )
         else:
             c = make_layout(
@@ -166,6 +190,8 @@ class Selection(Size):
                 thickness=self.thickness,
                 depth=self.depth,
                 arm=self.arm or 8.0,
+                laser=s.process == "laser",
+                material_id=s.material_id,
             )
         return replace(
             c,
@@ -341,14 +367,14 @@ def _status(checks, verified):
 def _measure(selection):
     s = selection.spec
     c = selection.build()
-    plate, report = refine_slot_plate(c, process="wire_edm")
+    plate, report = refine_slot_plate(c, process=s.process)
     if plate.geom_type != "Polygon" or not plate.is_valid or plate.is_empty:
         raise ValueError("Layout did not produce a connected plate.")
     if any(abs(a - b) > 1e-6 for a, b in zip(plate.bounds, (0, 0, s.width, s.height), strict=True)):
         raise ValueError(
             "The mechanism needs more room for its frame. Move the mounts or enlarge the plate."
         )
-    a = audit_composition(c, match_stroke=True)
+    a = audit_composition(c, match_stroke=True, process=s.process)
     if a.badge in {"unchecked", "placement-only", "failed"}:
         raise ValueError("; ".join(a.composition_issues[:2]) or "Layout could not be connected.")
     k = {key: _finite(v) for key, v in stiffness_map(c).k.items()}
@@ -371,22 +397,39 @@ def _measure(selection):
         notes.append(a.coupled_failure_reason or "Input stroke could not be reached.")
     if k["z"] and k[s.axis] and k["z"] < k[s.axis]:
         notes.append("The beam model predicts a softer output in Z than along travel.")
+    process = PROCESS_NAMES[s.process]
+    floor = _PROCESS_FLOOR_MM[s.process]
+    # The stock left between distinct cut loops can be narrower than a nominal
+    # blade at its root. Include the frame and mounting holes in this check.
+    web = minimum_web_between_loops(plate)
+    if web is not None and web < floor - 1e-8:
+        notes.append(f"Web between cuts is {web:.4g} mm, below the {floor:g} mm {process} floor.")
+        checks.append(_check("web", "Web between cuts", web, ">=", floor, "mm", process))
     gate = a.manufacturability_gate
     if not gate or not gate.get("passed"):
         issues = [
             f["message"] for f in (gate or {}).get("failures", []) if f.get("severity") != "warn"
         ]
-        notes.extend(issues[:2] or ["The wire EDM geometry check could not establish clearance."])
+        notes.extend(issues[:2] or [f"The {process} geometry check could not establish clearance."])
         checks.append(
-            _check("geometry", "Geometry issues", max(1, len(issues)), "<=", 0, "", "Wire EDM")
+            _check("geometry", "Geometry issues", max(1, len(issues)), "<=", 0, "", process)
         )
     if report.get("fusing_gaps"):
-        notes.append("A slot may close at the wire EDM process limit.")
+        notes.append(f"A slot may close at the {process} process limit.")
         checks.append(
             _check("slots", "Fusing gaps", len(report["fusing_gaps"]), "<=", 0, "", "Geometry")
         )
     return dict(
         **selection.model_dump(exclude={"spec"}),
+        stock={
+            "material_id": s.material_id,
+            "process": s.process,
+            "floor_mm": floor,
+            "web_between_loops_mm": web,
+            "depth_mm": selection.depth,
+            "E_mpa": MATERIALS[s.material_id].E_mpa,
+            "yield_mpa": MATERIALS[s.material_id].yield_mpa,
+        },
         layout=c.label.removeprefix("Fixed-port ").capitalize(),
         checks=checks,
         verified=False,
@@ -440,8 +483,12 @@ def _sizes(s):
     thicknesses = (0.35, 0.4, 0.5, 0.6, 0.8)
     if s.points and layout.folded:
         thicknesses += (1.0, 1.1)
+    if s.stock_depth_mm is not None:
+        depths = (s.stock_depth_mm,)
     for arm in arms:
         for t in thicknesses:
+            if t < _PROCESS_FLOOR_MM[s.process]:
+                continue
             for d in depths:
                 yield Selection(spec=s, thickness=t, depth=d, arm=arm)
 
@@ -458,7 +505,11 @@ def _linear_rank(selection):
     drift = abs(f[f"parasitic_{s.transverse}_mm"] / output) * 100
     # Stress is only estimated for ranking guides. No pass relies on this estimate.
     stress = (
-        1.5 * STEEL.E_mpa * selection.thickness * s.stroke / (s.resolve() or s).length ** 2
+        1.5
+        * MATERIALS[s.material_id].E_mpa
+        * selection.thickness
+        * s.stroke
+        / (s.resolve() or s).length ** 2
         if s.family == "guide"
         else 0
     )
@@ -552,7 +603,10 @@ def suggest(request: SupportRequest):
             spec = Brief(**request.model_dump(exclude={"points"}), points=points)
             scores = []
             for selection in _sizes(spec):
-                if selection.depth != 4 or selection.thickness not in (0.5, 0.8):
+                if selection.depth != (spec.stock_depth_mm or 4) or selection.thickness not in (
+                    0.5,
+                    0.8,
+                ):
                     continue
                 try:
                     if _fits(selection):
@@ -633,7 +687,7 @@ def _full_checks(s, candidate, card):
         )
     )
     # Preserve process failures that the general benchmark only warns about.
-    checks.extend(row for row in candidate["checks"] if row["key"] in {"slots", "geometry"})
+    checks.extend(row for row in candidate["checks"] if row["key"] in {"slots", "geometry", "web"})
     notes = candidate["notes"]
     for diag in card.diagnostics:
         if diag.margin_frac is not None and diag.margin_frac < 0:

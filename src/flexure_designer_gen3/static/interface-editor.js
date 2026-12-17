@@ -170,10 +170,11 @@ const interfaceEditor = (() => {
       changed();
       draw();
     });
+    const stock = element("p", {class: "ie-help"});
     const outputTarget = element("p", {class: "ie-help ie-output-target"});
     const motion = element("section", {class: "ie-motion", "aria-labelledby": prefix + "motion-title"},
       element("div", {class: "ie-heading"}, element("h3", {id: prefix + "motion-title"}, "Motion targets"), outputTarget),
-      element("div", {class: "ie-fields"}, axis.label, inputs.stroke.label, inputs.ratio.label));
+      element("div", {class: "ie-fields"}, axis.label, inputs.stroke.label, inputs.ratio.label), stock);
     const advanced = element("details", {class: "ie-advanced"}, element("summary", {}, "Envelope and design limits"),
       element("div", {class: "ie-fields"}, ...["width", "height", "tolerance", "max_force", "max_drift", "max_stress",
         "min_cross", "min_z", ...optional].map(key => inputs[key].label)));
@@ -205,7 +206,7 @@ const interfaceEditor = (() => {
     new ResizeObserver(() => {
       if (dialog.open) draw();
     }).observe(map);
-    return {dialog, body, source, status, run, cancel, openResult, picker, load, add, canvas, caption, readout,
+    return {dialog, body, source, stock, status, run, cancel, openResult, picker, load, add, canvas, caption, readout,
       zoomIn, zoomOut, pointButtons, keepouts, inspector, inputs, axis, advanced, outputTarget, results, pointInputs: {}};
   }
 
@@ -295,6 +296,11 @@ const interfaceEditor = (() => {
   function renderFields() {
     for (const [key, {input}] of Object.entries(ui.inputs)) input.value = draft[key] ?? "";
     ui.axis.input.value = draft.axis;
+    ui.stock.textContent = [
+      draft.material_id === "Al6061T6" ? "6061-T6 aluminum" : "Spring steel",
+      draft.process === "laser" ? "Laser cutting" : "Wire EDM",
+      draft.stock_depth_mm ? draft.stock_depth_mm + " mm sheet" : "Automatic thickness",
+    ].join(" · ");
     ui.load.disabled = !(state.composition.anchors?.length || state.composition.mounting_holes?.length);
     renderChoices();
     renderInspector();
@@ -815,6 +821,9 @@ const interfaceEditor = (() => {
     const numberOrNull = (value, fallback) => value === null || Number.isFinite(value) ? value : fallback;
     for (const key of Object.keys(numeric)) draft[key] = numberOrNull(value[key], draft[key]);
     draft.axis = value.axis === "x" ? "x" : "y";
+    for (const key of ["material_id", "process", "stock_depth_mm"]) {
+      if (Object.hasOwn(value, key)) draft[key] = value[key];
+    }
     for (const key of keys) {
       const point = value.points[key];
       for (const coord of ["x", "y", "dx", "dy"]) draft.points[key][coord] = numberOrNull(point[coord], draft.points[key][coord]);

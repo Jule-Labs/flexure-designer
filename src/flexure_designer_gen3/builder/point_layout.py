@@ -78,7 +78,9 @@ class Layout:
         return (-90.0 if self.axis == "x" else 0.0) + (180.0 if self.reversed else 0.0)
 
     def build(
-        self, *, thickness: float, depth: float, stroke: float, arm: float | None = None
+        self, *, thickness: float, depth: float, stroke: float, arm: float | None = None,
+        laser: bool = False,
+        material_id: str = "spring_steel",
     ) -> Composition:
         """Build the mechanism with the resolved dimensions and supplied section sizes."""
         _positive("Flexure thickness", thickness)
@@ -96,7 +98,9 @@ class Layout:
                     "inner_span_mm": self.span - 8.0,
                 },
                 "y",
-                stage_platform_wh_mm=(self.reach, self.span - 4.0),
+                # Laser stock needs a full 2 mm between the blade edge and platform
+                # so the motion slot does not cut a step into the mount pad.
+                stage_platform_wh_mm=(self.reach, self.span - 4.0 - (thickness if laser else 0)),
             )
             # build_compound places its first mount on the positive local Y side.
             # Always use the user's A as the reference for the final translation.
@@ -125,7 +129,7 @@ class Layout:
                 second,
                 mode="chained",
                 coupler_len_mm=self.coupler,
-                coupler_t_mm=0.4,
+                coupler_t_mm=max(thickness, 0.6) if laser else 0.4,
                 fold_deg=180.0 if self.folded else 0.0,
             )
             label = f"Fixed-port {'folded' if self.folded else 'straight'} two-lever reducer"
@@ -169,7 +173,7 @@ class Layout:
             modules=tuple(modules),
             label=label,
         )
-        return with_material(with_plate_depth(placed, depth), "spring_steel")
+        return with_material(with_plate_depth(placed, depth), material_id)
 
 
 def resolve_points(

@@ -1041,7 +1041,7 @@ def _boundary_edges(triangles):
 
 
 def verify_realized(comp, process: str, *, target_ratio=None, mesh_size=None,
-                    fixed_area=False, flexure_mesh=None, ground="mount_discs") -> RealizedVerdict:
+                    fixed_area=False, flexure_mesh=None, ground="mount_discs", material=None) -> RealizedVerdict:
     """Top-level realized-geometry verdict via an EXPLICIT ORDERED gate.
 
     Threads Tasks 2→3→4→5 (→ optional ratio-vs-target). The FIRST gate that
@@ -1099,7 +1099,8 @@ def verify_realized(comp, process: str, *, target_ratio=None, mesh_size=None,
                 UserWarning, stacklevel=2)
         spec = realized_mesh.resolve_flexure_mesh(True if flexure_mesh is None else flexure_mesh)
         return realized_mesh.verify_realized_graded(
-            comp, process, spec=spec, target_ratio=target_ratio, fixed_area=fixed_area, ground=ground)
+            comp, process, spec=spec, target_ratio=target_ratio, fixed_area=fixed_area, ground=ground,
+            material=material)
 
     if mesh_size is None:
         mesh_size = _DEFAULT_MESH_SIZE
@@ -1152,7 +1153,7 @@ def verify_realized(comp, process: str, *, target_ratio=None, mesh_size=None,
 
     # --- Gate 4: continuum solve (on the SAME gate-2 mesh) ---------------------
     try:
-        solve_result = _solve_realized(polygon, patches, points, triangles, _DEFAULT_MATERIAL)
+        solve_result = _solve_realized(polygon, patches, points, triangles, material or _DEFAULT_MATERIAL)
     except RuntimeError as exc:
         reason = str(exc)
         if reason not in (REASON_SOLVE_DIVERGED, REASON_GMSH_UNAVAILABLE):

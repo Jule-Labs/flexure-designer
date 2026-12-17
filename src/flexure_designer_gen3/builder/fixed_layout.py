@@ -18,7 +18,7 @@ _SECOND_HINGE_LENGTH_MM = 4.0
 _COUPLER_LENGTH_MM = 15.0
 
 
-def _guide(span: float, reach: float, length: float, thickness: float) -> Composition:
+def _guide(span: float, reach: float, length: float, thickness: float, laser: bool) -> Composition:
     if span <= 8.0:
         raise ValueError("Guide mount span must exceed 8 mm.")
     # S1 compound guide from design_bench/pilot_baselines. Equal folded blade
@@ -33,11 +33,13 @@ def _guide(span: float, reach: float, length: float, thickness: float) -> Compos
             "inner_span_mm": span - 8.0,
         },
         "y",
-        stage_platform_wh_mm=(reach, span - 4.0),
+        stage_platform_wh_mm=(reach, span - 4.0 - (thickness if laser else 0)),
     )
 
 
-def _reducer(span: float, reach: float, length: float, thickness: float, arm: float) -> Composition:
+def _reducer(
+    span: float, reach: float, length: float, thickness: float, arm: float, laser: bool
+) -> Composition:
     if not isfinite(arm) or not 0.0 < arm < span:
         raise ValueError(
             "The first output arm must be positive and shorter than the reducer pivot span."
@@ -52,7 +54,7 @@ def _reducer(span: float, reach: float, length: float, thickness: float, arm: fl
         second,
         mode="chained",
         coupler_len_mm=_COUPLER_LENGTH_MM,
-        coupler_t_mm=0.4,
+        coupler_t_mm=max(thickness, 0.6) if laser else 0.4,
     )
 
 
@@ -71,11 +73,14 @@ def make_layout(
     depth: float,
     stroke: float,
     arm: float = _FIRST_OUTPUT_ARM_MM,
+    laser: bool = False,
+    material_id: str = "spring_steel",
 ) -> Composition:
-    """Build a spring-steel layout in an origin-based plate envelope (mm).
+    """Build a single-material layout in an origin-based plate envelope (mm).
 
     The guide reference at (x, y) is the mounting midpoint. The guide's
     platform is reach wide and span - 4 high in its local Y-travel frame.
+    The laser variant removes half a blade thickness from each platform edge.
     Its input sits at the near edge midpoint and its output at the far
     edge midpoint. Length changes both folded blade lengths together.
 
@@ -107,7 +112,7 @@ def make_layout(
             raise ValueError(f"{name.capitalize()} must be positive and finite.")
 
     if kind == "guide":
-        comp = _guide(span, reach, length, thickness)
+        comp = _guide(span, reach, length, thickness, laser)
         first, second = (a for a in comp.anchors if a.role == "mount")
         origin = (first.x_mm, (first.y_mm + second.y_mm) / 2.0)
         # Set the nominal anchors from the layout dimensions directly so a
@@ -115,7 +120,7 @@ def make_layout(
         local_anchors = ((0.0, span / 2.0), (0.0, -span / 2.0), (0.0, 0.0), (reach, 0.0))
         label = "Fixed-port compound guide"
     else:
-        comp = _reducer(span, reach, length, thickness, arm)
+        comp = _reducer(span, reach, length, thickness, arm, laser)
         first = next(a for a in comp.anchors if a.role == "mount")
         origin = (first.x_mm, first.y_mm)
         lever_height = _FIRST_HINGE_LENGTH_MM + _COUPLER_LENGTH_MM
@@ -157,4 +162,4 @@ def make_layout(
         modules=modules,
         label=label,
     )
-    return with_material(with_plate_depth(placed, depth), "spring_steel")
+    return with_material(with_plate_depth(placed, depth), material_id)

@@ -265,7 +265,7 @@ def test_invalid_process_raises():
     import pytest as _pytest
     comp = _parallel_guide_comp()
     with _pytest.raises(ValueError, match="unknown process"):
-        refine_slot_plate(comp, process="laser")
+        refine_slot_plate(comp, process="unknown_cut")
 
 
 # ---------------------------------------------------------------------------

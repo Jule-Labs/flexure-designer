@@ -19,6 +19,8 @@ Open [Start here](http://127.0.0.1:8078/studio#start) in your browser. The previ
 
 ## Try a design
 
+Try the [3 mm aluminum guide](examples/guide-6061-laser.flexure.json) with **Open brief** in Point design. See the [simulation results and width coupon](docs/experiments/2026-12-17-guide-stock.md) and [development roadmap](docs/roadmap-2026-12-17.md).
+
 - [Three-position indexer](http://127.0.0.1:8078/builder#indexer). Play the motion, then compare the open frame and closed S-curve to see how the frame affects the predicted rest positions.
 - [Folded 15:1 reducer](http://127.0.0.1:8078/studio?example=folded15). Explore a point design, run verification and inspect the cut outline.
 - [Slotted moving stage](http://127.0.0.1:8078/stage?example=marginRail). Compare plate contours and inspect predicted travel, clearance and actuator load.

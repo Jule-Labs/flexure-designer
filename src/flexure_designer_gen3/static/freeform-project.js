@@ -110,7 +110,10 @@ const freeformProject = (() => {
     state.inputStroke = slider.valueAsNumber;
     document.getElementById("slider-readout").textContent =
       (state.inputStroke >= 0 ? "+" : "") + state.inputStroke.toFixed(piezoSlider.source() ? 5 : 3);
-    if (["wire_edm", "fdm"].includes(value?.realizedProcess)) state.realizedProcess = value.realizedProcess;
+    const technique = document.getElementById("fab-technique");
+    if (!value?.fields?.["fab-technique"]) technique.value = "raw";
+    state.realizedProcess = technique.value === "raw" && ["wire_edm", "fdm", "laser"].includes(value?.realizedProcess)
+      ? value.realizedProcess : techniqueProcess(technique.value);
   }
 
   function rememberSource(kind, extra = {}) {
@@ -166,7 +169,8 @@ const freeformProject = (() => {
 
   function validationCurrent() {
     return checked.get("validation") === geometryKey() &&
-      history.validation?.inputs?.payload_kg === validationPayload();
+      history.validation?.inputs?.payload_kg === validationPayload() &&
+      history.validation?.inputs?.process === state.realizedProcess;
   }
 
   function updateStatus() {

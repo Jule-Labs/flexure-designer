@@ -921,11 +921,22 @@ def refine_for_wire_edm(comp: "Composition", clearance_mm: float | None = None,
 _PROCESS_FLOOR_MM: dict[str, float] = {
     "fdm": 0.8,
     "wire_edm": 0.35,
+    "laser": 0.6,  # Nominal screening assumption, not cutter-specific kerf.
 }
 
 _WIRE_START_HOLE_DIAMETER_MM = 1.0
 _WIRE_START_HOLE_MIN_AREA_MM2 = 5.0
 _FUSING_GAP_MIN_AREA_MM2 = 0.05
+
+
+def minimum_web_between_loops(plate):
+    """Minimum material separating distinct cut loops, including the frame.
+
+    This does not measure local constrictions between edges of a single loop.
+    """
+    rings = [plate.exterior, *plate.interiors]
+    return min((ring.distance(other) for i, ring in enumerate(rings)
+                for other in rings[:i]), default=None)
 
 
 def refine_slot_plate(
@@ -955,6 +966,7 @@ def refine_slot_plate(
     the slot from being so narrow the process cannot cut (or print) it cleanly:
 
     * ``"fdm"`` — 0.8 mm minimum (typical FDM nozzle diameter).
+    * ``"laser"`` — 0.6 mm nominal screening floor, without kerf compensation.
     * ``"wire_edm"`` — 0.35 mm minimum (wire diameter + typical kerf margin).
 
     The ``min_slot_mm`` parameter lets callers impose a tighter floor (e.g. for
@@ -975,7 +987,7 @@ def refine_slot_plate(
     comp:
         The Composition to refine.
     process:
-        ``"fdm"`` or ``"wire_edm"``.  Governs the minimum slot width floor and
+        ``"fdm"``, ``"laser"`` or ``"wire_edm"``.  Governs the minimum slot width floor and
         whether ``wire_start_holes`` is meaningful.
     clearance_mm:
         Override the motion-derived slot clearance.  When *None* (default) the

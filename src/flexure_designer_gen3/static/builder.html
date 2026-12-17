@@ -2447,6 +2447,7 @@
               <optgroup label="Slot plate (dense monolithic plate)">
                 <option value="slot_plate_fdm">Slot plate &#x2014; FDM</option>
                 <option value="slot_plate_edm">Slot plate &#x2014; wire EDM</option>
+                <option value="slot_plate_laser">Slot plate &#x2014; laser (0.6 mm)</option>
               </optgroup>
             </select>
           </div>
@@ -3456,6 +3457,11 @@ async function init() {
       const comp = payload?.composition ?? payload;
       if (!comp || !Array.isArray(comp.modules) || !Array.isArray(comp.anchors)) {
         throw new Error("Missing Studio design");
+      }
+      if (payload?.pointSource || comp.interface_brief) {
+        const laser = (payload.pointSource?.brief ?? comp.interface_brief).process === "laser";
+        document.getElementById("fab-technique").value = laser ? "slot_plate_laser" : "slot_plate_edm";
+        state.realizedProcess = laser ? "laser" : "wire_edm";
       }
       loadFreeformDocument(comp);
       freeformProject.rememberSource(payload?.interfaceSearch ? "interfaces" : "studio", {
@@ -8041,6 +8047,7 @@ async function submitS2R(idx) {
 
 async function runValidate() {
   const myToken = ++_validateToken;
+  const process = state.realizedProcess;
   const composition = _deepClone(state.composition);
   const geometry = freeformProject.geometryKey(composition);
   const payloadKg = freeformProject.validationPayload();
@@ -8052,15 +8059,15 @@ async function runValidate() {
     return response.json();
   };
   const current = () => myToken === _validateToken && geometry === freeformProject.geometryKey() &&
-    payloadKg === freeformProject.validationPayload();
+    payloadKg === freeformProject.validationPayload() && process === state.realizedProcess;
   const [audit, precision, buckling] = await Promise.all([
-    request("validate"), request("precision").catch(() => null), request("buckling").catch(() => null),
+    request("validate?process=" + encodeURIComponent(process)), request("precision").catch(() => null), request("buckling").catch(() => null),
   ]);
   if (!current()) return;
   const result = {audit, precision, buckling, modal: null, coupling: null};
   const publish = () => {
     if (!current()) return;
-    freeformProject.record("validation", {composition, payload_kg: payloadKg}, result, composition);
+    freeformProject.record("validation", {composition, process, payload_kg: payloadKg}, result, composition);
     renderValidationCard(audit, precision, buckling, result.modal, result.coupling);
   };
   publish();
@@ -8072,7 +8079,7 @@ async function runValidate() {
 
 async function showManufacturabilityOverlay() {
   try {
-    const r = await fetch("/api/builder/manufacturability_overlay", {
+    const r = await fetch("/api/builder/manufacturability_overlay?process=" + encodeURIComponent(state.realizedProcess), {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify(state.composition),   // same serializer runValidate() uses
     });
@@ -8134,8 +8141,20 @@ async function exportSvg() {
   URL.revokeObjectURL(url);
 }
 
+function techniqueProcess(technique) {
+  if (technique === "slot_plate_laser") return "laser";
+  return ["fdm", "slot_plate_fdm"].includes(technique) ? "fdm" : "wire_edm";
+}
+
 async function onTechniqueChange() {
   const technique = document.getElementById("fab-technique").value;
+  const process = techniqueProcess(technique);
+  if (state.realizedProcess !== process) {
+    state.realizedProcess = process;
+    freeformProject.updateStatus();
+    _resetPlateRatio();
+    if (state.composition.modules.length) runValidate().catch(error => console.warn(error));
+  }
   const note = document.getElementById("fab-note");
   if (technique !== "fdm") { note.textContent = ""; return; }
   // Populate a default bolt pattern if none exists yet.

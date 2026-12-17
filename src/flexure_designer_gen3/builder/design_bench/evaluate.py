@@ -341,7 +341,7 @@ def _g0_g3(acc: _Acc, comp_r, req: Requirements) -> bool:
     """Audit once; G0 (badge) + G3 (stress). Returns True if G0 passed (coupled numbers meaningful)."""
     from flexure_designer_gen3.builder.audit import audit_composition  # noqa: PLC0415
     try:
-        a = _timed(acc, "G0", audit_composition, comp_r, match_stroke=True)
+        a = _timed(acc, "G0", audit_composition, comp_r, match_stroke=True, process=req.process)
     except Exception as e:  # noqa: BLE001
         acc.error("G0.audit_composition", f"raised {type(e).__name__}: {e}", fid="beam-coupled-CR(n_seg=%d)" % _n_seg(comp_r))
         return False
@@ -552,8 +552,16 @@ def _solve_realized(acc: _Acc, rf, comp_r, req: Requirements, fixed: bool, n: in
     from flexure_designer_gen3.builder.realized_mesh import FlexureMeshSpec  # noqa: PLC0415
     fid = _mesh_fid(n)
     try:
+        # Keep the reference depth for the existing linear depth correction below.
+        options = {}
+        if req.material_id != "spring_steel":
+            mat = MATERIALS[req.material_id]
+            options["material"] = rf.PlaneStressMaterial(
+                young_modulus_gpa=mat.E_mpa / 1000, poisson_ratio=mat.nu,
+                thickness=rf._DEFAULT_MATERIAL.thickness,
+            )
         return _timed(acc, gate, rf.verify_realized, comp_r, req.process, fixed_area=fixed,
-                      flexure_mesh=FlexureMeshSpec(elements_across=n))
+                      flexure_mesh=FlexureMeshSpec(elements_across=n), **options)
     except Exception as e:  # noqa: BLE001
         acc.error(f"G2.verify_realized_n{n}", f"raised {type(e).__name__}: {e}", fid=fid)
         return None
@@ -833,8 +841,7 @@ def _flexure_depth_mm(comp_r) -> tuple[float | None, bool]:
 def _realized_vs_beam_stiffness(acc: _Acc, comp_r, req: Requirements) -> None:
     """Realized input stiffness / beam-model input stiffness along the input axis, every class that gets a
     realized solve. Reported as ``G2.k_realized_over_beam`` and used (only) by the stress trust factor.
-    Realized uses the realized module's default material (E 200 GPa, depth 3 mm); the beam map uses the
-    composition's own material, so a ratio far from 1 can also mean a material mismatch."""
+    The plate uses the requested material at the reference depth. The beam uses module properties."""
     if acc.realized_k is None:
         return
     from flexure_designer_gen3.builder.stiffness_map import stiffness_map  # noqa: PLC0415

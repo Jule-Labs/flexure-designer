@@ -378,3 +378,83 @@ def test_mirrored_handoff_draws_the_same_lever_in_builder():
             assert max(xs) == pytest.approx(spec["points"]["input"]["x"])
         else:
             assert max(xs) == pytest.approx(spec["points"]["output"]["x"])
+
+
+@pytest.fixture
+def aluminum_guide():
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[3] / "examples/guide-6061-laser.flexure.json"
+    project = json.loads(path.read_text())
+    return {"spec": project["spec"], **project["size"]}
+
+
+def test_stock_constraints_and_legacy_defaults(aluminum_guide):
+    legacy = studio.Brief(**GUIDE)
+    assert (legacy.material_id, legacy.process, legacy.stock_depth_mm) == (
+        "spring_steel",
+        "wire_edm",
+        None,
+    )
+    spec = studio.Brief(**aluminum_guide["spec"])
+    assert spec.requirements().stress_fraction_max == pytest.approx(0.5)
+    assert {(s.depth, s.thickness) for s in studio._sizes(spec)} == {(3, 0.6), (3, 0.8)}
+    for changes in ({"material_id": "brass"}, {"process": "mill"}, {"max_stress": 400}):
+        body = {**aluminum_guide["spec"], **changes}
+        assert client.post("/api/studio/search", json=body).status_code == 422
+    wrong = {**aluminum_guide, "depth": 6}
+    assert client.post("/api/studio/restore", json=wrong).status_code == 422
+
+
+def test_material_drives_beam_and_process_changes_root(aluminum_guide):
+    def restore(**overrides):
+        data = {**aluminum_guide, "spec": {**aluminum_guide["spec"], **overrides}}
+        return client.post("/api/studio/restore", json=data).json()["candidates"][0]
+
+    laser = restore()
+    steel = restore(material_id="spring_steel")
+    edm = restore(process="wire_edm")
+    assert laser["stock"]["web_between_loops_mm"] == pytest.approx(0.6)
+    assert edm["stock"]["web_between_loops_mm"] == pytest.approx(0.55)
+    assert laser["status"] == "candidate"
+    assert laser["output_k"]["y"] / steel["output_k"]["y"] == pytest.approx(69 / 200, rel=0.01)
+    assert all(
+        m["parameters"]["material"] == "Al6061T6"
+        for m in laser["composition"]["modules"]
+        if m["module_id"] == "fixed_guided_blade"
+    )
+    for process, passed in (("wire_edm", True), ("laser", False)):
+        result = client.post(
+            "/api/builder/validate", params={"process": process}, json=edm["composition"]
+        ).json()["manufacturability_gate"]
+        assert result["process"] == process
+        assert result["passed"] == passed
+    overlay = client.post(
+        "/api/builder/manufacturability_overlay?process=laser", json=edm["composition"]
+    )
+    assert overlay.status_code == 200 and "<svg" in overlay.text
+
+
+def test_stock_changes_require_fresh_verification(aluminum_guide, monkeypatch):
+    monkeypatch.setattr(
+        studio, "bounded_evaluate", lambda *a, **kw: _card(**{"G3.corrected_stress_mpa": 68})
+    )
+    data = aluminum_guide
+    assert client.post("/api/studio/verify", json=data).json()["status"] == "pass"
+    _check_download(data)
+    for changes in ({"material_id": "spring_steel"}, {"process": "wire_edm"}):
+        changed = {**data, "spec": {**data["spec"], **changes}}
+        assert client.post("/api/studio/export/dxf", json=changed).status_code == 409
+    monkeypatch.setattr(studio, "bounded_evaluate", lambda *a, **kw: _card(verdict="error"))
+    client.post("/api/studio/verify", json=data)
+
+
+@pytest.mark.slow
+def test_aluminum_guide_full_plate(aluminum_guide):
+    result = client.post("/api/studio/verify", json=aluminum_guide).json()
+    assert result["status"] == "pass", result["notes"]
+    measured = {c["key"]: c["value"] for c in result["checks"]}
+    assert measured["force"] == pytest.approx(1.145, rel=0.02)
+    assert measured["stress"] == pytest.approx(67.58, rel=0.02)
+    _check_download(aluminum_guide)

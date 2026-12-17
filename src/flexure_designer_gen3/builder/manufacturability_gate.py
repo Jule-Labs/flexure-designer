@@ -354,6 +354,17 @@ def _check_min_gap(ctx: _GateContext) -> list[GateFailure]:
     moat cannot fix these — they sit BETWEEN two moving members.
     """
     out: list[GateFailure] = []
+    if ctx.process == "laser" and getattr(ctx.plate_geom, "geom_type", None) == "Polygon":
+        from flexure_designer_gen3.builder.fabrication import (
+            _PROCESS_FLOOR_MM, minimum_web_between_loops,
+        )
+        floor = _PROCESS_FLOOR_MM[ctx.process]
+        web = minimum_web_between_loops(ctx.plate_geom)
+        if web is not None and web < floor - 1e-8:
+            out.append(GateFailure(
+                check_id="min_web", severity="fail", offending_ids=(), bbox_mm=None,
+                message=f"Web between cuts is {web:.4g} mm, below the {floor:g} mm laser floor.",
+            ))
     gaps = _plate_get(ctx.plate_report, "fusing_gaps", default=None) or []
     for g in gaps:
         try:
@@ -407,10 +418,10 @@ def _check_min_feature_thickness(ctx: _GateContext) -> list[GateFailure]:
                 # chained path printable first). The compact/guided reducers are
                 # already built process-aware-printable, so they don't rely on this.
                 out.append(GateFailure(
-                    check_id="min_feature_thickness", severity="warn",
+                    check_id="min_feature_thickness", severity="fail" if ctx.process == "laser" else "warn",
                     message=(f"{getattr(m, 'module_id', '?')} flexure {k}={float(v):.2f} mm is below "
-                             f"the {ctx.process} minimum printable feature ({floor:.2f} mm) — it will "
-                             f"fuse/drop and print RIGID. Thicken it or choose a finer process."),
+                             f"the {ctx.process} minimum feature ({floor:.2f} mm). "
+                             f"Thicken it or choose a finer process."),
                     offending_ids=(getattr(m, "instance_id", "") or "",),
                     bbox_mm=None,
                 ))

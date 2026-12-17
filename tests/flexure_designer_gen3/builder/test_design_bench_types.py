@@ -33,7 +33,7 @@ def test_requirements_roundtrip_and_band():
     (dict(ratio_in_over_out=None), "ratio"),
     (dict(ratio_in_over_out=0.01), "reducer needs"),       # amplifier value on a reducer
     (dict(kinematic_class="amplifier", ratio_in_over_out=100.0), "amplifier needs"),
-    (dict(process="laser"), "process"),
+    (dict(process="unknown_cut"), "process"),
     (dict(material_id="unobtainium"), "material_id"),
     (dict(kinematic_class="stage_multidof", ratio_in_over_out=None), "multi_dof"),
     (dict(axis="theta"), "stroke_rad"),

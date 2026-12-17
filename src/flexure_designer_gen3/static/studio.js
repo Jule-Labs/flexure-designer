@@ -1,7 +1,15 @@
 "use strict";
 
 const optional = ["max_travel_n_mm", "min_cross_n_mm", "min_z_n_mm", "max_rotation_deg"];
+const materials = {
+  spring_steel: {label: "Spring steel", yieldMPa: 1500},
+  Al6061T6: {label: "6061-T6 aluminum", yieldMPa: 276},
+};
+const processes = {wire_edm: "Wire EDM", laser: "Laser cutting"};
+const stockDefaults = {material_id: "spring_steel", process: "wire_edm", stock_depth_mm: null};
+const stockLabel = spec => materials[spec.material_id].label + " · " + processes[spec.process];
 const guide = {
+  ...stockDefaults,
   max_travel_n_mm: null, min_cross_n_mm: null, min_z_n_mm: null, max_rotation_deg: null,
   kind: "guide", axis: "y", width: 100, height: 100, x: 45, y: 50, span: 30,
   reach: 26, length: 14, stroke: 1, ratio: 1, tolerance: 5, max_force: 30,
@@ -23,6 +31,10 @@ function pointSpec({x, y, span, reach, length, ...base}, coordinates, overrides 
 }
 
 const pointPresets = {
+  aluminum: pointSpec(guide, [[100, 65], [100, 25], [70, 45], [125, 45]], {
+    width: 150, height: 90, min_cross: 50, min_z: 1, max_drift: 2, max_stress: 138,
+    material_id: "Al6061T6", process: "laser", stock_depth_mm: 3,
+  }),
   folded15: pointSpec(reducer, [[109, 13], [69, 38], [39, 19], [13, 34]],
     {width: 130, height: 52, ratio: 15}),
   folded10: pointSpec(reducer, [[109, 13], [69, 38], [39, 19], [13, 34]],
@@ -139,6 +151,26 @@ function numberField(key, label, unit, value, bounds = {}, title = "") {
   return field;
 }
 
+function stockFields(spec) {
+  function choice(key, label, options) {
+    const select = make("select", {name: key}, ...Object.entries(options).map(([value, name]) =>
+      make("option", {value}, name.label ?? name)));
+    select.value = spec[key];
+    return make("label", {class: "field"}, make("span", {class: "field-label"}, label),
+      make("span", {class: "field-box"}, select));
+  }
+  const depth = numberField("stock_depth_mm", "Sheet thickness", "mm", spec.stock_depth_mm,
+    {min: 1, max: 15, placeholder: "Auto"});
+  depth.querySelector("input").required = false;
+  const laser = spec.process === "laser";
+  return group("Stock & process",
+    choice("material_id", "Material", materials),
+    pair(choice("process", "Cutting process", processes), depth),
+    make("small", {class: "stock-note"}, laser ?
+      "Assumed 0.6 mm minimum web and slot. Review with your cutter. No kerf compensation." :
+      "0.35 mm minimum web and slot. Nominal outline."));
+}
+
 function axisField(axis) {
   const select = make("select", {name: "axis"},
     make("option", {value: "y"}, "Y axis"), make("option", {value: "x"}, "X axis"));
@@ -168,6 +200,7 @@ function pointFields(spec) {
     make("option", {value: "folded15"}, "Folded reducer · 15:1"),
     make("option", {value: "folded10"}, "Folded reducer · 10:1"),
     make("option", {value: "straight"}, "Straight reducer · 10:1"),
+    make("option", {value: "aluminum"}, "6061 guide · 3 mm sheet"),
     make("option", {value: "guide"}, "Translation guide · 1:1"));
   examples.value = selectedPointPreset(spec);
   const presetField = make("label", {class: "field point-preset"},
@@ -283,7 +316,7 @@ function renderForm(expanded = id("layout-details")?.open ?? false) {
   n("tolerance", "Ratio tolerance", "%", {min: 0, max: 100}));
   const performance = [
     pair(n("max_force", "Max. input force", "N", {min: 0, max: 1000000}),
-      n("max_stress", "Max. stress", "MPa", {min: 1, max: 1500})),
+      n("max_stress", "Max. stress", "MPa", {min: 1, max: materials[spec.material_id].yieldMPa})),
     pair(n("min_cross", "Min. cross-axis", "×", {min: 0, max: 100000000},
       "Cross-axis stiffness divided by stiffness along travel."),
     n("min_z", "Min. out-of-plane", "×", {min: 0, max: 100000000},
@@ -298,10 +331,10 @@ function renderForm(expanded = id("layout-details")?.open ?? false) {
     const limits = make("details", {class: "constraint-details", id: "performance-details"},
       make("summary", {}, "Performance limits"),
       make("div", {class: "constraint-details-content"}, ...performance));
-    limits.open = id("performance-details")?.open ?? false;
-    id("form-fields").replaceChildren(envelope, group("Motion target", ratio), pointFields(spec), layout, limits, absolute);
+    limits.open = spec.max_stress > materials[spec.material_id].yieldMPa || (id("performance-details")?.open ?? false);
+    id("form-fields").replaceChildren(envelope, group("Motion target", ratio), pointFields(spec), stockFields(spec), layout, limits, absolute);
   } else {
-    id("form-fields").replaceChildren(envelope, group("Performance targets", ratio, ...performance), absolute, layout);
+    id("form-fields").replaceChildren(envelope, stockFields(spec), group("Performance targets", ratio, ...performance), absolute, layout);
   }
   renderHoles();
 }
@@ -430,6 +463,10 @@ form.addEventListener("input", (event) => {
     onDraftChange();
     search();
     return;
+  } else if (input.name === "material_id" || input.name === "process") {
+    spec[input.name] = input.value;
+    renderForm();
+    form.elements.namedItem(input.name).focus();
   } else if (input.name === "axis") {
     adjustAxis(input.value);
   } else if (input.name?.startsWith("holes.") || input.name?.startsWith("points.")) {
@@ -723,7 +760,7 @@ function readSpec(project, allowDraft = false) {
   }
   const clean = structuredClone(presets[spec.kind]);
   if (Object.keys(spec).some(key => !Object.hasOwn(clean, key)) ||
-      Object.keys(clean).some(key => key !== "holes" && !optional.includes(key) && !Object.hasOwn(spec, key))) {
+      Object.keys(clean).some(key => key !== "holes" && !Object.hasOwn(stockDefaults, key) && !optional.includes(key) && !Object.hasOwn(spec, key))) {
     throw new Error("The project has missing or unsupported constraints.");
   }
   for (const [key, value] of Object.entries(clean)) {
@@ -731,7 +768,10 @@ function readSpec(project, allowDraft = false) {
     if (key === "ratio" && spec.kind === "guide" && spec.ratio !== 1) {
       throw new Error("A translation guide requires a 1:1 travel ratio.");
     }
-    if (optional.includes(key) && (spec[key] === null || Number.isFinite(spec[key]))) clean[key] = spec[key];
+    if (key === "material_id" && Object.hasOwn(materials, spec[key])) clean[key] = spec[key];
+    else if (key === "process" && Object.hasOwn(processes, spec[key])) clean[key] = spec[key];
+    else if (key === "stock_depth_mm" && (spec[key] === null || Number.isFinite(spec[key]))) clean[key] = spec[key];
+    else if (optional.includes(key) && (spec[key] === null || Number.isFinite(spec[key]))) clean[key] = spec[key];
     else if (Number.isFinite(value) && (Number.isFinite(spec[key]) || allowDraft && spec[key] === null)) clean[key] = spec[key];
     else if (key === "axis" && ["x", "y"].includes(spec.axis)) clean.axis = spec.axis;
     else if (key === "kind") continue;
@@ -771,7 +811,7 @@ function openPointCandidate(candidate, state) {
     metrics: {output_travel: record.output_travel, output_k: record.output_k, rotation_rad: record.rotation_rad},
     notes: [
       "The editable parts and anchors approximate the Point plate. Its exact contour stays with the source.",
-      "Point performance limits, plate and wire EDM checks, and their verdicts need separate evaluation.",
+      "Point performance limits, plate and process checks, and their verdicts need separate evaluation.",
     ],
   };
   flexureWorkspace.open("/builder#studio", {composition: candidate.composition, pointSource}, name);
@@ -1314,16 +1354,25 @@ function renderVerification() {
       status: candidate.status, checks: candidate.checks, notes: candidate.notes,
       output_k: candidate.output_k, composition: candidate.composition,
       scorecard: candidate.scorecard,
-      assumptions: "Spring steel, wire EDM, ground at mount anchors. Free-input beam stiffness. No physical calibration."
+      stock: candidate.stock,
+      assumptions: stockLabel(state.evaluatedSpec) + ", ground at mount anchors. Free-input beam stiffness. No physical calibration."
     }, "flexure-" + kind + "-report.json"));
     body.append(report);
   }
   if (candidate.savedRecord && !candidate.historical) body.append(savedPointChecks(candidate, state.evaluatedSpec));
+  if (candidate.stock && !dirty) {
+    const stock = candidate.stock;
+    const web = stock.web_between_loops_mm == null ? "" :
+      " · " + formatNumber(stock.web_between_loops_mm) + " mm min. between cut loops";
+    body.append(make("p", {class: "stock-note"}, stockLabel(state.evaluatedSpec) +
+      " · " + stock.depth_mm + " mm · E " + stock.E_mpa / 1000 + " GPa · nominal yield " +
+      stock.yield_mpa + " MPa" + web + ". Registry values. Fatigue life unchecked."));
+  }
   const locations = candidate.anchors.map(a =>
     make("li", {}, a.role === "mount" ? "Mount " : a.role === "input" ? "Input " : "Output ",
       [a.x, a.y].map(formatNumber).join(", ") + " mm"));
   body.append(details("Interface coordinates (X, Y)", false, make("ul", {class:"assessment-notes"}, ...locations)));
-  const plateReady = candidate.verified && candidate.status === "pass";
+  const plateReady = !dirty && candidate.verified && candidate.status === "pass";
   for (const extension of ["svg", "dxf"]) {
     const button = make("button", {type: "button", class: "button",
       title: plateReady ? "Download verified " + extension.toUpperCase() + " plate" : "Available after simulation passes",
@@ -1668,9 +1717,8 @@ function renderDrawing() {
       class: "dimension-text", "font-size": size, "text-anchor": "start",
     }));
   }
-  caption.textContent = draftLayout ? "Dashed line · 11 mm frame" : pointMode
-    ? "Spring steel · Wire EDM"
-    : "Spring steel · Wire EDM · " + formatNumber(candidate.depth) + " mm";
+  caption.textContent = draftLayout ? "Dashed line · 11 mm frame" :
+    stockLabel(spec) + " · " + formatNumber(candidate.depth) + " mm";
 }
 
 id("zoom-in").addEventListener("click", () => { zoom = Math.min(4, zoom * 1.25); renderDrawing(); });

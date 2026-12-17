@@ -578,7 +578,7 @@ def _match_stroke_multiplier(solve, input_dof, target_in_mm: float):
     return best
 
 
-def audit_composition(comp: Composition, *, match_stroke: bool = True) -> CompositionAuditResult:
+def audit_composition(comp: Composition, *, match_stroke: bool = True, process: str = "wire_edm") -> CompositionAuditResult:
     """V1 alpha audit. See module docstring.
 
     ``match_stroke`` (default True since 2026-11-11, Q-AUDIT-STROKE-MATCH): iterate the load until the
@@ -884,7 +884,7 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True) -> Compos
                 gate_manufacturability,
             )
             mfg_gate_dict = gate_manufacturability(
-                comp, process="wire_edm", make_overlay=False
+                comp, process=process, make_overlay=False
             ).to_dict()
         except Exception as exc:
             mfg_gate_dict = {"error": str(exc), "passed": False}
