@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import errno
 import hashlib
 import io
 import json
@@ -30,6 +31,8 @@ import signal
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
@@ -1656,6 +1659,54 @@ def get_problem_spec(spec: str, timestamp: str) -> Any:
 # Verify-on-demand endpoint (Day 99)
 # ---------------------------------------------------------------------------
 
+_ON_WINDOWS = os.name == "nt"
+# errno values that mean "another holder has the byte locked". msvcrt.locking(LK_LOCK) retries
+# for about 10 s and then raises with EDEADLOCK (EDEADLK where Python has no EDEADLOCK name);
+# a contended non-blocking attempt reports EACCES.
+_LOCK_CONTENTION_ERRNOS = frozenset(
+    {getattr(errno, "EDEADLOCK", errno.EDEADLK), errno.EDEADLK, errno.EACCES}
+)
+
+
+def _acquire_with_retry(acquire: Callable[[], None]) -> None:
+    """Call ``acquire`` until it succeeds, retrying only on lock contention.
+
+    Any other ``OSError`` (a bad descriptor, a full or read-only disk, a network share without
+    locking) is permanent and propagates on the first attempt instead of spinning forever.
+    """
+    while True:
+        try:
+            acquire()
+            return
+        except OSError as exc:
+            if exc.errno not in _LOCK_CONTENTION_ERRNOS:
+                raise
+
+
+@contextmanager
+def _exclusive_lock(lock_path: Path) -> Iterator[None]:
+    """Hold an exclusive lock on ``lock_path`` (created if missing) on POSIX and Windows."""
+    with open(lock_path, "a+b") as fh:
+        if _ON_WINDOWS:
+            import msvcrt
+
+            fh.seek(0)
+            _acquire_with_retry(lambda: msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1))
+            try:
+                yield
+            finally:
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+
 @app.post("/api/runs/{spec}/{timestamp}/candidates/{cand_id}/verify")
 def verify_candidate_on_demand(spec: str, timestamp: str, cand_id: str) -> dict[str, Any]:
     """Trigger H3 finite-stroke verification for a single LINEAR_EVALUATED candidate.
@@ -1762,41 +1813,37 @@ def verify_candidate_on_demand(spec: str, timestamp: str, cand_id: str) -> dict[
 
     # Update archive.json atomically under an exclusive lock:
     # re-read fresh inside the lock so concurrent writers don't clobber each other.
-    import fcntl
+    # The lock is held on a sidecar file because Windows cannot replace a file
+    # that is still open.
     import uuid
 
     tmp_path_archive = archive_path.with_suffix(f".tmp.{uuid.uuid4().hex}")
-    with open(archive_path, "r+", encoding="utf-8") as _arc_fh:
-        fcntl.flock(_arc_fh.fileno(), fcntl.LOCK_EX)
-        try:
-            _arc_fh.seek(0)
-            archive_data_fresh = json.load(_arc_fh)
-            updated_entries = []
-            for entry in archive_data_fresh.get("entries", []):
-                if entry.get("candidate_id") == cand_id:
-                    updated_raw = dict(entry.get("raw_metrics", {}))
-                    updated_raw.update(result.metrics)
-                    # Audit-trail backfill (mirrors apply_verification_to_archive)
-                    nl_reached = 1 if result.finite_stroke_result is not None else 0
-                    updated_raw.setdefault("nonlinear_reached", nl_reached)
-                    updated_raw.setdefault("nonlinear_source", result.nonlinear_source)
-                    updated_raw.setdefault("nonlinear_failure_reason", result.failure_reason)
-                    updated_raw.setdefault("nonlinear_compile_mode", result.compile_mode)
-                    updated_raw.setdefault("nonlinear_artifact_dir", None)
-                    updated_entry = dict(entry)
-                    updated_entry["raw_metrics"] = updated_raw
-                    updated_entry["verdict"] = result.new_verdict.value
-                    updated_entries.append(updated_entry)
-                else:
-                    updated_entries.append(entry)
-            updated_archive = dict(archive_data_fresh)
-            updated_archive["entries"] = updated_entries
-            tmp_path_archive.write_text(
-                json.dumps(updated_archive, indent=2, sort_keys=True), encoding="utf-8"
-            )
-            tmp_path_archive.replace(archive_path)
-        finally:
-            fcntl.flock(_arc_fh.fileno(), fcntl.LOCK_UN)
+    with _exclusive_lock(archive_path.with_name(archive_path.name + ".lock")):
+        archive_data_fresh = json.loads(archive_path.read_text(encoding="utf-8"))
+        updated_entries = []
+        for entry in archive_data_fresh.get("entries", []):
+            if entry.get("candidate_id") == cand_id:
+                updated_raw = dict(entry.get("raw_metrics", {}))
+                updated_raw.update(result.metrics)
+                # Audit-trail backfill (mirrors apply_verification_to_archive)
+                nl_reached = 1 if result.finite_stroke_result is not None else 0
+                updated_raw.setdefault("nonlinear_reached", nl_reached)
+                updated_raw.setdefault("nonlinear_source", result.nonlinear_source)
+                updated_raw.setdefault("nonlinear_failure_reason", result.failure_reason)
+                updated_raw.setdefault("nonlinear_compile_mode", result.compile_mode)
+                updated_raw.setdefault("nonlinear_artifact_dir", None)
+                updated_entry = dict(entry)
+                updated_entry["raw_metrics"] = updated_raw
+                updated_entry["verdict"] = result.new_verdict.value
+                updated_entries.append(updated_entry)
+            else:
+                updated_entries.append(entry)
+        updated_archive = dict(archive_data_fresh)
+        updated_archive["entries"] = updated_entries
+        tmp_path_archive.write_text(
+            json.dumps(updated_archive, indent=2, sort_keys=True), encoding="utf-8"
+        )
+        tmp_path_archive.replace(archive_path)
 
     # Build response
     overall_status = "verified" if result.finite_stroke_result is not None and (result.failure_reason is None) else "failed"

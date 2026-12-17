@@ -35,7 +35,7 @@ Save editable projects as `.flexure.json` files. Supported workflows export nomi
 
 ## Installation notes
 
-The preview was tested locally on macOS. The locked Gmsh package also includes Linux x86-64 wheels for glibc systems. On Ubuntu install `libglu1-mesa` if Gmsh cannot load `libGLU.so.1`. Native Windows is unverified and the legacy archive verifier uses Unix file locking.
+The preview was tested locally on macOS. The locked Gmsh package also includes Linux x86-64 wheels for glibc systems. On Ubuntu install `libglu1-mesa` if Gmsh cannot load `libGLU.so.1`. CI also targets native Windows with Python 3.12. The interactive preview has not been tested there.
 
 Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **Project** in the running app. Open **Force & travel**, then **Check these dimensions** to refresh the results.
 

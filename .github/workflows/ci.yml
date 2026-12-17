@@ -13,8 +13,13 @@ jobs:
             python: '3.12'
           - os: macos-latest
             python: '3.13'
+          - os: windows-latest
+            python: '3.12'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -28,13 +33,14 @@ jobs:
         run: |
           uv run --locked pytest -q -m 'not slow' \
             tests/flexure_designer_gen3/test_{generate_backend,server_generate,modal}.py \
-            tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py
+            tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py \
+            tests/flexure_designer_gen3/test_verify_on_demand_endpoint.py
       - run: node --test scripts/ui_smoke/indexer_measure_test.js scripts/ui_smoke/gain_direction_test.js
       - name: Build and verify the installed wheel
         run: |
           uv build --wheel
           uv pip install --reinstall --no-deps dist/*.whl
-          .venv/bin/python -I scripts/check_wheel.py
+          uv run --no-sync python -I scripts/check_wheel.py
 
   builder:
     runs-on: ubuntu-latest
