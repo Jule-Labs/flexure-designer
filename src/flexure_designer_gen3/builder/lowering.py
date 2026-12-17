@@ -169,6 +169,10 @@ class LoweredModel:
     Stays None when no mir_-prefixed module exists (non-mirrored composition) or
     when the reflected position does not land within snap tolerance of any FE node.
     """
+    synthetic_sign_witness: bool = False
+    """True when no fragment declares the composition's input→output transform and
+    lowering inserted the synthetic same-sign witness instead.  The expected sign is
+    then an assumption, not a declaration (see audit_composition)."""
 
 
 # ---------------------------------------------------------------------------
@@ -1220,6 +1224,8 @@ def lower_composition_to_model(
         fixed_dofs=fixed_dofs,
         notes=(),
         twin_input_dof=twin_input_dof,
+        synthetic_sign_witness=bool(not has_authoritative and input_node is not None
+                                    and output_node is not None),
     )
 
 
