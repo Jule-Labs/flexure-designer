@@ -12,6 +12,7 @@ idempotent.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -339,3 +340,79 @@ def test_archive_lock_blocks_second_holder(tmp_path: Path) -> None:
         order.append("first")
     worker.join(timeout=30)
     assert order == ["first", "second"]
+
+
+def _fake_msvcrt(results: list) -> tuple[object, list]:
+    """A stand-in for the Windows ``msvcrt`` module.
+
+    Each LK_LOCK call takes the next entry of ``results``: an exception to raise, or None to
+    succeed. Every call is recorded as (mode, nbytes).
+    """
+    import types
+
+    calls: list = []
+
+    def locking(fd: int, mode: int, nbytes: int) -> None:
+        calls.append((mode, nbytes))
+        if mode == fake.LK_LOCK:
+            outcome = results.pop(0)
+            if outcome is not None:
+                raise outcome
+
+    fake = types.SimpleNamespace(LK_LOCK=1, LK_UNLCK=0, locking=locking)
+    return fake, calls
+
+
+def test_windows_lock_propagates_a_permanent_error(tmp_path: Path, monkeypatch) -> None:
+    """A non-contention OSError (here EBADF) leaves the lock at once instead of retrying forever."""
+    import errno
+    import sys
+
+    from flexure_designer_gen3 import server
+
+    fake, calls = _fake_msvcrt([OSError(errno.EBADF, "Bad file descriptor")] + [None] * 5)
+    monkeypatch.setitem(sys.modules, "msvcrt", fake)
+    monkeypatch.setattr(server, "_ON_WINDOWS", True)
+    with pytest.raises(OSError) as raised, server._exclusive_lock(tmp_path / "archive.json.lock"):
+        pytest.fail("entered the lock after a permanent error")
+    assert raised.value.errno == errno.EBADF
+    assert calls == [(fake.LK_LOCK, 1)]
+
+
+def test_windows_lock_retries_contention_then_enters(tmp_path: Path, monkeypatch) -> None:
+    """LK_LOCK timing out while another holder has the lock is retried until it succeeds."""
+    import sys
+
+    from flexure_designer_gen3 import server
+
+    contended = [OSError(e, "locked") for e in sorted(server._LOCK_CONTENTION_ERRNOS)]
+    fake, calls = _fake_msvcrt(contended + [None])
+    monkeypatch.setitem(sys.modules, "msvcrt", fake)
+    monkeypatch.setattr(server, "_ON_WINDOWS", True)
+    entered = False
+    with server._exclusive_lock(tmp_path / "archive.json.lock"):
+        entered = True
+    assert entered
+    assert calls == [(fake.LK_LOCK, 1)] * (len(contended) + 1) + [(fake.LK_UNLCK, 1)]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs the real msvcrt module")
+def test_real_msvcrt_timeout_counts_as_contention(tmp_path: Path) -> None:
+    """On Windows, LK_LOCK on a byte held through another handle times out (about 10 s) with an
+    errno that _acquire_with_retry treats as contention, so a waiting request keeps waiting."""
+    import msvcrt
+
+    from flexure_designer_gen3.server import _LOCK_CONTENTION_ERRNOS
+
+    lock_path = tmp_path / "archive.json.lock"
+    with open(lock_path, "a+b") as holder, open(lock_path, "a+b") as waiter:
+        holder.seek(0)
+        msvcrt.locking(holder.fileno(), msvcrt.LK_NBLCK, 1)
+        try:
+            waiter.seek(0)
+            with pytest.raises(OSError) as raised:
+                msvcrt.locking(waiter.fileno(), msvcrt.LK_LOCK, 1)
+            assert raised.value.errno in _LOCK_CONTENTION_ERRNOS, raised.value
+        finally:
+            holder.seek(0)
+            msvcrt.locking(holder.fileno(), msvcrt.LK_UNLCK, 1)

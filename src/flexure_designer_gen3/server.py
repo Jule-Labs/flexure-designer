@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import errno
 import hashlib
 import io
 import json
@@ -30,7 +31,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -1658,20 +1659,39 @@ def get_problem_spec(spec: str, timestamp: str) -> Any:
 # Verify-on-demand endpoint (Day 99)
 # ---------------------------------------------------------------------------
 
+_ON_WINDOWS = os.name == "nt"
+# errno values that mean "another holder has the byte locked". msvcrt.locking(LK_LOCK) retries
+# for about 10 s and then raises with EDEADLOCK (EDEADLK where Python has no EDEADLOCK name);
+# a contended non-blocking attempt reports EACCES.
+_LOCK_CONTENTION_ERRNOS = frozenset(
+    {getattr(errno, "EDEADLOCK", errno.EDEADLK), errno.EDEADLK, errno.EACCES}
+)
+
+
+def _acquire_with_retry(acquire: Callable[[], None]) -> None:
+    """Call ``acquire`` until it succeeds, retrying only on lock contention.
+
+    Any other ``OSError`` (a bad descriptor, a full or read-only disk, a network share without
+    locking) is permanent and propagates on the first attempt instead of spinning forever.
+    """
+    while True:
+        try:
+            acquire()
+            return
+        except OSError as exc:
+            if exc.errno not in _LOCK_CONTENTION_ERRNOS:
+                raise
+
+
 @contextmanager
 def _exclusive_lock(lock_path: Path) -> Iterator[None]:
     """Hold an exclusive lock on ``lock_path`` (created if missing) on POSIX and Windows."""
     with open(lock_path, "a+b") as fh:
-        if os.name == "nt":
+        if _ON_WINDOWS:
             import msvcrt
 
             fh.seek(0)
-            while True:
-                try:
-                    msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
-                    break
-                except OSError:  # LK_LOCK gives up after about 10 s; keep waiting
-                    continue
+            _acquire_with_retry(lambda: msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1))
             try:
                 yield
             finally:
