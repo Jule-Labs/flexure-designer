@@ -43,6 +43,26 @@ def inputs(req):
     return plate, options, key.hexdigest()
 
 
+def geometry_limit_detail(plate) -> str:
+    """Name the outline limits of `plane_motion.trace_plate` that `plate` exceeds.
+
+    The thresholds repeat the ones in `trace_plate`. They are not imported because
+    the plate signature hashes plane_motion.py, and editing it would invalidate the
+    recorded plate traces.
+    """
+    xmin, ymin, xmax, ymax = plate.bounds
+    extent = max(xmax - xmin, ymax - ymin)
+    vertices = len(plate.exterior.coords) + sum(len(ring.coords) for ring in plate.interiors)
+    exceeded = []
+    if extent > 250:
+        exceeded.append(f"largest extent {extent:.1f} mm exceeds 250 mm")
+    if vertices > 3000:
+        exceeded.append(f"outline has {vertices} vertices, more than 3000")
+    if plate.length > 2200:
+        exceeded.append(f"outline perimeter {plate.length:.0f} mm exceeds 2200 mm")
+    return "; ".join(exceeded)
+
+
 def compute(req, level):
     from .plane_motion import trace_plate
 
@@ -82,7 +102,7 @@ def direction(samples, sign):
 
 
 def assess(req, records, source: Literal["recorded", "fresh"]):
-    _, options, signature = inputs(req)
+    plate, options, signature = inputs(req)
     brief = req.brief
     issues = []
     levels = []
@@ -100,8 +120,11 @@ def assess(req, records, source: Literal["recorded", "fresh"]):
         if raw["signature"] != signature or raw["resolution"] != i:
             raise ValueError("The simulation does not match this outline and load.")
         if not raw["resolved"]:
+            detail = geometry_limit_detail(plate) if raw["reason"] == "geometry_limit" else ""
+            detail = f" ({detail})" if detail else ""
             result["reason"] = (
-                f"Mesh {i} stopped. {raw['reason'].replace('_', ' ')}. Plate response unresolved."
+                f"Mesh {i} stopped. {raw['reason'].replace('_', ' ')}{detail}. "
+                "Plate response unresolved."
             )
             return result
         samples = raw["samples"]

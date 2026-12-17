@@ -1,0 +1,243 @@
+{
+ "format": "flexure-designer-project",
+ "version": 1,
+ "units": "mm",
+ "name": "W14b Watt straight-line linkage (paper proportions)",
+ "active": 0,
+ "designs": [
+  {
+   "id": 0,
+   "route": "/builder",
+   "label": "W14b Watt straight-line linkage (paper proportions)",
+   "parentId": null,
+   "data": {
+    "composition": {
+     "schema_version": 1,
+     "kind": "builder_composition",
+     "envelope": {
+      "width_mm": 82.2,
+      "height_mm": 127.7
+     },
+     "anchors": [
+      {
+       "id": "a",
+       "role": "mount",
+       "x_mm": 66.30167417411396,
+       "y_mm": 114.83829655758177,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "d",
+       "role": "mount",
+       "x_mm": 15.841935403457061,
+       "y_mm": 12.856602587257477,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "in",
+       "role": "input",
+       "x_mm": 41.11230085936417,
+       "y_mm": 63.84743363831149,
+       "force_n": 1.0,
+       "force_axis": "x",
+       "max_stroke_mm": 1.07,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "o",
+       "role": "output",
+       "x_mm": 41.11230085936417,
+       "y_mm": 63.84743363831149,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "x",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      }
+     ],
+     "modules": [
+      {
+       "instance_id": "n1",
+       "module_id": "notch_hinge",
+       "x_mm": 66.30167417411396,
+       "y_mm": 114.83829655758177,
+       "rotation_deg": -89.98045340388967,
+       "parameters": {
+        "notch_thickness_mm": 0.6,
+        "notch_length_mm": 3.0,
+        "lug_length_mm": 4.5000000000000115,
+        "rest_angle_deg": 0.0,
+        "out_of_plane_thickness_mm": 3.0,
+        "fillet_radius_mm": 1.0,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "l2",
+       "module_id": "rigid_link_straight",
+       "x_mm": 66.30576800355074,
+       "y_mm": 102.83829725589175,
+       "rotation_deg": -89.98045340388961,
+       "parameters": {
+        "length_mm": 37.124799999999986,
+        "link_width_mm": 6.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "n3",
+       "module_id": "notch_hinge",
+       "x_mm": 66.31843322014034,
+       "y_mm": 65.71349941627668,
+       "rotation_deg": -89.98045340388967,
+       "parameters": {
+        "notch_thickness_mm": 0.6,
+        "notch_length_mm": 3.0,
+        "lug_length_mm": 4.499999999999997,
+        "rest_angle_deg": 0.0,
+        "out_of_plane_thickness_mm": 3.0,
+        "fillet_radius_mm": 1.0,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "n4",
+       "module_id": "notch_hinge",
+       "x_mm": 15.841935403457061,
+       "y_mm": 12.856602587257477,
+       "rotation_deg": 89.93536472808259,
+       "parameters": {
+        "notch_thickness_mm": 0.6,
+        "notch_length_mm": 3.0,
+        "lug_length_mm": 4.499999999999997,
+        "rest_angle_deg": 0.0,
+        "out_of_plane_thickness_mm": 3.0,
+        "fillet_radius_mm": 1.0,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "l5",
+       "module_id": "rigid_link_straight",
+       "x_mm": 15.85547258028038,
+       "y_mm": 24.856594951623528,
+       "rotation_deg": 89.9353647280825,
+       "parameters": {
+        "length_mm": 37.124799999999986,
+        "link_width_mm": 6.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "n6",
+       "module_id": "notch_hinge",
+       "x_mm": 15.897352995457968,
+       "y_mm": 61.98137132900826,
+       "rotation_deg": 89.93536472808259,
+       "parameters": {
+        "notch_thickness_mm": 0.6,
+        "notch_length_mm": 3.0,
+        "lug_length_mm": 4.499999999999997,
+        "rest_angle_deg": 0.0,
+        "out_of_plane_thickness_mm": 3.0,
+        "fillet_radius_mm": 1.0,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "l7",
+       "module_id": "rigid_link_straight",
+       "x_mm": 66.32252704957712,
+       "y_mm": 53.71350011458669,
+       "rotation_deg": 158.10100258776933,
+       "parameters": {
+        "length_mm": 27.17079522621619,
+        "link_width_mm": 6.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "l8",
+       "module_id": "rigid_link_straight",
+       "x_mm": 41.11230085936417,
+       "y_mm": 63.84743363831149,
+       "rotation_deg": 158.09407393893324,
+       "parameters": {
+        "length_mm": 27.16261473017502,
+        "link_width_mm": 6.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      }
+     ],
+     "connections": [],
+     "groups": [],
+     "mounting_holes": [],
+     "label": "",
+     "snap_tolerance_mm": 0.5,
+     "input_stroke_tolerance_frac": 0.05
+    },
+    "source": null,
+    "reference": null,
+    "interfaceBrief": null
+   },
+   "comparison": null
+  }
+ ]
+}

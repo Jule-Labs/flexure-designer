@@ -1,0 +1,242 @@
+{
+ "format": "flexure-designer-project",
+ "version": 1,
+ "units": "mm",
+ "name": "W01 Double parallelogram (folded) guide",
+ "active": 0,
+ "designs": [
+  {
+   "id": 0,
+   "route": "/builder",
+   "label": "W01 Double parallelogram (folded) guide",
+   "parentId": null,
+   "data": {
+    "composition": {
+     "schema_version": 1,
+     "kind": "builder_composition",
+     "envelope": {
+      "width_mm": 165.8,
+      "height_mm": 127.8
+     },
+     "anchors": [
+      {
+       "id": "a",
+       "role": "mount",
+       "x_mm": 27.89,
+       "y_mm": 24.89,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "b",
+       "role": "mount",
+       "x_mm": 137.89,
+       "y_mm": 24.89,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "in",
+       "role": "input",
+       "x_mm": 82.89,
+       "y_mm": 22.89,
+       "force_n": 1.0,
+       "force_axis": "x",
+       "max_stroke_mm": 7.76,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "out",
+       "role": "output",
+       "x_mm": 82.89,
+       "y_mm": 22.89,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "x",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      }
+     ],
+     "modules": [
+      {
+       "instance_id": "b1",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 27.89,
+       "y_mm": 24.89,
+       "rotation_deg": 90.0,
+       "parameters": {
+        "length_mm": 70.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "b2",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 137.89,
+       "y_mm": 24.89,
+       "rotation_deg": 90.0,
+       "parameters": {
+        "length_mm": 70.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "i3",
+       "module_id": "rigid_island",
+       "x_mm": 82.89,
+       "y_mm": 99.89,
+       "rotation_deg": 0.0,
+       "parameters": {
+        "width_mm": 120.0,
+        "height_mm": 10.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": [
+        {
+         "id": "s0",
+         "local_x_mm": -55.0,
+         "local_y_mm": -5.0
+        },
+        {
+         "id": "s1",
+         "local_x_mm": 55.0,
+         "local_y_mm": -5.0
+        },
+        {
+         "id": "s2",
+         "local_x_mm": -30.0,
+         "local_y_mm": -5.0
+        },
+        {
+         "id": "s3",
+         "local_x_mm": 30.0,
+         "local_y_mm": -5.0
+        }
+       ]
+      },
+      {
+       "instance_id": "b4",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 52.89,
+       "y_mm": 94.89,
+       "rotation_deg": -90.0,
+       "parameters": {
+        "length_mm": 60.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "b5",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 112.89,
+       "y_mm": 94.89,
+       "rotation_deg": -90.0,
+       "parameters": {
+        "length_mm": 60.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "i6",
+       "module_id": "rigid_island",
+       "x_mm": 82.89,
+       "y_mm": 28.89,
+       "rotation_deg": 0.0,
+       "parameters": {
+        "width_mm": 70.0,
+        "height_mm": 12.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": [
+        {
+         "id": "s0",
+         "local_x_mm": -30.0,
+         "local_y_mm": 6.0
+        },
+        {
+         "id": "s1",
+         "local_x_mm": 30.0,
+         "local_y_mm": 6.0
+        },
+        {
+         "id": "s2",
+         "local_x_mm": 0.0,
+         "local_y_mm": -6.0
+        }
+       ]
+      }
+     ],
+     "connections": [],
+     "groups": [],
+     "mounting_holes": [],
+     "label": "",
+     "snap_tolerance_mm": 0.5,
+     "input_stroke_tolerance_frac": 0.05
+    },
+    "source": null,
+    "reference": null,
+    "interfaceBrief": null
+   },
+   "comparison": null
+  }
+ ]
+}
