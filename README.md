@@ -33,6 +33,8 @@ The preview was tested locally on macOS. The locked Gmsh package also includes L
 
 Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **Project** in the running app. Open **Force & travel**, then **Check these dimensions** to refresh the results.
 
+- [Double parallelogram for 3 mm 6061 sheet](examples/double-parallelogram-3mm-6061.flexure.json): a folded two-stage guide (after Roy & Cullinan 2018) with about 7.8 mm straight travel. Open it with **Project**; the Freeform builder re-runs the audit. Predicted only, not yet cut or measured.
+
 ## License
 
 Flexure Designer is distributed under [GNU GPL version 3](LICENSE). Dependencies retain their own licenses. See [third-party notes](THIRD_PARTY.md).
