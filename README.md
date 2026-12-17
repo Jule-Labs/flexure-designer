@@ -43,6 +43,7 @@ Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **P
 - [Watt straight-line linkage for 3 mm 6061 sheet](examples/watt-straight-line-3mm-6061.flexure.json): a four-notch Watt linkage in the proportions of Pavlović & Stojiljković. Open it with **Project**. Predicted only, not yet cut or measured.
 - [Roberts straight-line linkage for 3 mm 6061 sheet](examples/roberts-straight-line-3mm-6061.flexure.json): a four-notch Roberts linkage after Stojiljković et al. 2025. Open it with **Project**. Predicted only, not yet cut or measured.
 - [Indexer for 2 or 3 mm 6061 sheet](examples/indexer-2-3mm-6061.flexure.json): the wide indexer resized to 0.6 mm leaves for laser cutting. Open it with **Project**, then **Check these dimensions** in **Force & travel** for each sheet. Beam check only: the plate check refuses this outline. Predicted only, not yet cut or measured.
+- [Parallel guide for 3 mm 6061 sheet](examples/parallel-guide-3mm-6061.flexure.json): a 1 mm compound guide with 0.6 mm blades for laser cutting. Open it with **Open brief** in Point design, then **Run verification**. This is a spring-steel model approximation. The 3.32 N input force at 1 mm and the 400 MPa stress limit it passes belong to the steel calculation, not to 6061. Hand-scaled 6061 estimate: about 1.15 N and 68 MPa peak stress. See the [material note](examples/point-design-6061-note.md). Predicted only, not yet cut or measured.
 
 ### Experimental PETG examples
 
