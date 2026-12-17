@@ -33,6 +33,8 @@ The preview was tested locally on macOS. The locked Gmsh package also includes L
 
 Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **Project** in the running app. Open **Force & travel**, then **Check these dimensions** to refresh the results.
 
+- [Watt straight-line linkage for 3 mm 6061 sheet](examples/watt-straight-line-3mm-6061.flexure.json): a four-notch Watt linkage in the proportions of Pavlović & Stojiljković. Open it with **Project**. Predicted only, not yet cut or measured.
+
 ## License
 
 Flexure Designer is distributed under [GNU GPL version 3](LICENSE). Dependencies retain their own licenses. See [third-party notes](THIRD_PARTY.md).
