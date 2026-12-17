@@ -47,3 +47,24 @@ def test_serve_subcommand_parses_to_the_serve_handler():
     assert args.cmd == "serve"
     assert args.port == 1
     assert args.fn is _serve   # never call it -- would try to bind uvicorn
+
+
+def test_coupon_sizing_error_prints_message_not_traceback(tmp_path, monkeypatch, capsys):
+    # A coupon that cannot be sized is a user-facing refusal: one error line, a hint and
+    # exit code 2, not a Python traceback.
+    from flexure_designer_gen3.builder import coupon
+    from flexure_designer_gen3.cli import main
+
+    message = "target 6.87 N at 2.0 mm is not reachable with blade thickness in [0.8, 6.0] mm"
+
+    def refuse(*args, **kwargs):
+        raise ValueError(message)
+
+    monkeypatch.setattr(coupon, "write_kit", refuse)
+    code = main(["coupon", "parallel_guide", "--out", str(tmp_path / "kit"),
+                 "--material", "Al6061T6", "--depth", "3"])
+    err = capsys.readouterr().err
+    assert code == 2
+    assert f"flexure-designer coupon: error: {message}" in err
+    assert "--deflection" in err
+    assert "Traceback" not in err
