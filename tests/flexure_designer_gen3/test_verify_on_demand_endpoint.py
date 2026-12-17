@@ -313,3 +313,29 @@ def test_verify_rejected_triage_candidate_returns_422(client: TestClient) -> Non
     detail = resp.json().get("detail", "")
     # Should mention no architecture / candidate_dir
     assert "candidate_dir" in detail.lower() or "architecture" in detail.lower() or "rejected" in detail.lower()
+
+
+def test_archive_lock_blocks_second_holder(tmp_path: Path) -> None:
+    """The archive lock works on POSIX and Windows and excludes a second holder."""
+    import threading
+
+    from flexure_designer_gen3.server import _exclusive_lock
+
+    lock_path = tmp_path / "archive.json.lock"
+    order: list[str] = []
+    holding = threading.Event()
+
+    def second() -> None:
+        holding.wait()
+        with _exclusive_lock(lock_path):
+            order.append("second")
+
+    worker = threading.Thread(target=second)
+    worker.start()
+    with _exclusive_lock(lock_path):
+        holding.set()
+        worker.join(timeout=0.5)
+        assert worker.is_alive(), "second holder entered while the lock was held"
+        order.append("first")
+    worker.join(timeout=30)
+    assert order == ["first", "second"]
