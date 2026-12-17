@@ -1,0 +1,46 @@
+{
+  "format": "flexure-designer-studio",
+  "version": 1,
+  "spec": {
+    "max_travel_n_mm": null,
+    "min_cross_n_mm": null,
+    "min_z_n_mm": null,
+    "max_rotation_deg": null,
+    "kind": "auto",
+    "axis": "y",
+    "width": 130,
+    "height": 52,
+    "stroke": 1,
+    "ratio": 15,
+    "tolerance": 10,
+    "max_force": 5,
+    "min_cross": 5,
+    "min_z": 0.5,
+    "max_drift": 5,
+    "max_stress": 750,
+    "holes": [],
+    "points": {
+      "a": {
+        "x": 109,
+        "y": 13
+      },
+      "b": {
+        "x": 69,
+        "y": 38
+      },
+      "input": {
+        "x": 39,
+        "y": 19
+      },
+      "output": {
+        "x": 13,
+        "y": 34
+      }
+    }
+  },
+  "size": {
+    "depth": 3.0,
+    "thickness": 0.6,
+    "arm": 3.82
+  }
+}
