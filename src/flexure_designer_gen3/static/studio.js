@@ -53,7 +53,12 @@ const sessions = {
   guide: newSession(guide),
   reducer: newSession(reducer),
 };
-if (!pointExample) startSketch(sessions.auto);
+const libraryBrief = location.hash === "#library" && window.frameElement ? flexureWorkspace.take() : null;
+if (libraryBrief) {
+  sessions.auto = newSession(readSpec(libraryBrief));
+  sessions.auto.restoreSize = libraryBrief.size;
+  history.replaceState(history.state, "", location.pathname + location.search);
+} else if (!pointExample) startSketch(sessions.auto);
 
 let kind = initial === "15to1" || initial === "10to1" ? "reducer" : "auto";
 if (initial === "15to1") sessions.reducer.draft.ratio = 15;

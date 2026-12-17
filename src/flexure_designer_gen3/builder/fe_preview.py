@@ -435,7 +435,13 @@ def fe_preview(comp, input_stroke_mm: float) -> dict:
             if tf is not None:
                 for p in ports:
                     p["deformed_x_mm"], p["deformed_y_mm"] = tf(p["world_x_mm"], p["world_y_mm"])
+            material = None
+            if m.module_id == "cross_spring_pivot":
+                from .pivot_preview import pivot_preview
+
+                material = pivot_preview(m, owned, node_rest, node_disp, node_rot_scaled)
             per_module.append({
+                **({"material_preview": material} if material else {}),
                 "instance_id": m.instance_id, "module_id": m.module_id,
                 "deformed_outline_world": deformed,
                 "port_positions": ports,

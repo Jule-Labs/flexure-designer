@@ -3464,6 +3464,9 @@ async function init() {
         state.realizedProcess = laser ? "laser" : "wire_edm";
       }
       loadFreeformDocument(comp);
+      const brief = payload.pointSource?.brief ?? comp.interface_brief;
+      if (brief) freeformTune.restore({...freeformTune.save(), stroke: brief.stroke,
+        ratio: brief.ratio, min_web: brief.process === "laser" ? 0.6 : 0.35});
       freeformProject.rememberSource(payload?.interfaceSearch ? "interfaces" : "studio", {
         pointSource: payload?.pointSource, interfaceSearch: payload?.interfaceSearch,
       });
@@ -5601,7 +5604,25 @@ function _enforceMinThickness(ring, minPx) {
   return { ring: newRing, thickened: true };
 }
 
+function previewRing(rest, end, factor) {
+  if (!factor || !end || rest.length !== end.length) return rest;
+  return rest.map(([x, y], i) => [
+    x + factor * (end[i][0] - x), y + factor * (end[i][1] - y),
+  ]);
+}
+
+function movePreviewMarker(circle, port, factor) {
+  const {world_x_mm: x, world_y_mm: y} = port;
+  circle.setAttribute("cx", x + factor * ((port.deformed_x_mm ?? x) - x));
+  circle.setAttribute("cy", y + factor * ((port.deformed_y_mm ?? y) - y));
+}
+
 function drawModule(svg, inst, geom) {
+  const prbmModuleEntry = (state.prbmCache && state.prbmCache.per_module || []).find(
+    pm => pm.instance_id === inst.instance_id
+  );
+  const material = prbmModuleEntry?.material_preview;
+  if (material) geom = {...geom, outline: material.outline, holes: material.holes};
   const cat = state.catalog.find(c => c.id === inst.module_id);
 
   const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -5620,29 +5641,9 @@ function drawModule(svg, inst, geom) {
                     state.prbmCache.deformed_by_instance[inst.instance_id]) || null;
   const usesDeformed = deformed && Math.abs(state.inputStroke) > 1e-9;
 
-  let ringsToDraw = usesDeformed ? deformed : (geom.outline || []);
-  // P2: exaggerate the displayed displacement (display-only). Ride each deformed
-  // point out from its REST position by dScale×feRefFactor — combining the stroke
-  // interpolation factor with the visual exaggeration factor in one pass.
-  // feRefFactor = 1 when no feRef cache (prbmCache was fetched at inputStroke
-  // directly, as in the old path), so this is backward-compatible.
-  // Guarded on matching ring/point structure so a geometry mismatch falls back cleanly.
-  const dScale = state.deformScale || 1;
-  // When feRef is active the deformed rings are at s0; combine stroke scale + dScale.
-  // Without feRef (direct fetch or fallback), feRefFactor is 0 → use dScale only
-  // with the already-stroke-correct rings.
-  const _feF = state.feRef ? state.feRefFactor : 1;
-  const effectiveDScale = dScale * _feF;
-  if (usesDeformed && geom.outline && geom.outline.length === deformed.length) {
-    ringsToDraw = deformed.map((ring, ri) => {
-      const rest = geom.outline[ri];
-      if (!rest || rest.length !== ring.length) return ring;
-      return ring.map((pt, pi) => [
-        rest[pi][0] + effectiveDScale * (pt[0] - rest[pi][0]),
-        rest[pi][1] + effectiveDScale * (pt[1] - rest[pi][1]),
-      ]);
-    });
-  }
+  const effectiveDScale = (state.deformScale || 1) * (state.feRef ? state.feRefFactor : 1);
+  const ringsToDraw = (geom.outline || []).map((rest, i) =>
+    previewRing(rest, deformed?.[i], usesDeformed ? effectiveDScale : 0));
   const fillClass = usesDeformed ? "module-body deformed" : "module-body";
 
   // Outline polygon(s) — enforce minimum on-screen thickness for thin blades.
@@ -5656,8 +5657,8 @@ function drawModule(svg, inst, geom) {
     p.addEventListener("mousedown", (e) => startDrag(e, inst));
     g.appendChild(p);
   }
-  // Hole polygons (rest-state only; deformation doesn't currently move holes).
-  for (const ring of (geom.holes || [])) {
+  for (const [i, rest] of (geom.holes || []).entries()) {
+    const ring = previewRing(rest, material?.deformed_holes[i], usesDeformed ? effectiveDScale : 0);
     const p = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
     p.setAttribute("class", "module-hole");
     p.setAttribute("points", ring.map(([x, y]) => `${x},${y}`).join(" "));
@@ -5728,9 +5729,6 @@ function drawModule(svg, inst, geom) {
   // Fallback: if prbmCache is absent (slider = 0, no PRBM call yet), compute port
   // positions client-side using the same rotation + translation math but with
   // hardcoded local-position rules for known port IDs.
-  const prbmModuleEntry = (state.prbmCache && state.prbmCache.per_module || []).find(
-    pm => pm.instance_id === inst.instance_id
-  );
   const serverPortPositions = (prbmModuleEntry && prbmModuleEntry.port_positions) || [];
 
   if (serverPortPositions.length > 0) {
@@ -5745,28 +5743,7 @@ function drawModule(svg, inst, geom) {
       // Keep role as data attribute so snap and connection logic can still read it.
       circ.setAttribute("class", `port attachment-point${extraClass}`);
       circ.setAttribute("data-port-role", pp.role);
-      // P2: under FE preview the port rides the same chord field as the outline
-      // (deformed_x/y_mm); fall back to the rest world position when absent (slider=0,
-      // PRBM fallback, or a static module).  renderConnections() still keys off the
-      // rest world_x/y_mm so welded ports don't drift apart in the panel.
-      // P2: ride the same deformation-scale exaggeration as the outline so the dot
-      // doesn't lag behind the exaggerated body.  When feRef is active the stored
-      // deformed positions are at s0; scale by feRefFactor to reach inputStroke.
-      const _ds = state.deformScale || 1;
-      const _feF = state.feRef ? state.feRefFactor : 1;
-      const _portFactor = _feF;  // stroke scale (deformScale applied below)
-      let _cx = pp.deformed_x_mm != null
-        ? pp.world_x_mm + _portFactor * (pp.deformed_x_mm - pp.world_x_mm)
-        : pp.world_x_mm;
-      let _cy = pp.deformed_y_mm != null
-        ? pp.world_y_mm + _portFactor * (pp.deformed_y_mm - pp.world_y_mm)
-        : pp.world_y_mm;
-      if (_ds !== 1 && pp.deformed_x_mm != null && Math.abs(state.inputStroke) > 1e-9) {
-        _cx = pp.world_x_mm + _ds * _portFactor * (pp.deformed_x_mm - pp.world_x_mm);
-        _cy = pp.world_y_mm + _ds * _portFactor * (pp.deformed_y_mm - pp.world_y_mm);
-      }
-      circ.setAttribute("cx", _cx);
-      circ.setAttribute("cy", _cy);
+      movePreviewMarker(circ, pp, usesDeformed ? effectiveDScale : 0);
       circ.setAttribute("r", pp.is_extra ? 1.6 : 1.4);
       // Phase C: tooltip = "attachment point" (role-neutral); display_name kept for context.
       const catPort = catPortById[pp.port_id];
@@ -5932,6 +5909,8 @@ function drawAnchor(svg, a) {
   c.setAttribute("cx", a.x_mm); c.setAttribute("cy", a.y_mm); c.setAttribute("r", r);
   c.setAttribute("stroke", "var(--geo-module-stroke)");
   c.setAttribute("data-anchor-id", a.id);
+  const marker = state.feRef?.data.anchorMarkers?.get(a.id);
+  if (marker) movePreviewMarker(c, marker, state.feRefFactor * (state.deformScale || 1));
   c.style.cursor = "grab";
   c.addEventListener("mousedown", (e) => startAnchorDrag(e, a));
   svg.appendChild(c);
@@ -8479,8 +8458,8 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
         const ampAbs = Math.abs(amp);
         const dirLabel = amp < 0 ? "inverting" : "same dir";
         const signOk = audit.coupled_sign_ok;
-        const jClass = signOk === false ? "vj-err" : "vj-ok";
-        const jGlyph = signOk === false ? "✕" : "✓";
+        const jClass = signOk == null ? "" : signOk ? "vj-ok" : "vj-err";
+        const jGlyph = signOk == null ? "Direction unchecked ·" : signOk ? "✓" : "✕";
         html += _vcMetric("GAIN",
           `${ampAbs.toFixed(2)}<span class="un">×</span>`,
           `<span class="${jClass}">${jGlyph} ${dirLabel}</span>`, "");
@@ -8909,9 +8888,19 @@ async function fetchFeRef() {
 
   // Build deformed_by_instance from the reference response.
   data.deformed_by_instance = {};
+  data.modulePreview = new Map((data.per_module || []).map(pm => [pm.instance_id, pm]));
+  // The drive and readout can share a port. Keep their saved coordinates at rest.
+  data.anchorMarkers = new Map();
+  const ports = (data.per_module || []).flatMap(pm => pm.port_positions || []);
+  for (const a of state.composition.anchors) {
+    if (a.role === "mount") continue;
+    const port = ports.find(p => p.deformed_x_mm != null &&
+      Math.hypot(p.world_x_mm - a.x_mm, p.world_y_mm - a.y_mm) < 1e-6);
+    if (port) data.anchorMarkers.set(a.id, port);
+  }
   for (const pm of (data.per_module || [])) {
     if (pm.deformed_outline_world && pm.deformed_outline_world.length) {
-      data.deformed_by_instance[pm.instance_id] = pm.deformed_outline_world;
+      data.deformed_by_instance[pm.instance_id] = pm.material_preview?.deformed_outline ?? pm.deformed_outline_world;
     }
   }
 
@@ -9038,7 +9027,8 @@ async function fetchFeRef() {
 
   // Apply the current stroke value (updates readouts + canvas polygons).
   applyStroke();
-  if (source) redraw();
+  // Rebuild once to replace provisional port dots and slot geometry.
+  if (source || data.preview_model === "linear_fe") redraw();
   renderConnections();  // update connections list with fresh port positions
 }
 
@@ -9570,7 +9560,7 @@ function _updateStretchIndicator(displayFactor) {
 }
 
 // ---------------------------------------------------------------------------
-// updateDeformedPolygons — update only the body <polygon> points attributes
+// updateDeformedPolygons — move bodies, cutouts and markers together
 // in-place for the current factor.  Avoids a full redraw() on every tick.
 // For each instance that has deformed rings in state.feRef, computes:
 //   vertex = rest + (factor * deformScale) * (deformed_ref - rest)
@@ -9589,6 +9579,11 @@ function updateDeformedPolygons(factor) {
   const svg = document.getElementById("svg-canvas");
   if (!svg) return;
 
+  svg.querySelectorAll("circle[data-anchor-id]").forEach(circle => {
+    const marker = state.feRef.data.anchorMarkers.get(circle.dataset.anchorId);
+    if (marker) movePreviewMarker(circle, marker, effectiveFactor);
+  });
+
   for (const instId of Object.keys(dbi)) {
     const deformedRef = dbi[instId];  // rings at s0
     if (!deformedRef || !deformedRef.length) continue;
@@ -9596,7 +9591,9 @@ function updateDeformedPolygons(factor) {
     // Geometry cache gives us rest rings synchronously (already resolved by drawModule).
     const cached = state.geometryCache[instId];
     if (!cached || !cached.outline) continue;
-    const restRings = cached.outline;
+    const preview = state.feRef.data.modulePreview.get(instId);
+    const material = preview?.material_preview;
+    const restRings = material?.outline ?? cached.outline;
 
     // Structure guard: ring count + per-ring point count must match.
     if (restRings.length !== deformedRef.length) continue;
@@ -9611,21 +9608,23 @@ function updateDeformedPolygons(factor) {
     if (!g) continue;
     const polygons = g.querySelectorAll("polygon.module-body, polygon.module-body.deformed");
 
-    if (polygons.length !== deformedRef.length) continue;  // mismatch — skip
+    if (polygons.length !== deformedRef.length) continue;
+    if (material) {
+      g.querySelectorAll("polygon.module-hole").forEach((poly, i) => {
+        if (!material.holes[i]) return;
+        const ring = previewRing(material.holes[i], material.deformed_holes[i], effectiveFactor);
+        poly.setAttribute("points", ring.map(pt => pt.join(",")).join(" "));
+      });
+    }
+    const ports = preview?.port_positions || [];
+    g.querySelectorAll("circle.attachment-point").forEach((circle, i) => {
+      if (ports[i]) movePreviewMarker(circle, ports[i], effectiveFactor);
+    });
 
     for (let ri = 0; ri < deformedRef.length; ri++) {
       const poly = polygons[ri];
       const rest = restRings[ri];
-      const deformedPts = deformedRef[ri];
-      let ringToDraw;
-      if (usesDeformed) {
-        ringToDraw = deformedPts.map((pt, pi) => [
-          rest[pi][0] + effectiveFactor * (pt[0] - rest[pi][0]),
-          rest[pi][1] + effectiveFactor * (pt[1] - rest[pi][1]),
-        ]);
-      } else {
-        ringToDraw = rest;
-      }
+      const ringToDraw = previewRing(rest, deformedRef[ri], usesDeformed ? effectiveFactor : 0);
       const { ring: renderRing } = _enforceMinThickness(ringToDraw, 3);
       poly.setAttribute("points", renderRing.map(([x, y]) => `${x},${y}`).join(" "));
       // Toggle deformed class.

@@ -352,7 +352,14 @@ def _motion(c, stroke):
         preview = fe_preview(c, amount)
         if preview["preview_model"] != "linear_fe":
             return None
-        result[key] = [ring for m in preview["per_module"] for ring in m["deformed_outline_world"]]
+        result[key] = []
+        for module in preview["per_module"]:
+            material = module.get("material_preview")
+            if material:
+                result[key].extend(material["deformed_outline"])
+                result[key].extend(material["deformed_holes"])
+            else:
+                result[key].extend(module["deformed_outline_world"])
     return result
 
 

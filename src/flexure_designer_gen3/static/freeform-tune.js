@@ -225,19 +225,21 @@ const freeformTune = (() => {
   function syncModel() {
     const source = stageSource();
     const stage = useStage();
-    const spec = source?.project.spec;
+    const brief = !stage && freeformProject.beamBrief();
+    const spec = stage ? source.project.spec : brief;
     ui.modelField.hidden = !source;
     ui.model.value = stage ? "stage" : "freeform";
     ui.modelName.textContent = stage ? source.name || "Linked stage" : "Freeform beams";
     ui.modelHint.textContent = stage
       ? "Uses the original rail and actuator model. Paired drives keep mirror symmetry and slotted necks tune together."
       : "Linear beam estimate for a composition with one input and one output.";
+    if (brief) ui.modelHint.textContent += " Stroke and ratio follow the project brief.";
     if (!stage && keepouts.length) ui.modelHint.textContent += " Preserves the original interface keep-outs at rest.";
     ui.objective.querySelector('[value="rotation"]').disabled = !stage;
     if (!stage && options.objective === "rotation") options.objective = defaults.objective;
     ui.objective.value = options.objective;
     for (const [key, {input}] of Object.entries(ui.fields)) {
-      input.readOnly = stage && key !== "range_pct";
+      input.readOnly = stage ? key !== "range_pct" : !!brief && ["stroke", "ratio"].includes(key);
       input.value = input.readOnly ? spec[key] : options[key];
     }
     ui.goals.hidden = !stage;
@@ -377,6 +379,9 @@ const freeformTune = (() => {
     const busy = !!pending;
     const anchors = state.composition.anchors || [];
     const freeformSupported = ["input", "output"].every(role => anchors.filter(anchor => anchor.role === role).length === 1);
+    const brief = !stage && freeformProject.beamBrief();
+    const outsideRange = brief && ["stroke", "ratio"].some(key =>
+      brief[key] < limits[key][0] || brief[key] > limits[key][1]);
     ui.settings.disabled = busy;
     ui.scope.disabled = busy;
     ui.plateField.hidden = !stage;
@@ -384,7 +389,7 @@ const freeformTune = (() => {
     ui.plateGuide.checked = plateSearch && !ui.plateGuide.disabled;
     ui.plateHint.textContent = ui.plateGuide.disabled ? "Stress-guided search requires a slotted plate."
       : "Checks up to three plate geometries and requires a converged improvement.";
-    ui.run.disabled = busy || !entries.length || (!stage && !freeformSupported);
+    ui.run.disabled = busy || outsideRange || !entries.length || (!stage && !freeformSupported);
     ui.run.textContent = entries.length && entries.every(module => locked.has(module.instance_id)) ? "Measure baseline" : "Run tuning";
     ui.cancel.hidden = !busy;
     ui.cancel.textContent = pending?.label || "Cancel run";
@@ -398,7 +403,7 @@ const freeformTune = (() => {
     ui.results.setAttribute("aria-busy", String(busy));
     if (!busy) {
       const hint = stage || freeformSupported || !entries.length ? "" : "Freeform tuning requires exactly one input anchor and one output anchor.";
-      status(hint);
+      status(outsideRange ? "Tuning supports 0.001–2 mm stroke and ratios of 0.05–100. Revise the brief in Project to tune." : hint);
     }
   }
 
@@ -409,6 +414,7 @@ const freeformTune = (() => {
   function readPayload() {
     const targets = Object.fromEntries(Object.entries(ui.fields).map(([key, {input}]) => [key, input.valueAsNumber]));
     return {composition: _deepClone(state.composition), source: useStage() ? stageSource().tuning : null,
+      ...(!useStage() && freeformProject.beamBrief() ? {brief: freeformProject.beamBrief()} : {}),
       ...(!useStage() && keepouts.length ? {keepouts} : {}),
       locked: flexures().map(module => module.instance_id).filter(id => locked.has(id)),
       objective: ui.objective.value, ...targets};

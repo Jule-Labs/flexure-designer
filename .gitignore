@@ -35,5 +35,6 @@ dist/
 /logs/
 /artifacts/
 *.flexure.json
+!/src/flexure_designer_gen3/static/library/*.flexure.json
 !examples/**/*.flexure.json
 transcript.jsonl

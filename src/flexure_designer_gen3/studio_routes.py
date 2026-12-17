@@ -13,10 +13,10 @@ from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import ValidationError
 
-from flexure_designer_gen3.indexer_routes import router as indexer_router
 from flexure_designer_gen3.builder import studio
 from flexure_designer_gen3.builder.export import geometry_to_dxf_bytes, geometry_to_svg_bytes
 from flexure_designer_gen3.builder.placement import PlacementRequest, placement
+from flexure_designer_gen3.indexer_routes import router as indexer_router
 
 router = APIRouter()
 router.include_router(indexer_router)
@@ -736,6 +736,24 @@ def project_check(body: dict):
     contour = body.pop("contour_mm", None)
     stacks = body.pop("stacks_mm", None)
     baseline = body.pop("baseline", None)
+    if body.get("brief") is not None and not body.get("source"):
+        from .builder.beam_brief import BeamBrief
+        from .builder.composition import composition_from_dict
+
+        brief = _parse(BeamBrief, body["brief"])
+        try:
+            with _solver:
+                after = brief.compare(composition_from_dict(body["composition"]))
+                before = brief.compare(composition_from_dict(baseline)) if baseline else None
+            return {
+                "model": "Freeform beam", "before": before, "after": after,
+                "brief": brief.model_dump(),
+                "notes": ["Linear estimates at the requested input stroke. Recheck the plate, "
+                          "process limits and clearance separately."],
+            }
+        except (ValueError, KeyError, TypeError, ArithmeticError, RuntimeError,
+                AttributeError, IndexError, GEOSException) as exc:
+            raise HTTPException(422, f"Unresolved comparison. {exc}") from exc
     req = _parse(TuneRequest, body)
     try:
         pattern = _tuning_pattern(req.source)
@@ -807,3 +825,20 @@ def draw_tuned_freeform(body: dict):
 @router.post("/api/builder/tune/plate-search")
 def tune_with_plate(body: dict):
     return _tune_action(body, "plate-search")
+
+
+@router.get("/api/library")
+def library_catalogue():
+    from .builder.library import catalogue
+
+    return catalogue()
+
+
+@router.get("/api/library/{key}")
+def library_example(key: str):
+    from .builder.library import example
+
+    try:
+        return example(key)
+    except KeyError as exc:
+        raise HTTPException(404, "Unknown library entry.") from exc

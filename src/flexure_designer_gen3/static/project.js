@@ -39,11 +39,48 @@
     <div id="project-designs"></div>
     <section id="project-review" hidden>
       <h3>Freeform comparison</h3>
+      <div id="project-brief">
+        <p id="project-lineage"></p>
+        <p id="project-targets"></p>
+        <details id="project-revise"><summary>Attach or revise a brief</summary>
+          <p>Choose two distinct anchors. Remaining anchors become fixed mounts in the new revision. The current design stays open.</p>
+          <form id="project-spec">
+            <div class="project-row">
+              <label>Input<select name="drive" required></select></label>
+              <label>Axis<select name="input_axis"><option>x</option><option>y</option></select></label>
+              <label>Output<select name="out" required></select></label>
+              <label>Axis<select name="output_axis"><option>x</option><option>y</option></select></label>
+              <label>Direction<select name="direction"><option value="unchecked">Unspecified</option>
+                <option value="same">Same</option><option value="opposite">Opposite</option></select></label>
+            </div>
+            <div class="project-row">
+              <label>Stroke (mm)<input type="number" step="any" min="0.001" max="100" name="stroke" required></label>
+              <label>Input / output<input type="number" step="any" min="0.001" max="10000" name="ratio" required></label>
+              <label>Tolerance (%)<input type="number" step="any" min="0.001" max="99.999" name="tolerance" required></label>
+              <label>Max force (N)<input type="number" step="any" min="1e-12" name="max_force"></label>
+              <label>Max stress (MPa)<input type="number" step="any" min="1e-12" name="max_stress"></label>
+              <label>Max drift (%)<input type="number" step="any" min="1e-12" name="max_drift"></label>
+            </div>
+            <details><summary>Stiffness and rotation limits</summary>
+              <div class="project-row">
+                <label>Min cross / travel<input type="number" step="any" min="1e-12" name="min_cross"></label>
+                <label>Min Z / travel<input type="number" step="any" min="1e-12" name="min_z"></label>
+                <label>Min cross (N/mm)<input type="number" step="any" min="1e-12" name="min_cross_n_mm"></label>
+                <label>Min Z (N/mm)<input type="number" step="any" min="1e-12" name="min_z_n_mm"></label>
+                <label>Max travel stiffness (N/mm)<input type="number" step="any" min="1e-12" name="max_travel_n_mm"></label>
+                <label>Max tilt (°)<input type="number" step="any" min="1e-12" name="max_rotation_deg"></label>
+              </div>
+            </details>
+            <button type="submit" class="primary">Create revision</button>
+          </form>
+        </details>
+      </div>
       <div class="ft-map" id="project-map"></div>
       <div class="project-row" id="project-edit">
         <label>Flexure<select id="project-gauge"></select></label>
         <label>Thickness (mm)<input type="number" step="any" min="0" id="project-width"></label>
         <button id="project-apply-width">Apply thickness</button>
+        <button id="project-lock">Lock</button>
       </div>
       <p id="project-linked"></p>
       <div class="project-row">
@@ -116,6 +153,8 @@
   }
 
   const rows = [
+    ["cross", "Cross / travel stiffness"], ["z", "Z / travel stiffness"],
+    ["k_cross", "Cross stiffness (N/mm)"], ["k_z", "Z stiffness (N/mm)"], ["k_travel", "Travel stiffness (N/mm)"],
     ["travel_mm", "Travel (mm)"], ["ratio", "Ratio (×)"], ["force", "Drive force (N)"],
     ["stress", "Stress (MPa)"], ["drift", "Drift (%)"], ["rotation", "Rotational stiffness (N·m/rad)"],
     ["tilt", "Face tilt (µrad)"], ["spread", "Loaded spread (µm/N)"], ["bow", "Face bow (µm)"],
@@ -128,6 +167,8 @@
   function verdict(sample) {
     if (!sample) return "—";
     const flags = Array.isArray(sample.failed) ? [...sample.failed] : [];
+    if (sample.direction) return ["Beam estimate", "direction " + sample.direction,
+      flags.length ? "missed " + flags.join(", ") : "checked limits met"].join(" · ");
     if (!sample.drawing) return ["Beam estimate", ...flags].join(" · ");
     if (!sample.converged) flags.push("mesh unresolved");
     if (!sample.drawing.eligible) flags.push("drawing blocked");
@@ -146,6 +187,8 @@
       return {composition, source, contour_mm: reference.contour_mm,
         stacks_mm: source.stock ? reference.stacks : undefined, stroke, ratio, min_web};
     }
+    if (data.beamBrief) return {composition, baseline: data.source?.composition,
+      stroke: data.beamBrief.stroke, brief: data.beamBrief, process: data.settings.analysis.realizedProcess};
     return {composition, baseline: data.source?.composition,
       stroke: el("stroke").valueAsNumber, ratio: 1, min_web: 0.05};
   }
@@ -182,10 +225,81 @@
     for (const note of notes || []) box.append(make("p", note));
   }
 
+  const fields = el("spec").elements;
+  const limitFields = ["max_force", "max_stress", "max_drift", "min_cross", "min_z",
+    "min_cross_n_mm", "min_z_n_mm", "max_travel_n_mm", "max_rotation_deg"];
+  function showBrief(data) {
+    const {anchors, modules} = data.composition;
+    const brief = data.beamBrief;
+    const parts = [...new Set(modules.map(m => m.parameters?.material).filter(Boolean))];
+    const locks = data.settings.tuning.locked || [];
+    el("lineage").textContent = [data.linkState, ...parts, data.settings.analysis.realizedProcess,
+      locks.length ? "Locked: " + locks.join(", ") : ""].filter(Boolean).join(" · ");
+    el("targets").textContent = brief ? [
+      brief.input_id + " (" + brief.input_axis + ") → " + brief.output_id + " (" + brief.output_axis + ")",
+      "Mounts " + brief.mounts.join(", "), brief.direction + " direction",
+      format(brief.ratio) + ":1 ± " + brief.tolerance + "%",
+      ...[["max_force"," N"], ["max_stress"," MPa"], ["max_drift","% drift"],
+        ["max_rotation_deg","° tilt"], ["max_travel_n_mm"," N/mm travel"]]
+        .filter(([key]) => brief[key] != null).map(([key, unit]) => "≤ " + brief[key] + unit),
+      ...[["min_cross","× cross"],["min_z","× Z"],["min_cross_n_mm"," N/mm cross"],["min_z_n_mm"," N/mm Z"]]
+        .filter(([key]) => brief[key] != null).map(([key, unit]) => "≥ " + brief[key] + unit),
+    ].join(" · ") : "No direction or ratio requirement attached.";
+    for (const [field, role] of [["drive","input"], ["out","output"]]) {
+      const port = anchors.find(a => a.role === role);
+      fields[field].replaceChildren(...anchors.map(a => new Option(a.id + " · " + a.role, a.id)));
+      fields[field].value = port?.id ?? "";
+      const axis = role + "_axis";
+      fields[axis].value = port?.[role === "input" ? "force_axis" : "motion_axis"] ?? "y";
+    }
+    const drive = anchors.find(a => a.role === "input");
+    fields.direction.value = brief?.direction ?? "unchecked";
+    fields.stroke.value = brief?.stroke ?? (drive?.max_stroke_mm || data.settings.tuning.stroke);
+    fields.ratio.value = brief?.ratio ?? data.settings.tuning.ratio;
+    fields.tolerance.value = brief?.tolerance ?? 5;
+    for (const key of limitFields) fields[key].value = brief?.[key] ?? "";
+  }
+
+  el("spec").onsubmit = event => {
+    event.preventDefault();
+    const data = project.current().adapter.capture();
+    const {composition, settings} = data;
+    const {anchors} = composition;
+    const input = fields.drive.value, output = fields.out.value;
+    if (input === output || anchors.length < 3) {
+      el("error").textContent = "Choose separate input and output anchors and at least one mount.";
+      return;
+    }
+    const brief = {...data.beamBrief, version: 1, input_id: input, output_id: output,
+      input_axis: fields.input_axis.value, output_axis: fields.output_axis.value,
+      direction: fields.direction.value, mounts: []};
+    for (const key of ["stroke", "ratio", "tolerance", ...limitFields]) {
+      brief[key] = fields[key].value ? fields[key].valueAsNumber : null;
+    }
+    for (const a of anchors) {
+      if (a.role === "input" && a.id !== input) Object.assign(a, {force_n: 0, max_stroke_mm: 0});
+      if (a.role === "output" && a.id !== output) a.parasitic_budget_mm = 0;
+      if (a.id === input && a.role !== "input") a.force_n = 1;
+      if (a.id === input) Object.assign(a, {role: "input", force_axis: brief.input_axis, max_stroke_mm: brief.stroke});
+      else if (a.id === output) Object.assign(a, {role: "output", motion_axis: brief.output_axis});
+      else {
+        a.role = "mount";
+        a.pin_dofs = ["x","y","rz"];
+        brief.mounts.push(a.id);
+      }
+    }
+    Object.assign(settings.tuning, {stroke: brief.stroke, ratio: brief.ratio});
+    const source = {kind: "freeform", composition, settings, beamBrief: brief};
+    dialog.close();
+    project.revise("Revised brief · " + input + " → " + output, {composition, settings, source});
+  };
+
   function review(view) {
     const data = view.adapter.capture();
     const reference = referenceOf(data);
     const source = reference?.tuning;
+    el("brief").hidden = !!source || !data.composition.modules.length;
+    if (!el("brief").hidden) showBrief(data);
     const gauges = el("gauge");
     const previous = gauges.value;
     const modules = data.composition.modules.filter(m =>
@@ -206,6 +320,13 @@
       const group = reference?.coupled?.find(ids => ids.includes(gauges.value));
       el("width").value = part?.parameters.thickness_mm ?? part?.parameters.notch_thickness_mm ??
         (part?.module_id === "notch_hinge" ? 0.4 : 0.5);
+      const locked = data.settings.tuning.locked?.includes(gauges.value);
+      el("lock").hidden = !!source;
+      el("lock").textContent = locked ? "Unlock" : "Lock";
+      el("lock").onclick = () => {
+        view.adapter.toggleLock(gauges.value);
+        review(view);
+      };
       el("linked").textContent = group?.length > 1 ? "Edited together · " + group.join(", ") :
         part ? "Undo this edit in Freeform." : "";
     };
@@ -218,8 +339,8 @@
       }).then(highlight).catch(() => map.replaceChildren());
     }
     el("source").hidden = !view.adapter.forkSource();
-    el("stroke").disabled = !!source;
-    el("stroke").value = source?.spec.stroke ?? view.checkStroke ?? view.history?.stroke ??
+    el("stroke").disabled = !!source || !!data.beamBrief;
+    el("stroke").value = source?.spec.stroke ?? data.beamBrief?.stroke ?? view.checkStroke ?? view.history?.stroke ??
       data.source?.pointSource?.brief?.stroke ?? data.source?.interfaceBrief?.stroke ?? data.settings.tuning.stroke;
     el("stroke").oninput = () => { view.checkStroke = el("stroke").valueAsNumber; report(view, data); };
     el("scope").textContent = source ?
@@ -260,7 +381,7 @@
         "Check the geometry, stroke and original stage settings.");
       // Retain which geometry was checked even when the file is saved after another edit.
       view.comparison = {stamp, report: {...result, stroke: request.stroke,
-        composition: request.composition, checkedAt: new Date().toISOString()}};
+        composition: request.composition, inputs: request, checkedAt: new Date().toISOString()}};
     } catch (error) { view.checkError = error.message; }
     finally {
       view.checking = false;

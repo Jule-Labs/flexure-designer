@@ -71,7 +71,7 @@ const freeformProject = (() => {
   }
 
   function geometryKey(composition = state.composition) {
-    const {label, groups, modules, ...geometry} = composition;
+    const {label, groups, modules, schema_version, kind, ...geometry} = composition;
     return JSON.stringify({...geometry, modules: modules.map(({label, ...module}) => module)}, (_, value) =>
       object(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
   }
@@ -133,9 +133,39 @@ const freeformProject = (() => {
     updateStatus();
   }
 
+  function beamBrief() {
+    if (source?.beamBrief) return copy(source.beamBrief);
+    const spec = source?.pointSource?.brief ?? (source?.interfaceSearch && source.interfaceBrief);
+    if (!spec || !source.composition) return null;
+    const anchors = source.composition.anchors;
+    const drive = anchors.find(a => a.role === "input");
+    const out = anchors.find(a => a.role === "output");
+    if (!drive || !out) return null;
+    const limits = ["stroke", "ratio", "tolerance", "max_force", "max_stress", "max_drift",
+      "min_cross", "min_z", "min_cross_n_mm", "min_z_n_mm", "max_travel_n_mm", "max_rotation_deg"];
+    return {version: 1, direction: "same", input_id: drive.id, output_id: out.id,
+      input_axis: drive.force_axis, output_axis: out.motion_axis,
+      mounts: anchors.filter(a => a.role === "mount").map(a => a.id),
+      ...Object.fromEntries(limits.map(key => [key, spec[key]]))};
+  }
+
+  function linkState() {
+    if (!source?.pointSource) return "";
+    const shape = comp => geometryKey({...comp, modules: comp.modules.map(m => {
+      const parameters = {...m.parameters};
+      if (m.module_id === "fixed_guided_blade") delete parameters.thickness_mm;
+      if (m.module_id === "notch_hinge") delete parameters.notch_thickness_mm;
+      return {...m, parameters};
+    })});
+    if (shape(state.composition) !== shape(source.composition)) return "Independent geometry · original brief retained";
+    if (source.settings?.analysis?.realizedProcess && source.settings.analysis.realizedProcess !== state.realizedProcess)
+      return "Process changed · recheck manufacturing limits";
+    return comparisonNeeded() ? "Linked thickness edit · recheck required" : "Original Point geometry";
+  }
+
   function capture() {
     return copy({
-      composition: state.composition, source, reference: stageReference.capture(), settings: settings(),
+      composition: state.composition, source, beamBrief: beamBrief(), linkState: linkState(), reference: stageReference.capture(), settings: settings(),
       interfaceBrief: interfaceEditor.save(), analysis: {history, archived},
       forceStudy: forceDesign.capture(),
     });
@@ -222,6 +252,11 @@ const freeformProject = (() => {
     if (data.source != null) {
       if (!object(data.source) || !sourceKinds.includes(data.source.kind)) throw new Error("The Freeform source is invalid.");
       checkComposition(data.source.composition);
+      const brief = data.source.beamBrief;
+      if (brief != null && (!object(brief) || !Array.isArray(brief.mounts) ||
+          !brief.mounts.every(validId) || !validId(brief.input_id) || !validId(brief.output_id))) {
+        throw new Error("Invalid Freeform brief. Check the named ports.");
+      }
       checkReference(data.source.reference);
     }
 
@@ -282,10 +317,17 @@ const freeformProject = (() => {
     });
   }
 
-  function register() {
-    document.getElementById("modal-payload-kg").addEventListener("input", updateStatus);
-    flexureWorkspace.registerProject({capture, restore, describe, forkSource, setThickness, drawMap});
+  function toggleLock(id) {
+    const tuning = freeformTune.save();
+    const ids = new Set(tuning.locked);
+    if (!ids.delete(id)) ids.add(id);
+    freeformTune.restore({...tuning, locked: [...ids]});
   }
 
-  return {register, rememberSource, reset, record, geometryKey, updateStatus, validationPayload};
+  function register() {
+    document.getElementById("modal-payload-kg").addEventListener("input", updateStatus);
+    flexureWorkspace.registerProject({capture, restore, describe, forkSource, setThickness, toggleLock, drawMap});
+  }
+
+  return {register, rememberSource, reset, beamBrief, record, geometryKey, updateStatus, validationPayload};
 })();

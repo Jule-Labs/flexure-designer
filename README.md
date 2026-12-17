@@ -19,6 +19,8 @@ Open [Start here](http://127.0.0.1:8078/studio#start) in your browser. The previ
 
 ## Try a design
 
+Open the [mechanism library](http://127.0.0.1:8078/studio#library) to preview nine designs. Choose **Edit in Freeform**, then open **Project** to lock a blade, revise the brief or compare an edit with its source. See the [guide walkthrough and model limits](docs/experiments/2026-12-17-library-revisions.md).
+
 Try the [3 mm aluminum guide](examples/guide-6061-laser.flexure.json) with **Open brief** in Point design. See the [simulation results and width coupon](docs/experiments/2026-12-17-guide-stock.md) and [development roadmap](docs/roadmap-2026-12-17.md).
 
 - [Three-position indexer](http://127.0.0.1:8078/builder#indexer). Play the motion, then compare the open frame and closed S-curve to see how the frame affects the predicted rest positions.

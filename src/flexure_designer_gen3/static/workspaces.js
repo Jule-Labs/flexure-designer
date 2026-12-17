@@ -288,6 +288,12 @@ window.flexureWorkspace = (() => {
 
   const project = host ? host.project : {
     inspect, save, importProject, show, duplicate,
+    revise(label, data) {
+      show(addCopy(current().group, "/builder", label, structuredClone(data), active));
+    },
+    openExample(label, data) {
+      show(addCopy(current().group, "/builder", label, structuredClone(data)));
+    },
     openFile: file => {
       if (file?.format !== projectFormat) return false;
       show(importProject(file));
@@ -347,7 +353,12 @@ window.flexureWorkspace = (() => {
     });
   }
 
-  document.addEventListener("DOMContentLoaded", installStartGuide);
+  document.addEventListener("DOMContentLoaded", () => {
+    installStartGuide();
+    const library = document.createElement("script");
+    library.src = "/static/library.js";
+    document.head.append(library);
+  });
   const script = document.createElement("script");
   script.src = "/static/project.js";
   document.head.append(script);

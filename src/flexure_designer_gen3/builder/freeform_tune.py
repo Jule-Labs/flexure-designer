@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from shapely import box
 from shapely.errors import GEOSException
 
+from .beam_brief import BeamBrief
 from .composition import composition_from_dict, composition_to_dict
 from .interface_points import Keepout
 from .stage_layout import Pattern, StageSpec, build
@@ -39,6 +40,7 @@ class TuneRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     composition: dict
     source: StageLink | None = None
+    brief: BeamBrief | None = None
     keepouts: list[Keepout] = Field(default_factory=list, max_length=32)
     locked: list[str] = Field(default_factory=list, max_length=500)
     objective: Literal["travel", "force", "stress", "drift", "rotation"] = "travel"
@@ -235,14 +237,18 @@ class NativeSeed:
         inp = next(a for a in candidate.anchors if a.role == "input")
         out = next(a for a in candidate.anchors if a.role == "output")
         usage = {}
-        if inp.force_n > 0:
+        if self.req.brief:
+            usage = self.req.brief.usage(candidate, r)
+        elif inp.force_n > 0:
             usage["force"] = abs(r["force"]) / inp.force_n
-        if out.parasitic_budget_mm > 0:
+        if not self.req.brief and out.parasitic_budget_mm > 0:
             usage["drift"] = r["drift"] * r["travel_mm"] / (100 * out.parasitic_budget_mm)
         return _reading(r, usage)
 
 
 def prepare(req, pattern):
+    if req.brief and (req.source or (req.stroke, req.ratio) != (req.brief.stroke, req.brief.ratio)):
+        raise ValueError("Use the attached Freeform stroke and ratio or revise the brief first.")
     if req.source and req.keepouts:
         raise ValueError("Set the keep-outs for a linked stage in Moving stage.")
     data = req.composition
@@ -345,7 +351,9 @@ def tune(req: TuneRequest, pattern=None, *, plate_solve=None):
         notes.append(
             "One imposed stroke and one output point. Verify finite travel and contact separately."
         )
-        if req.objective != "travel":
+        if req.brief:
+            notes.append("Uses the project brief. Review process and clearance separately.")
+        if not req.brief and req.objective != "travel":
             notes.append("Allowed travel error is 10% or the starting error, whichever is larger.")
     # Search within the original box. Prefer satisfying limits to improving a
     # secondary objective, and keep a few distinct candidates for nonlinear replay.
@@ -362,7 +370,7 @@ def tune(req: TuneRequest, pattern=None, *, plate_solve=None):
             if r.get("output_sign") != start_direction:
                 return
             cost = _cost(req, r)
-            if not linked and req.objective != "travel":
+            if not linked and not req.brief and req.objective != "travel":
                 error = abs(r["travel_mm"] * req.ratio / req.stroke - 1)
                 tolerance = max(0.1, abs(before["travel_mm"] * req.ratio / req.stroke - 1))
                 if error > tolerance + 1e-8:
