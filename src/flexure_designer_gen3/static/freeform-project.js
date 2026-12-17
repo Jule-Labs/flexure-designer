@@ -160,7 +160,10 @@ const freeformProject = (() => {
     if (shape(state.composition) !== shape(source.composition)) return "Independent geometry · original brief retained";
     if (source.settings?.analysis?.realizedProcess && source.settings.analysis.realizedProcess !== state.realizedProcess)
       return "Process changed · recheck manufacturing limits";
-    return comparisonNeeded() ? "Linked thickness edit · recheck required" : "Original Point geometry";
+    if (comparisonNeeded()) return "Linked thickness edit · recheck required";
+    if (source.search) return "Guide proposal · " + source.pointSource.name + " · " +
+      source.search.objective + " · seed " + source.search.seed + " · budget " + source.search.budget;
+    return "Original Point geometry";
   }
 
   function capture() {

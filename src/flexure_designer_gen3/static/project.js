@@ -83,6 +83,21 @@
         <button id="project-lock">Lock</button>
       </div>
       <p id="project-linked"></p>
+      <details id="project-guides">
+        <summary>Compare guide families</summary>
+        <p>Keep all four points and sheet stock fixed. Search blade widths up to 2 mm. Locks keep the selected widths.</p>
+        <form id="project-search" class="project-row">
+          <label>Minimize<select name="objective">
+            <option value="force">Drive force</option><option value="stress">Peak stress</option>
+            <option value="drift">Drift</option><option value="travel">Travel error</option>
+          </select></label>
+          <label>Seed<input name="seed" type="number" min="0" max="2147483647" value="17" required></label>
+          <label>Trials per family<input name="budget" type="number" min="2" max="24" value="8" required></label>
+          <label><input type="checkbox" name="paired"> Match blade pairs</label>
+          <button type="submit" class="primary">Compare guides</button>
+        </form>
+        <div id="project-options" aria-live="polite"></div>
+      </details>
       <div class="project-row">
         <label>Input stroke (mm)<input type="number" step="any" min="0.001" max="2" id="project-stroke"></label>
         <button id="project-check" class="primary">Recheck against source</button>
@@ -290,8 +305,110 @@
     }
     Object.assign(settings.tuning, {stroke: brief.stroke, ratio: brief.ratio});
     const source = {kind: "freeform", composition, settings, beamBrief: brief};
+    const point = data.source?.pointSource;
+    if (point?.brief?.points && !data.linkState?.startsWith("Independent") &&
+        brief.ratio === 1 && brief.stroke === point.brief.stroke &&
+        JSON.stringify(anchors) === JSON.stringify(data.source.composition.anchors)) {
+      source.pointSource = {name: point.name, selection: point.selection, brief: point.brief};
+      source.guideFamily = data.source.guideFamily || "compound";
+    }
     dialog.close();
     project.revise("Revised brief · " + input + " → " + output, {composition, settings, source});
+  };
+
+  const searchForm = el("search");
+  const results = el("options");
+  let searchToken = 0;
+  function clearSearch() {
+    searchToken++;
+    results.replaceChildren();
+    searchForm.querySelector("button").disabled = false;
+  }
+  searchForm.oninput = clearSearch;
+  searchForm.onsubmit = async event => {
+    event.preventDefault();
+    const view = project.current();
+    const data = view.adapter.capture();
+    const point = data.source.pointSource;
+    const tuning = data.settings.tuning;
+    const fields = searchForm.elements;
+    const request = {selection: {spec: point.brief, ...point.selection},
+      family: data.source.guideFamily || "compound", composition: data.composition,
+      brief: data.beamBrief, locked: tuning.locked, min_web: tuning.min_web,
+      process: data.settings.analysis.realizedProcess, objective: fields.objective.value,
+      paired: fields.paired.checked, seed: fields.seed.valueAsNumber, budget: fields.budget.valueAsNumber};
+    const token = ++searchToken;
+    const run = searchForm.querySelector("button");
+    run.disabled = true;
+    results.textContent = "Checking guide widths and clearances…";
+    try {
+      const response = await fetch("/api/builder/guide-search", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(request),
+      });
+      const report = await response.json();
+      if (token !== searchToken || view !== project.current()) return;
+      if (!response.ok) throw new Error(report.detail || "Guide comparison unresolved.");
+      const info = report.settings;
+      results.replaceChildren(make("strong", report.matched ?
+        report.matched + (report.matched === 1 ? " family met" : " families met") + " the screened limits" :
+        "No match in this search. Other dimensions may still work."));
+      results.append(make("p", "Linear beam estimates · " + info.depth + " mm sheet · " +
+        info.min_web + " mm minimum blade · seed " + info.seed + ". Plate verification required."));
+      const table = make("table");
+      function row(tag, title, values) {
+        const tr = table.insertRow();
+        tr.append(make(tag, title), ...values.map(value => make(tag, value)));
+      }
+      const choices = report.results;
+      row("th", "Measure", ["Current", ...choices.map(r => r.name)]);
+      const metrics = [report.baseline, ...choices.map(r => r.metrics)];
+      for (const [key,label] of [["travel_mm","Travel (mm)"],["error","Error (µm)"],
+        ["force","Force (N)"],["stress","Stress (MPa)"],["drift","Drift (%)"],
+        ["minimum","Min blade (mm)"],["cross","Cross / travel"],["z","Z / travel"]]) {
+        if (metrics.some(m => m[key] != null))
+          row("td",label,metrics.map(m => format(key === "error" ? 1000*m[key] : m[key])));
+      }
+      row("td","Limits missed",metrics.map(m => m.failed.join(", ") || "None"));
+      results.append(table);
+      for (const choice of choices) {
+        const widths = Object.entries(choice.widths).map(([id,v]) => id+" "+v).join(" · ");
+        const line = make("div", null, "project-row");
+        const ns = "http://www.w3.org/2000/svg";
+        const preview = document.createElementNS(ns, "svg");
+        preview.setAttribute("viewBox", [0, -point.brief.height, point.brief.width, point.brief.height].join(" "));
+        preview.setAttribute("aria-label",choice.name);
+        preview.setAttribute("role","img");
+        for (const d of choice.paths) {
+          const path = document.createElementNS(ns,"path");
+          path.setAttribute("d",d);
+          path.setAttribute("transform","scale(1 -1)");
+          preview.append(path);
+        }
+        line.append(preview);
+        const accept = button("Open copy", () => {
+          if (token !== searchToken || view !== project.current()) return;
+          const {composition, family, name} = choice;
+          const settings = data.settings;
+          settings.tuning = {...tuning, min_web: info.min_web, objective: info.objective};
+          const source = {kind: "studio", composition, settings, beamBrief: data.beamBrief,
+            pointSource: {name, brief: point.brief, selection: point.selection},
+            guideFamily: family, search: info};
+          dialog.close();
+          project.revise(name, {composition, settings, source});
+        });
+        accept.setAttribute("aria-label", "Open copy of " + choice.name);
+        line.append(make("span",choice.name + " · " + choice.evaluated + " checked · " +
+          choice.unresolved + " unresolved · widths (mm) " + widths),accept);
+        results.append(line);
+      }
+      for (const exclusion of report.excluded)
+        results.append(make("p",exclusion.name + " excluded. " + exclusion.reason));
+      results.scrollIntoView({block:"nearest"});
+    } catch (error) {
+      if (token === searchToken) results.textContent = error.message;
+    } finally {
+      if (token === searchToken) run.disabled = false;
+    }
   };
 
   function review(view) {
@@ -300,6 +417,17 @@
     const source = reference?.tuning;
     el("brief").hidden = !!source || !data.composition.modules.length;
     if (!el("brief").hidden) showBrief(data);
+    clearSearch();
+    el("guides").hidden = !data.source?.pointSource?.brief?.points ||
+      data.beamBrief?.ratio !== 1 || data.linkState?.startsWith("Independent");
+    if (data.source?.search && !el("guides").open) {
+      const fields = searchForm.elements;
+      const saved = data.source.search;
+      fields.objective.value = saved.objective;
+      fields.seed.value = saved.seed;
+      fields.budget.value = saved.budget;
+      fields.paired.checked = saved.paired;
+    }
     const gauges = el("gauge");
     const previous = gauges.value;
     const modules = data.composition.modules.filter(m =>

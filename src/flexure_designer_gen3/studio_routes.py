@@ -842,3 +842,18 @@ def library_example(key: str):
         return example(key)
     except KeyError as exc:
         raise HTTPException(404, "Unknown library entry.") from exc
+
+
+@router.post("/api/builder/guide-search")
+def compare_guides(body: dict):
+    from shapely.errors import GEOSException
+
+    from .builder.guide_search import GuideSearch, search
+
+    req = _parse(GuideSearch, body)
+    try:
+        with _solver:
+            return search(req)
+    except (ValueError, KeyError, TypeError, ArithmeticError, RuntimeError,
+            AttributeError, IndexError, GEOSException) as exc:
+        raise HTTPException(422, str(exc)) from exc

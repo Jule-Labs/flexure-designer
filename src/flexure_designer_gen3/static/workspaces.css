@@ -643,3 +643,11 @@ html:has(#start-guide[open]) { overflow: hidden; }
 #project-revise summary { cursor: pointer; color: var(--workspace-active); font-weight: 600; }
 #project-spec label { min-width: 0; flex: 1 1 110px; }
 #project-spec :is(input, select) { width: 100%; }
+#project-guides { padding: 12px; margin: 10px 0; border: 1px solid var(--workspace-line); border-radius: 8px; }
+#project-guides summary { cursor: pointer; font-weight: 650; color: var(--workspace-active); }
+#project-search input { width: 88px; }
+#project-options td, #project-options th { overflow-wrap: anywhere; }
+#project-options .project-row span { flex: 1 1 240px; }
+#project-search input[type=checkbox] { width: auto; vertical-align: middle; }
+#project-options svg { width: 120px; height: 72px; background: var(--workspace-wash); border-radius: 6px; fill: var(--workspace-active); stroke: var(--workspace-active); stroke-width: 0.6; }
+#project-options .project-row { align-items: center; }
