@@ -33,7 +33,15 @@ The preview was tested locally on macOS. The locked Gmsh package also includes L
 
 Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **Project** in the running app. Open **Force & travel**, then **Check these dimensions** to refresh the results.
 
-- [Spring work stop for 3 mm 6061 sheet](examples/spring-work-stop-3mm-6061.flexure.json): a small 1 mm compound guide with 0.8 mm blades, used as a compliant stop. Open it with **Open brief** in Point design, then **Run verification**. Predicted only, not yet cut or measured.
+- [Double parallelogram for 3 mm 6061 sheet](examples/double-parallelogram-3mm-6061.flexure.json): a folded two-stage guide (after Roy & Cullinan 2018) with about 7.8 mm straight travel. Open it with **Project**; the Freeform builder re-runs the audit. Predicted only, not yet cut or measured.
+- [Watt straight-line linkage for 3 mm 6061 sheet](examples/watt-straight-line-3mm-6061.flexure.json): a four-notch Watt linkage in the proportions of Pavlović & Stojiljković. Open it with **Project**. Predicted only, not yet cut or measured.
+- [Roberts straight-line linkage for 3 mm 6061 sheet](examples/roberts-straight-line-3mm-6061.flexure.json): a four-notch Roberts linkage after Stojiljković et al. 2025. Open it with **Project**. Predicted only, not yet cut or measured.
+- [Indexer for 2 or 3 mm 6061 sheet](examples/indexer-2-3mm-6061.flexure.json): the wide indexer resized to 0.6 mm leaves for laser cutting. Open it with **Project**, then **Check these dimensions** in **Force & travel** for each sheet. Beam check only: the plate check refuses this outline. Predicted only, not yet cut or measured.
+- [Spring work stop for 3 mm 6061 sheet](examples/spring-work-stop-3mm-6061.flexure.json): a small 1 mm compound guide with 0.8 mm blades, used as a compliant stop. Open it with **Open brief** in Point design, then **Run verification**. The force it shows is a spring-steel model result: about 11.19 N at 1 mm, checked against a 400 MPa steel stress limit. That is not a 6061 force. Hand-scaled 6061 estimate: about 3.9 N at 1 mm and 114 MPa peak stress. See the [material note](examples/point-design-6061-note.md). Predicted only, not yet cut or measured.
+
+### Experimental PETG examples
+
+Open the [parallel guide](examples/printed-parallel-guide-petg.flexure.json), [serpentine spring](examples/printed-serpentine-spring-petg.flexure.json) or [cross-spring pivot](examples/printed-cross-pivot-petg.flexure.json) with **Project**. The guide and spring use 10 mm deep blades, outside the 1–6 mm range validated for those modules. These simulations do not establish printed strength or fatigue life.
 
 ## License
 
