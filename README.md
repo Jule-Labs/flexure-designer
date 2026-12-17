@@ -42,6 +42,12 @@ Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **P
 
 Open the [parallel guide](examples/printed-parallel-guide-petg.flexure.json), [serpentine spring](examples/printed-serpentine-spring-petg.flexure.json) or [cross-spring pivot](examples/printed-cross-pivot-petg.flexure.json) with **Project**. The guide and spring use 10 mm deep blades, outside the 1–6 mm range validated for those modules. These simulations do not establish printed strength or fatigue life.
 
+### Experimental plywood examples
+
+These examples are for 3 mm birch plywood cut on a diode laser. The designer has no wood material, so the audit uses aluminium (`Al6061T6`) as a stand-in with aluminium strength limits. Travel and strain carry over, and forces scale by modulus. Scaling force by modulus does not check plywood strength, grain direction or moisture effects. See the [plywood note](examples/plywood-stand-in-note.md). Not yet cut or measured.
+
+- [Push-to-open gripper](examples/plywood-gripper-3mm.flexure.json): a slider works two levers. Pushing it 1.3 mm moves the measured right jaw tip 4.76 mm outward. If the left jaw mirrors it, the gap opens by about 9.5 mm. Open it with **Project**. The 112 × 120 mm envelope is also the cut frame. The [plywood note](examples/plywood-stand-in-note.md) lists what the aluminium audit can and cannot establish. Run the pivot leaves and links along the face grain.
+
 ## License
 
 Flexure Designer is distributed under [GNU GPL version 3](LICENSE). Dependencies retain their own licenses. See [third-party notes](THIRD_PARTY.md).
