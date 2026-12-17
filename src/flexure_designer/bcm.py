@@ -20,11 +20,15 @@ import numpy as np
 class BcmBeam:
     """A single fixed-guided beam under combined F (transverse), P (axial), M (tip moment).
 
-    All dimensions in mm; forces in N; stiffness EI in N·mm².
+    All dimensions in mm; forces in N; stiffness EI in N·mm², EA in N.
+
+    ``EA_n`` is the axial stiffness E·A. When it is omitted the beam is
+    treated as axially rigid (inextensible) and the axial entry is zero.
     """
 
     length_mm: float
     EI_n_mm2: float
+    EA_n: float | None = None
 
     def normalized_compliance_matrix(self) -> np.ndarray:
         """3×3 normalized compliance matrix C (linear, small-p).
@@ -39,14 +43,23 @@ class BcmBeam:
             ux = ΔX/L     (axial tip displacement — shortening)
             θ             (tip rotation, rad)
 
+        The axial entry is the elastic stretch of a bar, L/(E·A), in the
+        normalisation above: EI/(EA·L²). For a rectangular section of
+        thickness T this is (T/L)²/12.
+
         Returns
         -------
         np.ndarray, shape (3, 3)
         """
+        L = self.length_mm
+        if self.EA_n is None:
+            axial = 0.0
+        else:
+            axial = self.EI_n_mm2 / (self.EA_n * L * L)
         return np.array([
-            [1.0 / 3.0,  0.0,       1.0 / 2.0],
-            [0.0,        1.0 / 12.0, 0.0      ],
-            [1.0 / 2.0,  0.0,       1.0       ],
+            [1.0 / 3.0,  0.0,   1.0 / 2.0],
+            [0.0,        axial, 0.0      ],
+            [1.0 / 2.0,  0.0,   1.0      ],
         ])
 
     def physical_compliance_matrix(self) -> np.ndarray:
