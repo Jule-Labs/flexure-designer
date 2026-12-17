@@ -1,0 +1,454 @@
+{
+ "format": "flexure-designer-project",
+ "version": 1,
+ "units": "mm",
+ "name": "W13 Double-slider compliant gripper",
+ "active": 0,
+ "designs": [
+  {
+   "id": 0,
+   "route": "/builder",
+   "label": "W13 Double-slider compliant gripper",
+   "parentId": null,
+   "data": {
+    "composition": {
+     "schema_version": 1,
+     "kind": "builder_composition",
+     "envelope": {
+      "width_mm": 125.5,
+      "height_mm": 124.8
+     },
+     "anchors": [
+      {
+       "id": "m0",
+       "role": "mount",
+       "x_mm": 25.771548536804655,
+       "y_mm": 108.74122599577261,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "m1",
+       "role": "mount",
+       "x_mm": 99.77154853680466,
+       "y_mm": 108.74122599577261,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "m2",
+       "role": "mount",
+       "x_mm": 14.060044149343081,
+       "y_mm": 109.09944827101349,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "m3",
+       "role": "mount",
+       "x_mm": 20.06004414934308,
+       "y_mm": 109.09944827101349,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "m4",
+       "role": "mount",
+       "x_mm": 105.48305292426622,
+       "y_mm": 109.09944827101349,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "m5",
+       "role": "mount",
+       "x_mm": 111.48305292426622,
+       "y_mm": 109.09944827101349,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "in",
+       "role": "input",
+       "x_mm": 62.77154853680466,
+       "y_mm": 92.74122599577261,
+       "force_n": 1.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.416,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "o",
+       "role": "output",
+       "x_mm": 66.77154853680466,
+       "y_mm": 14.099448271013491,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "x",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      }
+     ],
+     "modules": [
+      {
+       "instance_id": "i1",
+       "module_id": "rigid_island",
+       "x_mm": 62.77154853680466,
+       "y_mm": 102.74122599577261,
+       "rotation_deg": 0.0,
+       "parameters": {
+        "width_mm": 30.0,
+        "height_mm": 20.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": [
+        {
+         "id": "s0",
+         "local_x_mm": -15.0,
+         "local_y_mm": -8.0
+        },
+        {
+         "id": "s1",
+         "local_x_mm": 15.0,
+         "local_y_mm": -8.0
+        },
+        {
+         "id": "s2",
+         "local_x_mm": -15.0,
+         "local_y_mm": 6.0
+        },
+        {
+         "id": "s3",
+         "local_x_mm": 15.0,
+         "local_y_mm": 6.0
+        },
+        {
+         "id": "s4",
+         "local_x_mm": 0.0,
+         "local_y_mm": -10.0
+        }
+       ]
+      },
+      {
+       "instance_id": "b2",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 25.771548536804655,
+       "y_mm": 108.74122599577261,
+       "rotation_deg": 0.0,
+       "parameters": {
+        "length_mm": 22.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "b3",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 99.77154853680466,
+       "y_mm": 108.74122599577261,
+       "rotation_deg": 180.0,
+       "parameters": {
+        "length_mm": 22.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "b4",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 47.77154853680466,
+       "y_mm": 94.74122599577261,
+       "rotation_deg": -130.0,
+       "parameters": {
+        "length_mm": 40.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "i5",
+       "module_id": "rigid_island",
+       "x_mm": 17.06004414934308,
+       "y_mm": 64.09944827101349,
+       "rotation_deg": 0.0,
+       "parameters": {
+        "width_mm": 10.0,
+        "height_mm": 10.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": [
+        {
+         "id": "s0",
+         "local_x_mm": 5.0,
+         "local_y_mm": 0.0
+        },
+        {
+         "id": "s1",
+         "local_x_mm": -3.0,
+         "local_y_mm": 5.0
+        },
+        {
+         "id": "s2",
+         "local_x_mm": 3.0,
+         "local_y_mm": 5.0
+        },
+        {
+         "id": "s3",
+         "local_x_mm": 0.0,
+         "local_y_mm": -5.0
+        }
+       ]
+      },
+      {
+       "instance_id": "b6",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 14.060044149343081,
+       "y_mm": 109.09944827101349,
+       "rotation_deg": -90.0,
+       "parameters": {
+        "length_mm": 40.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "b7",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 20.06004414934308,
+       "y_mm": 109.09944827101349,
+       "rotation_deg": -90.0,
+       "parameters": {
+        "length_mm": 40.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "l8",
+       "module_id": "rigid_link_straight",
+       "x_mm": 17.06004414934308,
+       "y_mm": 59.09944827101349,
+       "rotation_deg": -47.17187635184119,
+       "parameters": {
+        "length_mm": 61.358370238014196,
+        "link_width_mm": 6
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "b9",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 77.77154853680466,
+       "y_mm": 94.74122599577261,
+       "rotation_deg": -50.00000000000002,
+       "parameters": {
+        "length_mm": 39.99999999999999,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "i10",
+       "module_id": "rigid_island",
+       "x_mm": 108.48305292426622,
+       "y_mm": 64.09944827101349,
+       "rotation_deg": 0.0,
+       "parameters": {
+        "width_mm": 10.0,
+        "height_mm": 10.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": [
+        {
+         "id": "s0",
+         "local_x_mm": -5.0,
+         "local_y_mm": 0.0
+        },
+        {
+         "id": "s1",
+         "local_x_mm": -3.0,
+         "local_y_mm": 5.0
+        },
+        {
+         "id": "s2",
+         "local_x_mm": 3.0,
+         "local_y_mm": 5.0
+        },
+        {
+         "id": "s3",
+         "local_x_mm": 0.0,
+         "local_y_mm": -5.0
+        }
+       ]
+      },
+      {
+       "instance_id": "b11",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 105.48305292426622,
+       "y_mm": 109.09944827101349,
+       "rotation_deg": -90.0,
+       "parameters": {
+        "length_mm": 40.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "b12",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 111.48305292426622,
+       "y_mm": 109.09944827101349,
+       "rotation_deg": -90.0,
+       "parameters": {
+        "length_mm": 40.0,
+        "thickness_mm": 0.8,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "l13",
+       "module_id": "rigid_link_straight",
+       "x_mm": 108.48305292426622,
+       "y_mm": 59.09944827101349,
+       "rotation_deg": -132.82812364815882,
+       "parameters": {
+        "length_mm": 61.35837023801418,
+        "link_width_mm": 6
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": null,
+       "extra_snap_points": []
+      }
+     ],
+     "connections": [],
+     "groups": [],
+     "mounting_holes": [],
+     "label": "",
+     "snap_tolerance_mm": 0.5,
+     "input_stroke_tolerance_frac": 0.05
+    },
+    "source": null,
+    "reference": null,
+    "interfaceBrief": null
+   },
+   "comparison": null
+  }
+ ]
+}
