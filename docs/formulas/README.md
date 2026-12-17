@@ -82,9 +82,9 @@ The test compares 53 cases. Each case is allowed the error the source states, or
 | Parallelogram stiffness | plate mesh, l/t = 40 and 30 | −3.3, −4.9 % | 5 % |
 | Euler buckling, fixed-guided and fixed-fixed | linearised buckling, 16 segments | +0.3, +1.3 % | 2 % |
 | Lever ratio | `lever` module, linear frame | 0.0 % | 2 % |
+| Leaf axial compliance | legacy `BcmBeam` axial entry, given `EA_n` (fixed in #3) | 0.0 % | 1 % |
 | Fixed-guided stiffness | legacy PRB-3R `prbm_fixed_guided_compliance` | −10 % | 5 %, expected failure, #2 |
 | PRBM cantilever spring | legacy `PrbModel.prb_1r` | +17.4 % (= 1/γ) | same constants, expected failure, #2 |
-| Leaf axial compliance | legacy `BcmBeam` axial entry | ×3600 to ×4444 | 1 %, expected failure, #3 |
 
 The circular-notch rows show what the literature reports. The closed forms under-predict compliance as t/r grows, and the plate mesh stays inside each band.
 

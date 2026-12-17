@@ -504,8 +504,9 @@ def _bcm_axial(length: float, t: float) -> Callable[[], float]:
         from flexure_designer.bcm import BcmBeam
 
         ei = _E_MPA * 3.0 * t**3 / 12
+        ea = _E_MPA * 3.0 * t  # without EA_n BcmBeam treats the leaf as axially rigid
         return 1e-3 * float(
-            BcmBeam(length_mm=length, EI_n_mm2=ei).physical_compliance_matrix()[1, 1]
+            BcmBeam(length_mm=length, EI_n_mm2=ei, EA_n=ea).physical_compliance_matrix()[1, 1]
         )
 
     return measure
@@ -593,7 +594,6 @@ def _lever(r_in: float, r_out: float) -> Callable[[], float]:
 
 # Disagreements in the legacy ``flexure_designer`` helpers, reported upstream.
 LEGACY_ISSUE_PRBM = "2"
-LEGACY_ISSUE_BCM = "3"
 
 
 def checks() -> list[Check]:
@@ -755,7 +755,6 @@ def checks() -> list[Check]:
                 _bcm_axial(length, t),
                 0.01,
                 exact,
-                issue=LEGACY_ISSUE_BCM,
             )
         )
         out.append(
