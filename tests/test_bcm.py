@@ -36,6 +36,26 @@ def test_bcm_compliance_matrix_shape():
     assert Cn[0, 2] > 0
 
 
+@pytest.mark.parametrize("length, thickness", [(30.0, 0.5), (20.0, 0.3)])
+def test_bcm_axial_compliance_is_bar_compliance(length, thickness):
+    """The axial entry is L/(E·A), not the transverse L³/(12·EI) (issue #3)."""
+    E, depth = 200_000.0, 3.0  # spring steel (MPa), out-of-plane depth (mm)
+    EI = E * depth * thickness ** 3 / 12
+    EA = E * depth * thickness
+    beam = BcmBeam(length_mm=length, EI_n_mm2=EI, EA_n=EA)
+    assert beam.physical_compliance_matrix()[1, 1] == pytest.approx(length / EA, rel=1e-12)
+    # Normalised form: t²/12 with t the thickness divided by L.
+    assert beam.normalized_compliance_matrix()[1, 1] == pytest.approx(
+        (thickness / length) ** 2 / 12, rel=1e-12)
+
+
+def test_bcm_axial_compliance_without_ea_is_rigid():
+    """Without EA the beam is axially rigid; the bending block is unchanged."""
+    Cp = BcmBeam(length_mm=30.0, EI_n_mm2=6250.0).physical_compliance_matrix()
+    assert Cp[1, 1] == 0.0
+    assert Cp[0, 0] == pytest.approx(30.0 ** 3 / (3 * 6250.0))
+
+
 def test_bcm_vs_prbm_on_parallel_blade():
     """BCM and PRBM must agree on a single fixed-guided blade within 5%."""
     from flexure_designer.prbm import prbm_fixed_guided_compliance
