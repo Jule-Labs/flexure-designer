@@ -33,7 +33,8 @@ jobs:
         run: |
           uv run --locked pytest -q -m 'not slow' \
             tests/flexure_designer_gen3/test_{generate_backend,server_generate,modal}.py \
-            tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py
+            tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py \
+            tests/flexure_designer_gen3/test_server.py::test_{verify_on_demand_updates_archive,exclusive_lock_blocks_second_holder}
       - run: node --test scripts/ui_smoke/indexer_measure_test.js
       - name: Build and verify the installed wheel
         run: |
