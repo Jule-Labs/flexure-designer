@@ -13,4 +13,4 @@ Every force scales with the modulus. A plywood force estimate is the designer's 
 - **Strength.** The audit's yield, fatigue and stress margins use aluminium strength limits: 276 MPa yield and a 96 MPa fatigue placeholder from the designer's material table. An `audit-valid` badge or a stress margin says nothing about plywood strength. Compare the strain with limits for the sheet you use.
 - **Grain direction.** The model is isotropic, but plywood is not. Scaling by one modulus does not check the grain direction. Each example states which way the face grain must run.
 - **Moisture and creep.** Scaling the force does not account for moisture or for creep under a sustained deflection. Both change the stiffness and strength of wood.
-- **Process.** The manufacturability gate and plate check use the wire-EDM rules (#21), not a diode-laser process. The drawings are nominal, with no kerf compensation.
+- **Process.** These projects were checked with the wire-EDM defaults. Their results do not validate a diode-laser process. The drawings are nominal, with no kerf compensation.

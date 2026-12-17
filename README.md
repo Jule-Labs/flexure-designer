@@ -37,6 +37,8 @@ Save editable projects as `.flexure.json` files. Supported workflows export nomi
 
 The preview was tested locally on macOS. The locked Gmsh package also includes Linux x86-64 wheels for glibc systems. On Ubuntu install `libglu1-mesa` if Gmsh cannot load `libGLU.so.1`. CI also targets native Windows with Python 3.12. The interactive preview has not been tested there.
 
+## Reference projects
+
 Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **Project** in the running app. Open **Force & travel**, then **Check these dimensions** to refresh the results.
 
 - [Double parallelogram for 3 mm 6061 sheet](examples/double-parallelogram-3mm-6061.flexure.json): a folded two-stage guide (after Roy & Cullinan 2018) with about 7.8 mm straight travel. Open it with **Project**; the Freeform builder re-runs the audit. Predicted only, not yet cut or measured.
@@ -55,10 +57,10 @@ Open the [parallel guide](examples/printed-parallel-guide-petg.flexure.json), [s
 
 ### Experimental plywood examples
 
-These examples are for 3 mm birch plywood cut on a diode laser. The designer has no wood material, so the audit uses aluminium (`Al6061T6`) as a stand-in with aluminium strength limits. Travel and strain carry over, and forces scale by modulus. Scaling force by modulus does not check plywood strength, grain direction or moisture effects. See the [plywood note](examples/plywood-stand-in-note.md). Not yet cut or measured.
+These examples are for 3 mm birch plywood cut on a diode laser. The designer has no wood material, so the audit uses aluminium (`Al6061T6`) as a stand-in with aluminium strength limits. The model estimates travel and strain under isotropic assumptions. Predicted forces scale with the assumed modulus. Scaling force by modulus does not check plywood strength, grain direction or moisture effects. See the [plywood note](examples/plywood-stand-in-note.md). Not yet cut or measured.
 
 - [Parallel guide](examples/plywood-parallel-guide-3mm.flexure.json): two 90 mm blades with ±3 mm travel along X. Open it with **Project**. Run the blades along the face grain.
-- [Push-to-open gripper](examples/plywood-gripper-3mm.flexure.json): a slider works two levers. Pushing it 1.3 mm moves the measured right jaw tip 4.76 mm outward. If the left jaw mirrors it, the gap opens by about 9.5 mm. Open it with **Project**. The 112 × 120 mm envelope is also the cut frame. The [plywood note](examples/plywood-stand-in-note.md) lists what the aluminium audit can and cannot establish. Run the pivot leaves and links along the face grain.
+- [Push-to-open gripper](examples/plywood-gripper-3mm.flexure.json): a slider works two levers. Pushing it 1.3 mm moves the measured right jaw tip 4.76 mm outward. If the left jaw mirrors it, the gap opens by about 9.5 mm. Open it with **Project**. The 112 × 120 mm envelope is also the cut frame. Plate analysis reports a `not_articulating` warning and removes two enclosed offcuts. The [plywood note](examples/plywood-stand-in-note.md) lists what the aluminium audit can and cannot establish. Run the pivot leaves and links along the face grain.
 - [Shuttle bistable switch](examples/plywood-bistable-switch-3mm.flexure.json): a bistability benchmark, with a shuttle on four inclined blades. Run `uv run python examples/plywood-bistable-switch-3mm.check.py`. The bistable verifier drives the shuttle down (−y) with 600 arc steps. It finds the snap and a second zero-load crossing about 7.15 mm down. A zero-load crossing is not a confirmed rest position, and the stability there is unresolved. The switch may not stay in its second position. The ordinary Freeform audit drives the other way (+y) and reports `audit-failed`, as expected. Open it with **Project** to see the geometry.
 
 ## License

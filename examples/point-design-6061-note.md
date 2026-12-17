@@ -1,6 +1,8 @@
 # Point design examples for 6061 sheet: spring-steel model results
 
-Point design models every plate as spring steel, with E = 200 GPa. It has no material choice yet (#5). The 3 mm 6061 examples in the README were sized and verified with that steel model. Each one is a steel-model approximation of a 6061 part.
+The parallel guide, folded 15:1 reducer and spring work stop in this group predate material selection. Their saved briefs omit material and process, so Point design restores them with spring steel (E = 200 GPa) and wire EDM. The reported steel results use these defaults.
+
+For a separate simulation, open the [6061-T6 laser guide](guide-6061-laser.flexure.json) or choose 6061-T6, laser cutting and 3 mm stock in **Stock & process**. Review the stress limit and rerun verification for the new settings. A change of process can change the finished geometry.
 
 ## What carries over to 6061
 
@@ -13,4 +15,4 @@ For small bending at a fixed stroke, displacement results depend on geometry, no
 
 ## Aluminium values are hand estimates
 
-The 6061 numbers in each README entry are not designer output. They scale the steel force, stiffness and stress by 68.9/200 = 0.345, the ratio of the moduli. This holds only for small, travel-controlled bending in the linear range. Compare the scaled stress with the yield strength of the sheet you use yourself. The designer's material table lists 276 MPa for Al6061T6. The scaling does not cover fatigue, the condition of the cut edge, kerf or the actual blade width.
+The hand estimates for these three legacy briefs use a modulus correction. They scale the steel force, stiffness and stress by 68.9/200 = 0.345, the ratio of the moduli. This holds only for small, travel-controlled bending in the linear range. Compare the scaled stress with the yield strength of the sheet you use yourself. The designer's material table lists 276 MPa for Al6061T6. The scaling does not cover fatigue, the condition of the cut edge, kerf or the actual blade width.
