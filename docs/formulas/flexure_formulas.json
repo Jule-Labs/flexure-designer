@@ -1,0 +1,2085 @@
+{
+  "schema_version": 1,
+  "title": "Flexure formula reference",
+  "units": "SI (m, N, Pa, rad)",
+  "license_note": "Formulas are restated in our own notation with citations; examples use our own numbers.",
+  "formulas": [
+    {
+      "id": "leaf_hinge_rotation_compliance",
+      "name": "Leaf hinge rotation per end moment",
+      "quantity": {
+        "symbol": "C_theta_M",
+        "meaning": "end rotation per end moment",
+        "unit": "rad/(N*m)"
+      },
+      "element": "leaf hinge (constant rectangular section)",
+      "expression": "12*l/(E*w*t**3)",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "l": {
+          "meaning": "flexure length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "Euler-Bernoulli bending, small deflection, linear elastic",
+        "fixed at one end, load at the free end",
+        "rectangular section of width w (out of plane) and thickness t (in plane)",
+        "shear deformation and root compliance of the attached blocks are neglected"
+      ],
+      "accuracy": {
+        "text": "Closed form of Euler-Bernoulli theory; the source gives no FEA comparison for this element.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "(2.26), C_thetaz-mz",
+        "page": "19"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "l": 0.01
+        },
+        "expected": 0.48,
+        "unit": "rad/(N*m)"
+      }
+    },
+    {
+      "id": "leaf_hinge_deflection_compliance",
+      "name": "Leaf hinge tip deflection per tip force",
+      "quantity": {
+        "symbol": "C_uy_Fy",
+        "meaning": "transverse tip deflection per transverse tip force (free tip rotation)",
+        "unit": "m/N"
+      },
+      "element": "leaf hinge (constant rectangular section)",
+      "expression": "4*l**3/(E*w*t**3)",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "l": {
+          "meaning": "flexure length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "Euler-Bernoulli bending, small deflection, linear elastic",
+        "fixed at one end, load at the free end",
+        "rectangular section of width w (out of plane) and thickness t (in plane)",
+        "shear deformation and root compliance of the attached blocks are neglected"
+      ],
+      "accuracy": {
+        "text": "Closed form of Euler-Bernoulli theory. Shear adds alpha_s*(E/G)*C_ux_Fx (Eq. 2.10), small for long hinges.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "(2.26), C_uy-fy",
+        "page": "19"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "l": 0.01
+        },
+        "expected": 1.6e-05,
+        "unit": "m/N"
+      }
+    },
+    {
+      "id": "leaf_hinge_axial_compliance",
+      "name": "Leaf hinge axial compliance",
+      "quantity": {
+        "symbol": "C_ux_Fx",
+        "meaning": "axial elongation per axial force",
+        "unit": "m/N"
+      },
+      "element": "leaf hinge (constant rectangular section)",
+      "expression": "l/(E*w*t)",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "l": {
+          "meaning": "flexure length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "linear elastic bar, uniform section"
+      ],
+      "accuracy": {
+        "text": "Exact for a uniform bar.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "(2.26), C_ux-fx",
+        "page": "19"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "l": 0.01
+        },
+        "expected": 1e-08,
+        "unit": "m/N"
+      }
+    },
+    {
+      "id": "circular_notch_rotation_compliance",
+      "name": "Right circular notch rotation per moment (exact integral)",
+      "quantity": {
+        "symbol": "C_theta_M",
+        "meaning": "rotation per moment about the out-of-plane axis",
+        "unit": "rad/(N*m)"
+      },
+      "element": "right circular notch hinge",
+      "expression": "24*r/(E*w*t**2*(4*r+t)**2)*((6*r**2+4*r*t+t**2)/(2*r+t) + 6*r*(2*r+t)/sqrt(t*(4*r+t))*atan(sqrt(1+4*r/t)))",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "r": {
+          "meaning": "notch radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": "0.05 <= t/r <= 0.65",
+      "assumptions": [
+        "right circular notch: two circular cut-outs of radius r, total hinge length 2r",
+        "rectangular section, out-of-plane width w, minimum thickness t at the centre",
+        "Euler-Bernoulli bending with a slowly varying section, small deflection, linear elastic",
+        "one end fixed, loads applied at the other end of the notch"
+      ],
+      "accuracy": {
+        "text": "Lobontiu compares the closed forms with FEA (Table 3.2, p. 101): in-plane differences up to about 5.5 % for thin notches (t/r about 0.03-0.05). Yong et al. compare the full Paros-Weisbord equation (identical to Lobontiu's and Wu-Zhou's) with plane FEA: under 5 % for 0.05 <= t/r < 0.15, 5-10 % for 0.15 <= t/r < 0.3, 10-19.2 % for 0.3 <= t/r <= 0.65; the formula under-predicts the compliance (p. 66).",
+        "max_rel_error": 0.192
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "(A3.1), C_thetaz-mz",
+        "page": "135",
+        "accuracy_from": "Y. K. Yong, T.-F. Lu, D. C. Handley, Review of circular flexure hinge design equations and derivation of empirical formulations, Precision Engineering 32(2):63-70, 2008, doi:10.1016/j.precisioneng.2007.05.002, p. 66 (the same compliance as the full Paros-Weisbord equation)"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "r": 0.005
+        },
+        "expected": 0.0882726,
+        "unit": "rad/(N*m)"
+      }
+    },
+    {
+      "id": "circular_notch_deflection_compliance",
+      "name": "Right circular notch tip deflection per tip force",
+      "quantity": {
+        "symbol": "C_uy_Fy",
+        "meaning": "transverse deflection per transverse force at the free end",
+        "unit": "m/N"
+      },
+      "element": "right circular notch hinge",
+      "expression": "3/(2*E*w*t**2*(4*r+t)**2)*((96*r**5+96*r**4*t+8*(4*pi+11)*r**3*t**2+32*(pi+1)*r**2*t**3+2*(5*pi+2)*r*t**4+pi*t**5)/(2*r+t) + 4*(2*r+t)**3*(6*r**2-4*r*t-t**2)/sqrt(t*(4*r+t))*atan(sqrt(1+4*r/t)))",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "r": {
+          "meaning": "notch radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "right circular notch: two circular cut-outs of radius r, total hinge length 2r",
+        "rectangular section, out-of-plane width w, minimum thickness t at the centre",
+        "Euler-Bernoulli bending with a slowly varying section, small deflection, linear elastic",
+        "one end fixed, loads applied at the other end of the notch",
+        "shear deformation neglected"
+      ],
+      "accuracy": {
+        "text": "Lobontiu compares the closed forms with FEA (Table 3.2, p. 101): in-plane differences up to about 5.5 % for thin notches (t/r about 0.03-0.05). The printed prefactor of (A3.1) reads 3/(2Ewt(4r+t)); it is dimensionally inconsistent. This entry uses 3/(2Ewt^2(4r+t)^2), which reproduces the book's integral definition (Eq. 2.6) and its Table 3.2.",
+        "max_rel_error": 0.055
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "(A3.1), C_uy-fy (prefactor corrected, see accuracy)",
+        "page": "135"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "r": 0.005
+        },
+        "expected": 2.27159e-06,
+        "unit": "m/N"
+      }
+    },
+    {
+      "id": "circular_notch_axial_compliance",
+      "name": "Right circular notch axial compliance",
+      "quantity": {
+        "symbol": "C_ux_Fx",
+        "meaning": "axial elongation per axial force",
+        "unit": "m/N"
+      },
+      "element": "right circular notch hinge",
+      "expression": "(1/(E*w))*(2*(2*r+t)/sqrt(t*(4*r+t))*atan(sqrt(1+4*r/t)) - pi/2)",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "r": {
+          "meaning": "notch radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "right circular notch: two circular cut-outs of radius r, total hinge length 2r",
+        "rectangular section, out-of-plane width w, minimum thickness t at the centre",
+        "Euler-Bernoulli bending with a slowly varying section, small deflection, linear elastic",
+        "one end fixed, loads applied at the other end of the notch"
+      ],
+      "accuracy": {
+        "text": "Lobontiu compares the closed forms with FEA (Table 3.2, p. 101): in-plane differences up to about 5.5 % for thin notches (t/r about 0.03-0.05).",
+        "max_rel_error": 0.055
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "(A3.1), C_ux-fx",
+        "page": "135"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "r": 0.005
+        },
+        "expected": 3.85817e-09,
+        "unit": "m/N"
+      }
+    },
+    {
+      "id": "circular_notch_rotation_compliance_paros_weisbord",
+      "name": "Paros-Weisbord full circular notch equation",
+      "quantity": {
+        "symbol": "C_theta_M",
+        "meaning": "rotation per moment",
+        "unit": "rad/(N*m)"
+      },
+      "element": "right circular notch hinge",
+      "expression": "3/(2*E*w*r**2)/(2*(t/(2*r))+(t/(2*r))**2)*(1/(1+(t/(2*r))) + (3+2*(t/(2*r))+(t/(2*r))**2)/((1+(t/(2*r)))*(2*(t/(2*r))+(t/(2*r))**2)) + 6*(1+(t/(2*r)))/(2*(t/(2*r))+(t/(2*r))**2)**1.5*atan(sqrt((2+(t/(2*r)))/(t/(2*r)))))",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "r": {
+          "meaning": "notch radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": "0.05 <= t/r <= 0.65",
+      "assumptions": [
+        "right circular notch: two circular cut-outs of radius r, total hinge length 2r",
+        "rectangular section, out-of-plane width w, minimum thickness t at the centre",
+        "Euler-Bernoulli bending with a slowly varying section, small deflection, linear elastic",
+        "one end fixed, loads applied at the other end of the notch"
+      ],
+      "accuracy": {
+        "text": "Yong et al. compare the full Paros-Weisbord equation (identical to Lobontiu's and Wu-Zhou's) with plane FEA: under 5 % for 0.05 <= t/r < 0.15, 5-10 % for 0.15 <= t/r < 0.3, 10-19.2 % for 0.3 <= t/r <= 0.65; the formula under-predicts the compliance (p. 66). Yong et al. recommend it for 0.05 <= t/r < 0.1.",
+        "max_rel_error": 0.192
+      },
+      "source": {
+        "citation": "Y. K. Yong, T.-F. Lu, D. C. Handley, Review of circular flexure hinge design equations and derivation of empirical formulations, Precision Engineering 32(2):63-70, 2008, doi:10.1016/j.precisioneng.2007.05.002",
+        "equation": "(A.1)",
+        "page": "69",
+        "original": "J. M. Paros, L. Weisbord, How to design flexure hinges, Machine Design, 1965"
+      },
+      "example": {
+        "inputs": {
+          "E": 71700000000.0,
+          "w": 0.0127,
+          "t": 0.0005,
+          "r": 0.005
+        },
+        "expected": 0.19388,
+        "unit": "rad/(N*m)"
+      }
+    },
+    {
+      "id": "circular_notch_rotation_compliance_thin",
+      "name": "Paros-Weisbord simplified (thin) circular notch",
+      "quantity": {
+        "symbol": "C_theta_M",
+        "meaning": "rotation per moment",
+        "unit": "rad/(N*m)"
+      },
+      "element": "right circular notch hinge",
+      "expression": "9*pi*sqrt(r)/(2*E*w*t**2.5)",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "r": {
+          "meaning": "notch radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": "0.05 <= t/r <= 0.65",
+      "assumptions": [
+        "right circular notch: two circular cut-outs of radius r, total hinge length 2r",
+        "rectangular section, out-of-plane width w, minimum thickness t at the centre",
+        "Euler-Bernoulli bending with a slowly varying section, small deflection, linear elastic",
+        "one end fixed, loads applied at the other end of the notch",
+        "thin notch, t much smaller than r"
+      ],
+      "accuracy": {
+        "text": "Within 5 % of plane FEA for 0.05 <= t/r <= 0.2, up to 10 % at t/r = 0.5 and 12 % at t/r = 0.65; within 1 % of the full equation for 0.02 <= t/r <= 0.1 (Yong et al., pp. 64-66).",
+        "max_rel_error": 0.12
+      },
+      "source": {
+        "citation": "Y. K. Yong, T.-F. Lu, D. C. Handley, Review of circular flexure hinge design equations and derivation of empirical formulations, Precision Engineering 32(2):63-70, 2008, doi:10.1016/j.precisioneng.2007.05.002",
+        "equation": "(A.5)",
+        "page": "69",
+        "original": "J. M. Paros, L. Weisbord, How to design flexure hinges, Machine Design, 1965"
+      },
+      "example": {
+        "inputs": {
+          "E": 71700000000.0,
+          "w": 0.0127,
+          "t": 0.0005,
+          "r": 0.005
+        },
+        "expected": 0.196381,
+        "unit": "rad/(N*m)"
+      }
+    },
+    {
+      "id": "circular_notch_rotation_compliance_tseytlin",
+      "name": "Tseytlin circular notch, intermediate thickness",
+      "quantity": {
+        "symbol": "C_theta_M",
+        "meaning": "rotation per moment",
+        "unit": "rad/(N*m)"
+      },
+      "element": "right circular notch hinge",
+      "expression": "4*(1+sqrt(1+0.373*2*r/t))/(1.45*E*w*(t/2)**2)*(1-nu**2)/0.889",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "r": {
+          "meaning": "notch radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "nu": {
+          "meaning": "Poisson's ratio",
+          "unit": "1",
+          "range": [
+            0.0,
+            0.5
+          ]
+        }
+      },
+      "validity": "0.07 < t/r <= 0.2",
+      "assumptions": [
+        "right circular notch: two circular cut-outs of radius r, total hinge length 2r",
+        "rectangular section, out-of-plane width w, minimum thickness t at the centre",
+        "Euler-Bernoulli bending with a slowly varying section, small deflection, linear elastic",
+        "one end fixed, loads applied at the other end of the notch",
+        "plane-strain modulus with Poisson's ratio 1/3 is built into the coefficients; the factor (1-nu**2)/0.889 rescales to another Poisson's ratio (Yong et al., p. 70)"
+      ],
+      "accuracy": {
+        "text": "Within 6 % of plane FEA for t/r <= 0.23 and for 0.35 <= t/r < 0.65; 11.2 % at t/r = 0.25 (Yong et al., p. 66). The coefficients of this form apply for 0.07 < t/r <= 0.2.",
+        "max_rel_error": 0.06
+      },
+      "source": {
+        "citation": "Y. K. Yong, T.-F. Lu, D. C. Handley, Review of circular flexure hinge design equations and derivation of empirical formulations, Precision Engineering 32(2):63-70, 2008, doi:10.1016/j.precisioneng.2007.05.002",
+        "equation": "(A.18)",
+        "page": "70",
+        "original": "Y. M. Tseytlin, Notch flexure hinges: an effective theory, Review of Scientific Instruments 73(9):3363-3368, 2002, doi:10.1063/1.1499761"
+      },
+      "example": {
+        "inputs": {
+          "E": 71700000000.0,
+          "w": 0.0127,
+          "t": 0.0005,
+          "r": 0.005,
+          "nu": 0.33
+        },
+        "expected": 0.189905,
+        "unit": "rad/(N*m)"
+      }
+    },
+    {
+      "id": "circular_notch_rotation_compliance_tseytlin_thick",
+      "name": "Tseytlin circular notch, thick",
+      "quantity": {
+        "symbol": "C_theta_M",
+        "meaning": "rotation per moment",
+        "unit": "rad/(N*m)"
+      },
+      "element": "right circular notch hinge",
+      "expression": "4*(1+sqrt(1+0.5573*2*r/t))/(2*E*w*(t/2)**2)*(1-nu**2)/0.889",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "r": {
+          "meaning": "notch radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "nu": {
+          "meaning": "Poisson's ratio",
+          "unit": "1",
+          "range": [
+            0.0,
+            0.5
+          ]
+        }
+      },
+      "validity": "0.35 <= t/r <= 0.6",
+      "assumptions": [
+        "right circular notch: two circular cut-outs of radius r, total hinge length 2r",
+        "rectangular section, out-of-plane width w, minimum thickness t at the centre",
+        "Euler-Bernoulli bending with a slowly varying section, small deflection, linear elastic",
+        "one end fixed, loads applied at the other end of the notch",
+        "plane-strain modulus with Poisson's ratio 1/3 is built into the coefficients; the factor (1-nu**2)/0.889 rescales to another Poisson's ratio (Yong et al., p. 70)"
+      ],
+      "accuracy": {
+        "text": "Within 6 % of plane FEA for 0.35 <= t/r < 0.65 (Yong et al., p. 66); recommended for 0.4 <= t/r <= 0.6. The coefficients of this form apply for 0.2 < t/r <= 0.6; between 0.23 and 0.35 the error exceeds 6 % (11.2 % at t/r = 0.25).",
+        "max_rel_error": 0.06
+      },
+      "source": {
+        "citation": "Y. K. Yong, T.-F. Lu, D. C. Handley, Review of circular flexure hinge design equations and derivation of empirical formulations, Precision Engineering 32(2):63-70, 2008, doi:10.1016/j.precisioneng.2007.05.002",
+        "equation": "(A.19)",
+        "page": "70",
+        "original": "Y. M. Tseytlin, Notch flexure hinges: an effective theory, Review of Scientific Instruments 73(9):3363-3368, 2002, doi:10.1063/1.1499761"
+      },
+      "example": {
+        "inputs": {
+          "E": 71700000000.0,
+          "w": 0.0127,
+          "t": 0.002,
+          "r": 0.005,
+          "nu": 0.33
+        },
+        "expected": 0.00648558,
+        "unit": "rad/(N*m)"
+      }
+    },
+    {
+      "id": "circular_notch_max_bending_stress",
+      "name": "Peak bending stress of a circular notch under a moment",
+      "quantity": {
+        "symbol": "sigma_max",
+        "meaning": "peak bending stress at the notch for an applied moment",
+        "unit": "Pa"
+      },
+      "element": "right circular notch hinge",
+      "expression": "6*M/(w*t**2)*(3.0365 - 6.637*(2*r/(t+2*r)) + 8.229*(2*r/(t+2*r))**2 - 3.636*(2*r/(t+2*r))**3)",
+      "variables": {
+        "M": {
+          "meaning": "bending moment carried by the notch",
+          "unit": "N*m",
+          "range": [
+            0.0,
+            null
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "r": {
+          "meaning": "notch radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "nominal stress 6M/(w t^2) at the thinnest section times a bending stress-concentration factor fitted for a semicircular notch",
+        "linear elastic"
+      ],
+      "accuracy": {
+        "text": "The source gives the stress-concentration fit without a validity range or error bound.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "(9.9) with K_tb from (9.26)",
+        "page": "474, 480"
+      },
+      "example": {
+        "inputs": {
+          "M": 0.05,
+          "w": 0.01,
+          "t": 0.0005,
+          "r": 0.005
+        },
+        "expected": 124630000.0,
+        "unit": "Pa"
+      }
+    },
+    {
+      "id": "elliptical_notch_rotation_compliance",
+      "name": "Right elliptical notch rotation per moment",
+      "quantity": {
+        "symbol": "C_theta_M",
+        "meaning": "rotation per moment",
+        "unit": "rad/(N*m)"
+      },
+      "element": "right elliptical notch hinge",
+      "expression": "24*a/(E*w*t**2*(4*b+t)**2)*((6*b**2+4*b*t+t**2)/(2*b+t) + 6*b*(2*b+t)/sqrt(t*(4*b+t))*atan(sqrt(1+4*b/t)))",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "a": {
+          "meaning": "semi-axis of the elliptical cut along the hinge axis (hinge length 2a)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "b": {
+          "meaning": "semi-axis of the elliptical cut across the hinge (notch depth)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "two elliptical cut-outs, total hinge length 2a, notch depth b on each side",
+        "rectangular section, Euler-Bernoulli bending, small deflection"
+      ],
+      "accuracy": {
+        "text": "In-plane differences from FEA 0.43-2.61 % (Table 3.7, pp. 104-105).",
+        "max_rel_error": 0.0261
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "(A3.3), C_thetaz-mz",
+        "page": "136"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "a": 0.008,
+          "b": 0.003
+        },
+        "expected": 0.180743,
+        "unit": "rad/(N*m)"
+      }
+    },
+    {
+      "id": "corner_filleted_rotation_compliance",
+      "name": "Corner-filleted leaf hinge rotation per moment",
+      "quantity": {
+        "symbol": "C_theta_M",
+        "meaning": "rotation per moment",
+        "unit": "rad/(N*m)"
+      },
+      "element": "corner-filleted leaf hinge",
+      "expression": "12*(l-2*r)/(E*w*t**3) + 24*r/(E*w*t**2*(4*r+t)**2)*((6*r**2+4*r*t+t**2)/(2*r+t) + 6*r*(2*r+t)/sqrt(t*(4*r+t))*atan(sqrt(1+4*r/t)))",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "l": {
+          "meaning": "total hinge length including both fillets",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        },
+        "r": {
+          "meaning": "fillet radius",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": "l >= 2*r",
+      "assumptions": [
+        "straight strip of thickness t and length l-2r with quarter-circle fillets of radius r at both ends",
+        "requires l >= 2r",
+        "Euler-Bernoulli bending, small deflection",
+        "assembled with the book's series method: constant segment (2.26) plus two quarter-circle segments (A2.3), combined by (3.53)"
+      ],
+      "accuracy": {
+        "text": "Lobontiu's FEA comparison for circular corner-filleted hinges: in-plane differences 0.10-5.72 % (Table 3.10, p. 107). The closed form here is our assembly of the book's segment formulas; it reduces to (2.26) as r -> 0 and to (A3.1) at l = 2r.",
+        "max_rel_error": 0.0572
+      },
+      "source": {
+        "citation": "N. Lobontiu, Compliant Mechanisms: Design of Flexure Hinges, 2nd ed., CRC Press, 2020",
+        "equation": "series assembly per section 3.2.2.2.3 of (2.26), (A2.3) and (3.53)",
+        "page": "19, 62, 93, 106"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "l": 0.01,
+          "r": 0.002
+        },
+        "expected": 0.34273,
+        "unit": "rad/(N*m)"
+      }
+    },
+    {
+      "id": "small_length_flexural_pivot_stiffness",
+      "name": "Small-length flexural pivot torsional spring",
+      "quantity": {
+        "symbol": "K",
+        "meaning": "torsional spring constant of the pivot",
+        "unit": "N*m/rad"
+      },
+      "element": "small-length flexural pivot (short leaf between rigid links)",
+      "expression": "E*w*t**3/12/l",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "l": {
+          "meaning": "length of the short flexible segment",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "the flexible segment is much shorter and more flexible than the rigid links (the book's conditions (5.1)-(5.2), typically link length >= 10 l)",
+        "pivot at the middle of the flexible segment"
+      ],
+      "accuracy": {
+        "text": "The source states the conditions but no numeric error bound.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "L. L. Howell, Compliant Mechanisms, John Wiley & Sons, 2001",
+        "equation": "(5.14)",
+        "page": "139"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "l": 0.002
+        },
+        "expected": 10.4167,
+        "unit": "N*m/rad"
+      }
+    },
+    {
+      "id": "prbm_cantilever_stiffness",
+      "name": "PRBM torsional spring of a cantilever with an end force",
+      "quantity": {
+        "symbol": "K",
+        "meaning": "torsional spring constant of the pseudo-rigid-body pivot",
+        "unit": "N*m/rad"
+      },
+      "element": "cantilever leaf, end force (fixed-pinned PRBM)",
+      "expression": "gamma_r*K_Theta*E*w*t**3/12/l",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "l": {
+          "meaning": "beam length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        },
+        "gamma_r": {
+          "meaning": "characteristic radius factor (0.8517 for a force normal to the beam, n = 0)",
+          "unit": "1",
+          "range": [
+            0.8,
+            0.9
+          ]
+        },
+        "K_Theta": {
+          "meaning": "stiffness coefficient (2.67617 for n = 0)",
+          "unit": "1",
+          "range": [
+            2.4,
+            2.7
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "large-deflection cantilever with a force at the free end",
+        "gamma and K_Theta depend on the load direction n; Table 5.1 lists them"
+      ],
+      "accuracy": {
+        "text": "For n = 0 the stiffness coefficient applies up to a pseudo-rigid-body angle of 58.5 degrees (Table 5.1).",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "L. L. Howell, Compliant Mechanisms, John Wiley & Sons, 2001",
+        "equation": "(5.72) with Table 5.1",
+        "page": "157, 151"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.0005,
+          "l": 0.03,
+          "gamma_r": 0.8517,
+          "K_Theta": 2.67617
+        },
+        "expected": 1.58284,
+        "unit": "N*m/rad"
+      }
+    },
+    {
+      "id": "prbm_cantilever_tip_x",
+      "name": "PRBM cantilever axial tip position from its transverse deflection",
+      "quantity": {
+        "symbol": "a",
+        "meaning": "tip coordinate along the undeformed beam axis",
+        "unit": "m"
+      },
+      "element": "cantilever leaf, end force (fixed-pinned PRBM)",
+      "expression": "l*(1-gamma_r*(1-cos(asin(b/(gamma_r*l)))))",
+      "variables": {
+        "l": {
+          "meaning": "beam length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        },
+        "b": {
+          "meaning": "transverse tip deflection",
+          "unit": "m",
+          "range": [
+            0.0,
+            null
+          ]
+        },
+        "gamma_r": {
+          "meaning": "characteristic radius factor (0.8517 for n = 0)",
+          "unit": "1",
+          "range": [
+            0.8,
+            0.9
+          ]
+        }
+      },
+      "validity": "b <= gamma_r*l*sin(64.3*pi/180)",
+      "assumptions": [
+        "pseudo-rigid-body angle Theta = asin(b/(gamma_r l)); tip coordinates (5.49)-(5.50)",
+        "force at the free end"
+      ],
+      "accuracy": {
+        "text": "With gamma = 0.8517 the tip-position error is below 0.5 % (of the beam length) for a pseudo-rigid-body angle up to 64.3 degrees (p. 148, Table 5.1).",
+        "max_rel_error": 0.005
+      },
+      "source": {
+        "citation": "L. L. Howell, Compliant Mechanisms, John Wiley & Sons, 2001",
+        "equation": "(5.49)-(5.50)",
+        "page": "150"
+      },
+      "example": {
+        "inputs": {
+          "l": 0.03,
+          "b": 0.012,
+          "gamma_r": 0.8517
+        },
+        "expected": 0.0270068,
+        "unit": "m"
+      }
+    },
+    {
+      "id": "fixed_guided_beam_stiffness",
+      "name": "Fixed-guided leaf transverse stiffness",
+      "quantity": {
+        "symbol": "k",
+        "meaning": "transverse force per transverse displacement of the guided end",
+        "unit": "N/m"
+      },
+      "element": "fixed-guided leaf",
+      "expression": "12*E*w*t**3/12/L**3",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "one end clamped, the other end free to translate but not to rotate",
+        "Euler-Bernoulli, small deflection"
+      ],
+      "accuracy": {
+        "text": "Linear beam theory; no error bound stated.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "L. L. Howell, Compliant Mechanisms, John Wiley & Sons, 2001",
+        "equation": "Appendix D.11, y_max = F L^3/(12 E I)",
+        "page": "410"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.003,
+          "t": 0.0005,
+          "L": 0.03
+        },
+        "expected": 2777.78,
+        "unit": "N/m"
+      }
+    },
+    {
+      "id": "fixed_guided_max_stress",
+      "name": "Fixed-guided leaf peak bending stress from its deflection",
+      "quantity": {
+        "symbol": "sigma_max",
+        "meaning": "peak bending stress at both ends",
+        "unit": "Pa"
+      },
+      "element": "fixed-guided leaf",
+      "expression": "3*E*t*delta/L**2",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        },
+        "delta": {
+          "meaning": "transverse deflection of the guided end",
+          "unit": "m",
+          "range": [
+            0.0,
+            null
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "bending moment F L/2 at both ends, small deflection",
+        "Howell writes this for one leg of a spring with two segments in series (delta' in (3.18))"
+      ],
+      "accuracy": {
+        "text": "Linear beam theory; no error bound stated.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "L. L. Howell, Compliant Mechanisms, John Wiley & Sons, 2001",
+        "equation": "(3.18), first form",
+        "page": "66"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "t": 0.0005,
+          "L": 0.03,
+          "delta": 0.0005
+        },
+        "expected": 166667000.0,
+        "unit": "Pa"
+      }
+    },
+    {
+      "id": "cantilever_yield_deflection",
+      "name": "Cantilever tip deflection at first yield",
+      "quantity": {
+        "symbol": "delta_max",
+        "meaning": "largest tip deflection before the yield strength is reached",
+        "unit": "m"
+      },
+      "element": "cantilever leaf, end force",
+      "expression": "2*S_y*L**2/(3*E*t)",
+      "variables": {
+        "S_y": {
+          "meaning": "yield strength",
+          "unit": "Pa",
+          "range": [
+            1000000.0,
+            10000000000.0
+          ]
+        },
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "rectangular section, linear small-deflection theory",
+        "no safety factor"
+      ],
+      "accuracy": {
+        "text": "Linear beam theory; no error bound stated.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "L. L. Howell, Compliant Mechanisms, John Wiley & Sons, 2001",
+        "equation": "(2.17)",
+        "page": "29"
+      },
+      "example": {
+        "inputs": {
+          "S_y": 1000000000.0,
+          "E": 200000000000.0,
+          "t": 0.0005,
+          "L": 0.03
+        },
+        "expected": 0.006,
+        "unit": "m"
+      }
+    },
+    {
+      "id": "fixed_guided_fatigue_deflection",
+      "name": "Fixed-guided leaf deflection for infinite life (modified Goodman)",
+      "quantity": {
+        "symbol": "delta_max",
+        "meaning": "largest guided-end deflection of one segment, cycled from zero, for infinite life",
+        "unit": "m"
+      },
+      "element": "fixed-guided leaf",
+      "expression": "2*L**2/(3*E*t)*S_e*S_ut/(S_e+S_ut)",
+      "variables": {
+        "S_e": {
+          "meaning": "endurance limit (corrected)",
+          "unit": "Pa",
+          "range": [
+            1000000.0,
+            10000000000.0
+          ]
+        },
+        "S_ut": {
+          "meaning": "ultimate tensile strength",
+          "unit": "Pa",
+          "range": [
+            1000000.0,
+            10000000000.0
+          ]
+        },
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "deflection cycled between zero and delta_max, so mean = alternating stress",
+        "modified Goodman line with safety factor 1",
+        "written per fixed-guided segment: the book's (3.130) gives twice this value because its example spring has two segments in series"
+      ],
+      "accuracy": {
+        "text": "Fatigue design rule; no error bound stated.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "L. L. Howell, Compliant Mechanisms, John Wiley & Sons, 2001",
+        "equation": "(3.127)-(3.130), restated for one segment",
+        "page": "98"
+      },
+      "example": {
+        "inputs": {
+          "S_e": 300000000.0,
+          "S_ut": 1100000000.0,
+          "E": 200000000000.0,
+          "t": 0.0005,
+          "L": 0.03
+        },
+        "expected": 0.00141429,
+        "unit": "m"
+      }
+    },
+    {
+      "id": "parallelogram_transverse_stiffness",
+      "name": "Parallelogram flexure transverse stiffness",
+      "quantity": {
+        "symbol": "k_y",
+        "meaning": "transverse stiffness of the stage",
+        "unit": "N/m"
+      },
+      "element": "parallelogram guide (two identical parallel leaves)",
+      "expression": "24*E*w*t**3/12/L**3",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "two identical fixed-guided leaves joined by a rigid stage",
+        "no axial load on the stage"
+      ],
+      "accuracy": {
+        "text": "The paper's beam approximations are within 5 % for normalised transverse displacement |y| <= 0.1 and normalised axial load |p| <= 10 (p. 628).",
+        "max_rel_error": 0.05
+      },
+      "source": {
+        "citation": "S. Awtar, A. H. Slocum, E. Sevincer, Characteristics of beam-based flexure modules, Journal of Mechanical Design 129(6):625-639, 2007, doi:10.1115/1.2717231",
+        "equation": "(11) with a = 12 (Table 1)",
+        "page": "630"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.001,
+          "L": 0.05
+        },
+        "expected": 32000.0,
+        "unit": "N/m"
+      }
+    },
+    {
+      "id": "parallelogram_parasitic_axial_motion",
+      "name": "Parallelogram stage parasitic axial motion",
+      "quantity": {
+        "symbol": "X",
+        "meaning": "axial (toward the ground) motion of the stage caused by a transverse displacement Y",
+        "unit": "m"
+      },
+      "element": "parallelogram guide (two identical parallel leaves)",
+      "expression": "0.6*Y**2/L",
+      "variables": {
+        "Y": {
+          "meaning": "transverse displacement of the stage",
+          "unit": "m",
+          "range": [
+            0.0,
+            null
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": "Y <= 0.1*L",
+      "assumptions": [
+        "kinematic term only (coefficient i = -0.6); elastic and elastokinematic terms are a few orders of magnitude smaller at small axial load",
+        "the sign is toward the ground"
+      ],
+      "accuracy": {
+        "text": "The paper's beam approximations are within 5 % for normalised transverse displacement |y| <= 0.1 and normalised axial load |p| <= 10 (p. 628).",
+        "max_rel_error": 0.05
+      },
+      "source": {
+        "citation": "S. Awtar, A. H. Slocum, E. Sevincer, Characteristics of beam-based flexure modules, Journal of Mechanical Design 129(6):625-639, 2007, doi:10.1115/1.2717231",
+        "equation": "(11) and (17), i = -0.6",
+        "page": "630-631"
+      },
+      "example": {
+        "inputs": {
+          "Y": 0.001,
+          "L": 0.05
+        },
+        "expected": 1.2e-05,
+        "unit": "m"
+      }
+    },
+    {
+      "id": "parallelogram_axial_stiffness",
+      "name": "Parallelogram axial stiffness at a transverse offset",
+      "quantity": {
+        "symbol": "k_x",
+        "meaning": "axial stiffness of the stage",
+        "unit": "N/m"
+      },
+      "element": "parallelogram guide (two identical parallel leaves)",
+      "expression": "E*w*t**3/12/L**3/(1/(2*12*L**2/t**2) + (Y/L)**2/1400)",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        },
+        "Y": {
+          "meaning": "transverse displacement of the stage",
+          "unit": "m",
+          "range": [
+            0.0,
+            null
+          ]
+        }
+      },
+      "validity": "Y <= 0.1*L",
+      "assumptions": [
+        "normalised compliance 1/(2d) + (r/2) y^2 with d = 12 L^2/t^2 and r = 1/700"
+      ],
+      "accuracy": {
+        "text": "The paper's beam approximations are within 5 % for normalised transverse displacement |y| <= 0.1 and normalised axial load |p| <= 10 (p. 628). At t/L = 1/50 the axial stiffness falls by about 30 % at Y = 0.1 L (p. 632).",
+        "max_rel_error": 0.05
+      },
+      "source": {
+        "citation": "S. Awtar, A. H. Slocum, E. Sevincer, Characteristics of beam-based flexure modules, Journal of Mechanical Design 129(6):625-639, 2007, doi:10.1115/1.2717231",
+        "equation": "(17)",
+        "page": "631"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.001,
+          "L": 0.05,
+          "Y": 0.005
+        },
+        "expected": 56000000.0,
+        "unit": "N/m"
+      }
+    },
+    {
+      "id": "double_parallelogram_transverse_stiffness",
+      "name": "Double parallelogram transverse stiffness",
+      "quantity": {
+        "symbol": "k_y",
+        "meaning": "transverse stiffness of the motion stage",
+        "unit": "N/m"
+      },
+      "element": "double parallelogram guide (two parallelograms in series, folded)",
+      "expression": "12*E*w*t**3/12/L**3",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "four identical leaves, rigid secondary stage",
+        "no axial load"
+      ],
+      "accuracy": {
+        "text": "The paper's beam approximations are within 5 % for normalised transverse displacement |y| <= 0.1 and normalised axial load |p| <= 10 (p. 628).",
+        "max_rel_error": 0.05
+      },
+      "source": {
+        "citation": "S. Awtar, A. H. Slocum, E. Sevincer, Characteristics of beam-based flexure modules, Journal of Mechanical Design 129(6):625-639, 2007, doi:10.1115/1.2717231",
+        "equation": "(25)-(26)",
+        "page": "634"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.001,
+          "L": 0.05
+        },
+        "expected": 16000.0,
+        "unit": "N/m"
+      }
+    },
+    {
+      "id": "double_parallelogram_axial_stiffness",
+      "name": "Double parallelogram axial stiffness at a transverse offset",
+      "quantity": {
+        "symbol": "k_x",
+        "meaning": "axial stiffness of the motion stage",
+        "unit": "N/m"
+      },
+      "element": "double parallelogram guide (two parallelograms in series, folded)",
+      "expression": "E*w*t**3/12/L**3/(t**2/(12*L**2) + (Y/L)**2/2*(1/1400 + 1.2*0.6/12))",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        },
+        "Y": {
+          "meaning": "transverse displacement of the stage",
+          "unit": "m",
+          "range": [
+            0.0,
+            null
+          ]
+        }
+      },
+      "validity": "Y <= 0.1*L",
+      "assumptions": [
+        "normalised compliance 1/d + (y^2/2)(r/2 - e i/a) with a = 12, e = 1.2, i = -0.6, r = 1/700"
+      ],
+      "accuracy": {
+        "text": "The paper's beam approximations are within 5 % for normalised transverse displacement |y| <= 0.1 and normalised axial load |p| <= 10 (p. 628). The axial stiffness falls by about 90 % at Y = 0.1 L for t/L = 1/50 (p. 635).",
+        "max_rel_error": 0.05
+      },
+      "source": {
+        "citation": "S. Awtar, A. H. Slocum, E. Sevincer, Characteristics of beam-based flexure modules, Journal of Mechanical Design 129(6):625-639, 2007, doi:10.1115/1.2717231",
+        "equation": "(29)",
+        "page": "635"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.001,
+          "L": 0.05,
+          "Y": 0.005
+        },
+        "expected": 3957600.0,
+        "unit": "N/m"
+      }
+    },
+    {
+      "id": "buckling_fixed_guided",
+      "name": "Euler buckling load of a fixed-guided leaf",
+      "quantity": {
+        "symbol": "P_cr",
+        "meaning": "axial compressive load at which the leaf buckles sideways",
+        "unit": "N"
+      },
+      "element": "fixed-guided leaf under axial compression",
+      "expression": "pi**2*E*w*t**3/12/L**2",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "both end slopes held at zero, the guided end free to move sideways (effective length L)"
+      ],
+      "accuracy": {
+        "text": "Classical result quoted for comparison with the paper's approximate value -10 (normalised) against -pi^2.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "S. Awtar, A. H. Slocum, E. Sevincer, Characteristics of beam-based flexure modules, Journal of Mechanical Design 129(6):625-639, 2007, doi:10.1115/1.2717231",
+        "equation": "text after (5)",
+        "page": "628"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.001,
+          "L": 0.05
+        },
+        "expected": 657.974,
+        "unit": "N"
+      }
+    },
+    {
+      "id": "buckling_fixed_fixed",
+      "name": "Euler buckling load of a leaf clamped at both ends",
+      "quantity": {
+        "symbol": "P_cr",
+        "meaning": "axial compressive load at which the leaf buckles",
+        "unit": "N"
+      },
+      "element": "leaf clamped at both ends under axial compression",
+      "expression": "4*pi**2*E*w*t**3/12/L**2",
+      "variables": {
+        "E": {
+          "meaning": "Young's modulus",
+          "unit": "Pa",
+          "range": [
+            100000000.0,
+            1000000000000.0
+          ]
+        },
+        "w": {
+          "meaning": "out-of-plane width (plate thickness)",
+          "unit": "m",
+          "range": [
+            1e-06,
+            1.0
+          ]
+        },
+        "t": {
+          "meaning": "minimum in-plane thickness of the flexure",
+          "unit": "m",
+          "range": [
+            1e-07,
+            0.1
+          ]
+        },
+        "L": {
+          "meaning": "leaf length",
+          "unit": "m",
+          "range": [
+            1e-06,
+            10.0
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "effective length 0.5 L"
+      ],
+      "accuracy": {
+        "text": "Classical Euler result; no error bound stated.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "Purdue University ME 323 Mechanics of Materials, Summary: Euler buckling theory (course notes), https://purdue.edu/freeform/me323/wp-content/uploads/sites/2/2024/06/column_buckling.pdf",
+        "equation": "P_cr = pi^2 E I / L_eff^2, fixed-fixed L_eff = 0.5 L",
+        "page": "1"
+      },
+      "example": {
+        "inputs": {
+          "E": 200000000000.0,
+          "w": 0.01,
+          "t": 0.001,
+          "L": 0.05
+        },
+        "expected": 2631.89,
+        "unit": "N"
+      }
+    },
+    {
+      "id": "lever_displacement_ratio",
+      "name": "Lever displacement ratio",
+      "quantity": {
+        "symbol": "R",
+        "meaning": "output displacement per input displacement",
+        "unit": "1"
+      },
+      "element": "lever about a flexural pivot",
+      "expression": "r_out/r_in",
+      "variables": {
+        "r_in": {
+          "meaning": "distance from the pivot to the input point, normal to the motion",
+          "unit": "m",
+          "range": [
+            1e-06,
+            null
+          ]
+        },
+        "r_out": {
+          "meaning": "distance from the pivot to the output point, normal to the motion",
+          "unit": "m",
+          "range": [
+            1e-06,
+            null
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "rigid lever, small rotation",
+        "the displacement ratio is the inverse of the mechanical advantage F_out/F_in = r_in/r_out of (4.5)"
+      ],
+      "accuracy": {
+        "text": "Rigid-body result; hinge compliance lowers the ratio. No error bound stated.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "L. L. Howell, Compliant Mechanisms, John Wiley & Sons, 2001",
+        "equation": "(4.5)",
+        "page": "114"
+      },
+      "example": {
+        "inputs": {
+          "r_in": 0.008,
+          "r_out": 0.024
+        },
+        "expected": 3.0,
+        "unit": "1"
+      }
+    },
+    {
+      "id": "bridge_amplification_ratio",
+      "name": "Bridge-type amplifier ratio (rigid links)",
+      "quantity": {
+        "symbol": "R",
+        "meaning": "output displacement per input displacement in the quarter model",
+        "unit": "1"
+      },
+      "element": "bridge-type displacement amplifier",
+      "expression": "1/tan(alpha)",
+      "variables": {
+        "alpha": {
+          "meaning": "angle between an arm (hinge-to-hinge line) and the input axis",
+          "unit": "rad",
+          "range": [
+            0.001,
+            1.5
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "a quarter of the bridge treated as a rigid double slider; instantaneous small-motion ratio",
+        "symmetric bridge: output of the moving beam per input motion of one input end"
+      ],
+      "accuracy": {
+        "text": "The source notes that the rigid model over-predicts because it ignores hinge compliance; no error bound stated.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "J. Zhu, G. Hao, T. Liu, H. Li, Design of an over-constraint based nearly-constant amplification ratio compliant mechanism, Mechanism and Machine Theory 186:105347, 2023, doi:10.1016/j.mechmachtheory.2023.105347",
+        "equation": "in text, 1/tan(phi)",
+        "page": "2"
+      },
+      "example": {
+        "inputs": {
+          "alpha": 0.0872664626
+        },
+        "expected": 11.4301,
+        "unit": "1"
+      }
+    },
+    {
+      "id": "scott_russell_amplification_ratio",
+      "name": "Scott-Russell amplifier ratio (rigid links)",
+      "quantity": {
+        "symbol": "R",
+        "meaning": "output displacement magnitude per input displacement",
+        "unit": "1"
+      },
+      "element": "Scott-Russell displacement amplifier",
+      "expression": "tan(alpha)",
+      "variables": {
+        "alpha": {
+          "meaning": "angle at the input point between the long link and the input axis",
+          "unit": "rad",
+          "range": [
+            0.001,
+            1.5
+          ]
+        }
+      },
+      "validity": null,
+      "assumptions": [
+        "conventional Scott-Russell linkage with equal half-links, rigid links, small input motion",
+        "the output moves opposite to the sign convention of the source (negative ratio)"
+      ],
+      "accuracy": {
+        "text": "Rigid-link small-motion result; no error bound stated.",
+        "max_rel_error": null
+      },
+      "source": {
+        "citation": "Y. Liu, Q. Xu, Mechanical design, analysis and testing of a large-range compliant microgripper, Mechanical Science 7:119-126, 2016, doi:10.5194/ms-7-119-2016",
+        "equation": "(13)",
+        "page": "121"
+      },
+      "example": {
+        "inputs": {
+          "alpha": 1.2
+        },
+        "expected": 2.57215,
+        "unit": "1"
+      }
+    }
+  ]
+}
