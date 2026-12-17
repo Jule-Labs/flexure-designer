@@ -13,8 +13,13 @@ jobs:
             python: '3.12'
           - os: macos-latest
             python: '3.13'
+          - os: windows-latest
+            python: '3.12'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -34,7 +39,7 @@ jobs:
         run: |
           uv build --wheel
           uv pip install --reinstall --no-deps dist/*.whl
-          .venv/bin/python -I scripts/check_wheel.py
+          uv run --no-sync python -I scripts/check_wheel.py
 
   builder:
     runs-on: ubuntu-latest
