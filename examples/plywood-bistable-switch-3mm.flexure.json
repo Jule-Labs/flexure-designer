@@ -1,0 +1,256 @@
+{
+ "format": "flexure-designer-project",
+ "version": 1,
+ "units": "mm",
+ "name": "Bistable switch \u00b7 3 mm birch plywood \u00b7 modelled with Al6061T6 as a stand-in (scale forces by E)",
+ "savedAt": "2026-12-17T00:00:00.000Z",
+ "active": 0,
+ "designs": [
+  {
+   "id": 0,
+   "route": "/builder",
+   "label": "Original design",
+   "parentId": null,
+   "data": {
+    "composition": {
+     "schema_version": 1,
+     "kind": "builder_composition",
+     "envelope": {
+      "width_mm": 205.68719422671313,
+      "height_mm": 71.0
+     },
+     "anchors": [
+      {
+       "id": "mL0",
+       "role": "mount",
+       "x_mm": 15.0,
+       "y_mm": 31.0,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "mR0",
+       "role": "mount",
+       "x_mm": 190.68719422671313,
+       "y_mm": 31.0,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "mL1",
+       "role": "mount",
+       "x_mm": 15.0,
+       "y_mm": 45.0,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "mR1",
+       "role": "mount",
+       "x_mm": 190.68719422671313,
+       "y_mm": 45.0,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "drive",
+       "role": "input",
+       "x_mm": 102.84359711335657,
+       "y_mm": 43.0,
+       "force_n": 1.0,
+       "force_axis": "y",
+       "max_stroke_mm": 5,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      },
+      {
+       "id": "tip",
+       "role": "output",
+       "x_mm": 102.84359711335657,
+       "y_mm": 43.0,
+       "force_n": 0.0,
+       "force_axis": "y",
+       "max_stroke_mm": 0.0,
+       "motion_axis": "y",
+       "parasitic_budget_mm": 0.0,
+       "pin_dofs": [
+        "x",
+        "y",
+        "rz"
+       ]
+      }
+     ],
+     "modules": [
+      {
+       "instance_id": "left_0",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 15.0,
+       "y_mm": 31.0,
+       "rotation_deg": 3.583321698471973,
+       "parameters": {
+        "length_mm": 80,
+        "thickness_mm": 1.2,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": "left blade 1",
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "right_0",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 190.68719422671313,
+       "y_mm": 31.0,
+       "rotation_deg": 176.41667830152804,
+       "parameters": {
+        "length_mm": 80,
+        "thickness_mm": 1.2,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": "right blade 1",
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "left_1",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 15.0,
+       "y_mm": 45.0,
+       "rotation_deg": 3.583321698471973,
+       "parameters": {
+        "length_mm": 80,
+        "thickness_mm": 1.2,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": "left blade 2",
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "right_1",
+       "module_id": "fixed_guided_blade",
+       "x_mm": 190.68719422671313,
+       "y_mm": 45.0,
+       "rotation_deg": 176.41667830152804,
+       "parameters": {
+        "length_mm": 80,
+        "thickness_mm": 1.2,
+        "out_of_plane_thickness_mm": 3.0,
+        "n_seg": 16,
+        "material": "Al6061T6"
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": "right blade 2",
+       "extra_snap_points": []
+      },
+      {
+       "instance_id": "shuttle",
+       "module_id": "rigid_island",
+       "x_mm": 102.84359711335657,
+       "y_mm": 43.0,
+       "rotation_deg": 0.0,
+       "parameters": {
+        "width_mm": 16.0,
+        "height_mm": 22.0
+       },
+       "sign_flip": false,
+       "mirror_x": false,
+       "label": "shuttle",
+       "extra_snap_points": [
+        {
+         "id": "l0",
+         "local_x_mm": -8.0,
+         "local_y_mm": -7.0
+        },
+        {
+         "id": "r0",
+         "local_x_mm": 8.0,
+         "local_y_mm": -7.0
+        },
+        {
+         "id": "l1",
+         "local_x_mm": -8.0,
+         "local_y_mm": 7.0
+        },
+        {
+         "id": "r1",
+         "local_x_mm": 8.0,
+         "local_y_mm": 7.0
+        },
+        {
+         "id": "c",
+         "local_x_mm": 0.0,
+         "local_y_mm": 0.0
+        }
+       ]
+      }
+     ],
+     "connections": [],
+     "groups": [],
+     "mounting_holes": [],
+     "label": "",
+     "snap_tolerance_mm": 0.5,
+     "input_stroke_tolerance_frac": 0.05
+    },
+    "settings": {
+     "analysis": {
+      "fields": {
+       "rb-process": "wire_edm",
+       "fab-technique": "wire_edm"
+      },
+      "inputStroke": 0,
+      "inputStrokes": {},
+      "realizedProcess": "wire_edm"
+     }
+    }
+   }
+  }
+ ]
+}
