@@ -1,0 +1,173 @@
+{
+  "format": "flexure-designer-project",
+  "version": 1,
+  "units": "mm",
+  "name": "Parallel guide · PETG · 10 mm",
+  "savedAt": "2026-12-17T00:00:00.000Z",
+  "active": 0,
+  "designs": [
+    {
+      "id": 0,
+      "route": "/builder",
+      "label": "Original design",
+      "parentId": null,
+      "data": {
+        "composition": {
+          "schema_version": 1,
+          "kind": "builder_composition",
+          "envelope": {
+            "width_mm": 70.0,
+            "height_mm": 85.0
+          },
+          "anchors": [
+            {
+              "id": "baseA",
+              "role": "mount",
+              "x_mm": 15.0,
+              "y_mm": 10.0,
+              "force_n": 0.0,
+              "force_axis": "y",
+              "max_stroke_mm": 0.0,
+              "motion_axis": "y",
+              "parasitic_budget_mm": 0.0,
+              "pin_dofs": [
+                "x",
+                "y",
+                "rz"
+              ]
+            },
+            {
+              "id": "baseB",
+              "role": "mount",
+              "x_mm": 55.0,
+              "y_mm": 10.0,
+              "force_n": 0.0,
+              "force_axis": "y",
+              "max_stroke_mm": 0.0,
+              "motion_axis": "y",
+              "parasitic_budget_mm": 0.0,
+              "pin_dofs": [
+                "x",
+                "y",
+                "rz"
+              ]
+            },
+            {
+              "id": "drive",
+              "role": "input",
+              "x_mm": 15.0,
+              "y_mm": 60.0,
+              "force_n": 1.0,
+              "force_axis": "x",
+              "max_stroke_mm": 3.0,
+              "motion_axis": "y",
+              "parasitic_budget_mm": 0.0,
+              "pin_dofs": [
+                "x",
+                "y",
+                "rz"
+              ]
+            },
+            {
+              "id": "readout",
+              "role": "output",
+              "x_mm": 55.0,
+              "y_mm": 60.0,
+              "force_n": 0.0,
+              "force_axis": "y",
+              "max_stroke_mm": 0.0,
+              "motion_axis": "x",
+              "parasitic_budget_mm": 0.0,
+              "pin_dofs": [
+                "x",
+                "y",
+                "rz"
+              ]
+            }
+          ],
+          "modules": [
+            {
+              "instance_id": "left_blade",
+              "module_id": "fixed_guided_blade",
+              "x_mm": 15.0,
+              "y_mm": 10.0,
+              "rotation_deg": 90.0,
+              "parameters": {
+                "length_mm": 50.0,
+                "thickness_mm": 1.0,
+                "out_of_plane_thickness_mm": 10.0,
+                "n_seg": 8,
+                "material": "petg"
+              },
+              "sign_flip": false,
+              "mirror_x": false,
+              "label": "left blade",
+              "extra_snap_points": []
+            },
+            {
+              "instance_id": "right_blade",
+              "module_id": "fixed_guided_blade",
+              "x_mm": 55.0,
+              "y_mm": 10.0,
+              "rotation_deg": 90.0,
+              "parameters": {
+                "length_mm": 50.0,
+                "thickness_mm": 1.0,
+                "out_of_plane_thickness_mm": 10.0,
+                "n_seg": 8,
+                "material": "petg"
+              },
+              "sign_flip": false,
+              "mirror_x": false,
+              "label": "right blade",
+              "extra_snap_points": []
+            },
+            {
+              "instance_id": "moving_stage",
+              "module_id": "rigid_island",
+              "x_mm": 35.0,
+              "y_mm": 65.0,
+              "rotation_deg": 0.0,
+              "parameters": {
+                "width_mm": 50.0,
+                "height_mm": 10.0
+              },
+              "sign_flip": false,
+              "mirror_x": false,
+              "label": "moving stage",
+              "extra_snap_points": [
+                {
+                  "id": "sw",
+                  "local_x_mm": -20.0,
+                  "local_y_mm": -5.0
+                },
+                {
+                  "id": "se",
+                  "local_x_mm": 20.0,
+                  "local_y_mm": -5.0
+                }
+              ]
+            }
+          ],
+          "connections": [],
+          "groups": [],
+          "mounting_holes": [],
+          "label": "",
+          "snap_tolerance_mm": 0.5,
+          "input_stroke_tolerance_frac": 0.05
+        },
+        "settings": {
+          "analysis": {
+            "fields": {
+              "rb-process": "fdm",
+              "fab-technique": "fdm"
+            },
+            "inputStroke": 0,
+            "inputStrokes": {},
+            "realizedProcess": "fdm"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1482,10 +1482,21 @@ def add_cli_subparser(sub) -> None:
                         "MANUFACTURING WARNING block to PROTOCOL.md / README.md")
 
     def _run(args):
-        m = write_kit(args.name, Path(args.out), material=args.material,
-                      rated_deflection_mm=args.deflection, depth_mm=args.depth,
-                      gauge=GAUGES[args.gauge], force=args.force, variant=args.variant,
-                      allow_manufacturing_defects=args.allow_defects)
+        import sys
+
+        try:
+            m = write_kit(args.name, Path(args.out), material=args.material,
+                          rated_deflection_mm=args.deflection, depth_mm=args.depth,
+                          gauge=GAUGES[args.gauge], force=args.force, variant=args.variant,
+                          allow_manufacturing_defects=args.allow_defects)
+        except ValueError as exc:
+            # Sizing and manufacturability refusals are user-facing: print the reason, not a
+            # traceback, and exit non-zero.
+            print(f"flexure-designer coupon: error: {exc}", file=sys.stderr)
+            print("hint: change --deflection, --depth, --material or --gauge. --allow-defects "
+                  "writes a kit that fails the manufacturability gate, with a warning.",
+                  file=sys.stderr)
+            return 2
         print(json.dumps(m, indent=2))
         return 0
 
