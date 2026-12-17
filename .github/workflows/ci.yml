@@ -29,7 +29,7 @@ jobs:
           uv run --locked pytest -q -m 'not slow' \
             tests/flexure_designer_gen3/test_{generate_backend,server_generate,modal}.py \
             tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py
-      - run: node --test scripts/ui_smoke/indexer_measure_test.js
+      - run: node --test scripts/ui_smoke/indexer_measure_test.js scripts/ui_smoke/gain_direction_test.js
       - name: Build and verify the installed wheel
         run: |
           uv build --wheel

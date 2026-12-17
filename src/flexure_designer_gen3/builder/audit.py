@@ -290,6 +290,7 @@ def _composition_kinematics(
     parasitic_y = 0.0
     visited: set[str] = set()
     current = head
+    gain_declared = False
 
     last_output = current_input
     while True:
@@ -325,6 +326,11 @@ def _composition_kinematics(
         out = (current_input
                if current.module_id in _RIGID_PASS_THROUGH_MODULE_IDS
                else raw_out)
+        # A module whose PRBM output differs from its input (e.g. a lever) declares
+        # a real transform.  Blades, notches and pivots report 1:1, so a chain of
+        # only those yields gain +1 by default, which says nothing about the sign.
+        if out != current_input:
+            gain_declared = True
         parasitic_x += float(kres.get("parasitic_x_mm", 0.0))
         parasitic_y += float(kres.get("parasitic_y_mm", 0.0))
         last_output = out
@@ -366,6 +372,7 @@ def _composition_kinematics(
         "ok": True,
         "output_displacement_mm": last_output,
         "gain": gain,
+        "gain_declared": gain_declared,
         "parasitic_x_mm": parasitic_x,
         "parasitic_y_mm": parasitic_y,
     }
@@ -759,8 +766,29 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
             # Linear-chain assumption: _composition_kinematics walks a single connection
             # path, so for future branching compositions the gain may not correspond to
             # the resolved output.
+            # No sign expectation at all (issue #20): no module on the PRBM walk
+            # declares a transform (gain is the 1:1 default) AND lowering had to
+            # insert the synthetic same-sign witness.  An inverting FE result then
+            # contradicts only an assumption, so report the sign as unchecked
+            # (None) with a warning instead of failing the audit.  A same-sign FE
+            # result keeps sign_ok=True exactly as before.
             _signed_ratio_raw = float(fs.finite_transform_signed_ratio)
-            if (
+            _sign_unchecked = (
+                not kin.get("gain_declared", False)
+                and getattr(lo, "synthetic_sign_witness", False)
+                and math.isfinite(_signed_ratio_raw)
+                and _signed_ratio_raw < 0.0
+                and not _is_rotary
+            )
+            if _sign_unchecked:
+                _sign_ok = None
+                warnings.append(
+                    "the output moves opposite to the input (coupled-FE ratio "
+                    f"{1.0 / _signed_ratio_raw:.3g}); no module in this composition "
+                    "declares the expected input→output sign, so the sign check was "
+                    "not applied — confirm the direction is intended."
+                )
+            elif (
                 _gain is not None
                 and math.isfinite(_gain)
                 and _gain != 0.0

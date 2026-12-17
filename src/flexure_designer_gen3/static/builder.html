@@ -8324,6 +8324,20 @@ function _vcMetric(label, valHtml, judgeHtml, rowClass) {
 }
 
 /**
+ * Judge cell for the GAIN row. coupled_sign_ok is tri-state:
+ *   true  → the FE direction matches a declared transform: green check.
+ *   false → it contradicts one: red cross.
+ *   null  → nothing declares the expected sign, so the direction was observed but
+ *           not checked (issue #20): neutral, no check mark.
+ */
+function _gainDirectionJudge(amp, signOk) {
+  const dirLabel = amp < 0 ? "inverting" : "same dir";
+  if (signOk === true) return `<span class="vj-ok">✓ ${dirLabel}</span>`;
+  if (signOk === false) return `<span class="vj-err">✕ ${dirLabel}</span>`;
+  return `<span class="vj-neutral">${dirLabel} · direction unchecked</span>`;
+}
+
+/**
  * renderValidationCard(audit, precision?, buckling?, modal?, coupling?)
  *
  * audit: the /api/builder/validate dict, OR the string "unchecked".
@@ -8456,13 +8470,9 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
       const ratio = audit.coupled_signed_ratio;
       if (!audit.output_is_rotary && amp != null) {
         const ampAbs = Math.abs(amp);
-        const dirLabel = amp < 0 ? "inverting" : "same dir";
-        const signOk = audit.coupled_sign_ok;
-        const jClass = signOk == null ? "" : signOk ? "vj-ok" : "vj-err";
-        const jGlyph = signOk == null ? "Direction unchecked ·" : signOk ? "✓" : "✕";
         html += _vcMetric("GAIN",
           `${ampAbs.toFixed(2)}<span class="un">×</span>`,
-          `<span class="${jClass}">${jGlyph} ${dirLabel}</span>`, "");
+          _gainDirectionJudge(amp, audit.coupled_sign_ok), "");
       } else if (!audit.output_is_rotary && ratio != null) {
         html += _vcMetric("RATIO",
           `<span class="mono">${ratio.toFixed(4)}</span>`, "", "");
