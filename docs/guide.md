@@ -11,6 +11,7 @@ See the [quickstart](../README.md) to install and start the local server. Exampl
 - [Flexure tuning](#tune-an-edited-design)
 - [Moving stages](#try-a-moving-stage)
 - [Point design](#try-a-point-design)
+- [Scripting](#script-the-local-server)
 - [Model limits](#model-limits)
 
 ## A first design in a few minutes
@@ -168,6 +169,38 @@ On the default 130 × 52 mm plate with Y travel, try input (39, 16) and output (
 Point coordinates are in millimetres from the lower-left corner. Hold Shift to drag along a single axis. With Y travel, try A (109, 13), B (69, 38), input (39, 19) and output (13, 34) on a 130 × 52 mm plate. At 15:1 or 10:1, the second lever comes back over the first. Both motion ports face left. For a straight cascade, put the second pivot between the coupler and an output farther to the right. Mirrored and reversed arrangements also work. Allow 11 mm around the mechanism for the frame. Changing to X travel rotates the entire layout clockwise.
 
 For 1:1 motion choose the guide example. Its supports must align along the travel axis, and both motion ports must lie on the perpendicular bisector of the support pair. The separate Translation guide and Lever reducer tabs still accept dimensions and saved projects from the earlier workflow.
+
+## Script the local server
+
+The workspaces call the local server with JSON. A script can call the same routes while `uv run flexure-designer serve` is running. For Point design:
+
+1. POST a brief to `/api/studio/search`. Each entry in `candidates` has a `thickness` and `depth` in millimetres, and an `arm` for reducers.
+2. POST `{"spec": <brief>, "thickness": …, "depth": …}` to `/api/studio/verify`, adding `"arm"` for a reducer. Allow about a minute. The response has `status`, `checks` and `notes`.
+3. If `status` is `pass`, POST the same body to `/api/studio/export/svg` or `/api/studio/export/dxf`.
+
+A file written by **Save brief** holds the brief in `spec` and the selected size in `size`. Choose a candidate before saving, or `size` is `null`:
+
+```python
+import json, urllib.request
+
+def post(path, body):
+    request = urllib.request.Request("http://127.0.0.1:8078" + path, json.dumps(body).encode(),
+                                     {"content-type": "application/json"})
+    with urllib.request.urlopen(request, timeout=600) as response:
+        return response.read()
+
+saved = json.load(open("flexure-auto-project.json"))
+body = {"spec": saved["spec"], **{k: v for k, v in saved["size"].items() if v is not None}}
+result = json.loads(post("/api/studio/verify", body))
+print(result["status"], [(c["label"], c["value"], c["unit"]) for c in result["checks"]])
+if result["status"] == "pass":
+    open("plate.dxf", "wb").write(post("/api/studio/export/dxf", body))
+```
+
+- Export answers 409 unless the exact same body passed verification in the same server process. The server keeps the last 32 passing designs, and a restart clears them, so verify again after a restart.
+- Request bodies are strict. An unknown or misspelt key is rejected with 422, and the message names the field.
+
+The indexer uses `{"family": …, "brief": {…}, "geometry": {…}}`, the same fields that **Project** saves for the Force & travel indexer study. POST it to `/api/builder/indexer` for the beam check, then to `/api/builder/indexer/plate`. The plate route streams one JSON object per line: progress lines with `status`, then the result in `plate`. `/api/builder/indexer/pack` returns the workshop ZIP only after the beam check and both plate meshes pass for that request. Otherwise it answers 409.
 
 ## Model limits
 
