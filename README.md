@@ -42,6 +42,12 @@ Try the [editable ±15 µm example](examples/indexer-wide.flexure.json) with **P
 
 Open the [parallel guide](examples/printed-parallel-guide-petg.flexure.json), [serpentine spring](examples/printed-serpentine-spring-petg.flexure.json) or [cross-spring pivot](examples/printed-cross-pivot-petg.flexure.json) with **Project**. The guide and spring use 10 mm deep blades, outside the 1–6 mm range validated for those modules. These simulations do not establish printed strength or fatigue life.
 
+### Experimental plywood examples
+
+These examples are for 3 mm birch plywood cut on a diode laser. The designer has no wood material, so the audit uses aluminium (`Al6061T6`) as a stand-in with aluminium strength limits. Travel and strain carry over, and forces scale by modulus. Scaling force by modulus does not check plywood strength, grain direction or moisture effects. See the [plywood note](examples/plywood-stand-in-note.md). Not yet cut or measured.
+
+- [Shuttle bistable switch](examples/plywood-bistable-switch-3mm.flexure.json): a bistability benchmark, with a shuttle on four inclined blades. Run `uv run python examples/plywood-bistable-switch-3mm.check.py`. The bistable verifier drives the shuttle down (−y) with 600 arc steps. It finds the snap and a second zero-load crossing about 7.15 mm down. A zero-load crossing is not a confirmed rest position, and the stability there is unresolved. The switch may not stay in its second position. The ordinary Freeform audit drives the other way (+y) and reports `audit-failed`, as expected. Open it with **Project** to see the geometry.
+
 ## License
 
 Flexure Designer is distributed under [GNU GPL version 3](LICENSE). Dependencies retain their own licenses. See [third-party notes](THIRD_PARTY.md).
