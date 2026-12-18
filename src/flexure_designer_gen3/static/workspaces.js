@@ -351,6 +351,34 @@ window.flexureWorkspace = (() => {
     window.addEventListener("hashchange", () => {
       if (studioStart()) openGuide();
     });
+    installFirstPartLink(bar);
+  }
+
+  // Until a visitor follows or dismisses it, offer the "Your first part" quick start.
+  const firstPartKey = "flexure-first-part-seen";
+  const firstPartUrl = "https://github.com/Jule-Labs/flexure-designer/blob/main/docs/quickstart/first-part.md";
+  function installFirstPartLink(bar) {
+    try {
+      if (localStorage.getItem(firstPartKey)) return;
+    } catch (error) {
+      return;
+    }
+    const note = document.createElement("span");
+    note.className = "workspace-first";
+    note.innerHTML = `New here? <a href="${firstPartUrl}" target="_blank" rel="noopener"
+      title="Quick start: design, check and export a part in Point design">Your first part</a>
+      <button type="button" aria-label="Dismiss the quick start link" title="Dismiss">×</button>`;
+    const dismiss = () => {
+      try { localStorage.setItem(firstPartKey, "1"); } catch (error) { /* private mode */ }
+      note.remove();
+    };
+    note.querySelector("a").addEventListener("click", dismiss);
+    note.querySelector("button").addEventListener("click", dismiss);
+    // Other open workspaces share the storage and drop their copy too.
+    window.addEventListener("storage", event => {
+      if (event.key === firstPartKey && event.newValue) note.remove();
+    });
+    bar.querySelector(".workspace-start").before(note);
   }
 
   document.addEventListener("DOMContentLoaded", () => {
