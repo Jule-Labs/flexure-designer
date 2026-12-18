@@ -173,6 +173,9 @@ class LoweredModel:
     """True when no fragment declares the composition's input→output transform and
     lowering inserted the synthetic same-sign witness instead.  The expected sign is
     then an assumption, not a declaration (see audit_composition)."""
+    input_anchor_id: str | None = None
+    """id of the input anchor behind ``input_dof``: the last input anchor that lands
+    on a port. Other input anchors are neither driven nor fixed in this model."""
 
 
 # ---------------------------------------------------------------------------
@@ -1078,6 +1081,7 @@ def lower_composition_to_model(
 
     fixed_dofs: list[tuple[str, int]] = []
     input_node: str | None = None
+    input_anchor_id: str | None = None
     output_node: str | None = None
     in_dof_idx: int = 1   # default: y-direction
     out_dof_idx: int = 1
@@ -1095,6 +1099,7 @@ def lower_composition_to_model(
                     fixed_dofs.append((nm, dof_idx))
         elif a.role == "input":
             input_node = nm
+            input_anchor_id = a.id
             in_dof_idx = _AXIS_TO_DOF.get(a.force_axis, 1)
         elif a.role == "output":
             output_node = nm
@@ -1226,6 +1231,7 @@ def lower_composition_to_model(
         twin_input_dof=twin_input_dof,
         synthetic_sign_witness=bool(not has_authoritative and input_node is not None
                                     and output_node is not None),
+        input_anchor_id=input_anchor_id,
     )
 
 
