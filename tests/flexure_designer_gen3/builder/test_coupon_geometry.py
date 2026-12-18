@@ -505,7 +505,7 @@ def test_dropped_mechanism_fields_exposed_on_coupon_geometry():
 
 
 def _assert_plate(part, name, sha256):
-    """``part`` is the recorded plate ``name`` to within 1e-6 mm, on any platform.
+    """``part`` is the recorded plate ``name`` to within 1e-8 mm, on any platform.
 
     The fixture holds the exact coordinates that ``sha256`` was recorded from. The built plate is compared
     by shape, not by bytes: other platforms round some coordinates differently and can keep a
@@ -518,8 +518,10 @@ def _assert_plate(part, name, sha256):
 
     recorded = from_wkt((Path(__file__).parent / "fixtures/coupon_plates" / f"{name}.wkt").read_text())
     assert hashlib.sha256(recorded.wkt.encode()).hexdigest() == sha256, "the recorded plate was edited"
-    assert part.geom_type == "Polygon" and len(part.interiors) == len(recorded.interiors)
-    assert part.boundary.hausdorff_distance(recorded.boundary) < 1e-6
+    assert part.is_valid and part.geom_type == "Polygon"
+    assert len(part.interiors) == len(recorded.interiors)
+    assert part.boundary.hausdorff_distance(recorded.boundary) <= 1e-8  # mm
+    assert part.symmetric_difference(recorded).area <= 1e-6  # mm²
 
 
 def _kit_part(name):
@@ -554,8 +556,8 @@ def test_printed_kit_plate_unchanged_serpentine_v2():
     """The printed serpentine-v2 kit (artifacts/coupons/serpentine-aikoh-v2) plate is pinned."""
     part = _kit_part("serpentine")
     _assert_plate(part, "serpentine", _PRINTED_SERPENTINE_V2_WKT_SHA256)
-    moved = shapely.transform(part, lambda xy: xy + [1e-5, 0.0])
-    with pytest.raises(AssertionError, match="hausdorff"):  # 10 nm is still caught
+    moved = shapely.transform(part, lambda xy: xy + [1e-7, 0.0])
+    with pytest.raises(AssertionError, match="hausdorff"):
         _assert_plate(moved, "serpentine", _PRINTED_SERPENTINE_V2_WKT_SHA256)
 
 

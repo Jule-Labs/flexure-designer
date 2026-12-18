@@ -59,7 +59,9 @@ def test_reuse_only_identical_physics_and_reassess_limits():
 
 def test_platform_rounding_keeps_a_proof_but_a_moved_outline_does_not(monkeypatch):
     # Linux puts some points one step of the 1e-8 mm cut grid away from macOS.
-    real = plate.profile
+    # Start from the reference because local rounding may already add one step.
+    reference = shapely.from_wkt(json.loads((plate.EXAMPLES / "wave.json").read_text())[0]["outline"])
+    _, info = plate.profile(size(Request()))
     baseline = plate.inputs(Request())[2]
 
     def moved(step):
@@ -67,15 +69,17 @@ def test_platform_rounding_keeps_a_proof_but_a_moved_outline_does_not(monkeypatc
             return xy + np.column_stack((0 * xy[:, 0], step * np.sign(np.sin(37 * xy[:, 0]))))
 
         def profile(g):
-            outline, info = real(g)
-            return shapely.transform(outline, shift), info
+            return shapely.transform(reference, shift), info
 
         return profile
 
     monkeypatch.setattr(plate, "profile", moved(1e-8))
     assert plate.inputs(Request())[2] == baseline
     assert plate.recorded(Request())["passed"]
-    monkeypatch.setattr(plate, "profile", moved(1e-5))
+    g = size(Request())
+    changed = g.model_copy(update={"blade_t_mm": g.blade_t_mm + 1e-10})
+    assert plate.recorded(Request(geometry=changed)) is None
+    monkeypatch.setattr(plate, "profile", moved(2e-8))
     assert plate.inputs(Request())[2] != baseline
     assert plate.recorded(Request()) is None
 

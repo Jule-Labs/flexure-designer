@@ -19,7 +19,7 @@ EXAMPLES = Path(__file__).with_name("indexer_examples")
 FAMILIES = ("wave", "soft", "arch", "open", "wide")
 # The outline is cut on a 1e-8 mm grid. Many points fall exactly between two grid
 # lines, and the last bit of the platform's arithmetic decides which one they take.
-OUTLINE_TOL_MM = 1e-6
+OUTLINE_TOL_MM = 1.5e-8  # One grid step on both axes, including diagonal motion.
 
 
 @cache
@@ -102,6 +102,8 @@ def inputs(req):
     # Re-evaluate acceptance every time. A change to the physical model,
     # plate geometry or boundary conditions must never reuse the old trace.
     key = hashlib.sha256()
+    # Only absorb grid noise for identical design dimensions.
+    key.update(json.dumps(g.model_dump(mode="json"), sort_keys=True).encode())
     shape = outline(plate)
     for ring in (shape.exterior, *shape.interiors):
         key.update((np.asarray(ring.coords, dtype="<f8") + 0.0).tobytes())  # no negative zero
