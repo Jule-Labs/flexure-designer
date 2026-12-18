@@ -94,7 +94,7 @@ def test_blade_audit_is_within_the_plate_bound(depth):
     beam = audit["scale_target_N"] / audit["actual_output_stroke_mm"]
     plate = _plate_over_beam(depth, length, nu) * youngs * depth * (thickness / length) ** 3
     assert 1.0 < plate / beam < 1 / (1 - nu**2)
-    assert audit["stress_proxy_mpa"] == pytest.approx(
+    assert audit["bending_stress_proxy_in_plane_mpa"] == pytest.approx(
         3 * youngs * thickness * 0.025 / length**2, rel=0.01)  # no depth in this formula
 
 
