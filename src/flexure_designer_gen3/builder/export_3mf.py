@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import io
+import math
 import zipfile
 from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape, quoteattr
@@ -87,14 +88,33 @@ def _module_values(comp: Composition, key: str, default: object) -> dict[str, ob
 def composition_sheet_thickness_mm(comp: Composition) -> float:
     """Return the one sheet thickness that every module uses.
 
-    Raises ValueError if no module gives a thickness, or if the modules
-    disagree: a single extrusion cannot represent two thicknesses, and picking
-    one would be a guess.
+    Raises ValueError if no module gives a thickness, if any module's thickness
+    is not a finite number greater than zero, or if the modules disagree: a
+    single extrusion cannot represent two thicknesses, and picking one would be
+    a guess.
     """
-    values = {k: float(v) for k, v in _module_values(
-        comp, "out_of_plane_thickness_mm", _DEFAULT_THICKNESS_MM).items()}
-    if not values:
+    raw = _module_values(comp, "out_of_plane_thickness_mm", _DEFAULT_THICKNESS_MM)
+    if not raw:
         raise ValueError("no module gives a sheet thickness (out_of_plane_thickness_mm)")
+    values: dict[str, float] = {}
+    bad: list[str] = []
+    for k, v in sorted(raw.items()):
+        try:
+            if isinstance(v, bool):
+                raise TypeError
+            t = float(v)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            bad.append(f"{k} {v!r}")
+            continue
+        if not (math.isfinite(t) and t > 0):
+            bad.append(f"{k} {v!r}")
+            continue
+        values[k] = t
+    if bad:
+        raise ValueError(
+            "sheet thickness (out_of_plane_thickness_mm) must be a finite number "
+            f"greater than 0 mm on every module; got {', '.join(bad)}. "
+            "Set a positive thickness in mm before exporting a solid.")
     distinct = sorted(set(values.values()))
     if len(distinct) > 1:
         detail = ", ".join(f"{k} {v:g} mm" for k, v in sorted(values.items()))
@@ -141,7 +161,7 @@ def extrude_geometry(geom, thickness_mm: float) -> list:
     """
     import trimesh
 
-    if not thickness_mm > 0:
+    if not (math.isfinite(thickness_mm) and thickness_mm > 0):
         raise ValueError(f"sheet thickness must be > 0 mm; got {thickness_mm}")
     meshes = []
     for poly in _polygons(geom):

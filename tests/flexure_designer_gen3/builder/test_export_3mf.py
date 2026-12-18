@@ -148,6 +148,30 @@ def test_mixed_thickness_is_refused() -> None:
         composition_sheet_thickness_mm(comp)
 
 
+def _all_modules_thickness(value: object) -> dict:
+    """parallel_guide payload with ``out_of_plane_thickness_mm`` = value on every module."""
+    payload = copy.deepcopy(composition_to_dict(get_example("parallel_guide")))
+    for m in payload["modules"]:
+        m["parameters"] = {**(m.get("parameters") or {}), "out_of_plane_thickness_mm": value}
+    return payload
+
+
+_BAD_THICKNESS = [0, 0.0, -1.0, "nan", "inf", "-inf", "abc"]
+
+
+@pytest.mark.parametrize("value", _BAD_THICKNESS)
+def test_non_positive_or_non_finite_thickness_is_refused(value: object) -> None:
+    comp = composition_from_dict(_all_modules_thickness(value))
+    with pytest.raises(ValueError, match="finite number greater than 0 mm"):
+        composition_sheet_thickness_mm(comp)
+
+
+@pytest.mark.parametrize("value", [0.0, -1.0, float("nan"), float("inf")])
+def test_extrude_refuses_bad_thickness(value: float) -> None:
+    with pytest.raises(ValueError, match="must be > 0 mm"):
+        extrude_geometry(Polygon([(0, 0), (1, 0), (1, 1)]), value)
+
+
 def test_mixed_material_is_refused() -> None:
     comp = _two_blades_differ("material", "petg", "pla")
     with pytest.raises(ValueError, match="disagree on material"):
@@ -219,6 +243,18 @@ def test_route_refuses_mixed_thickness(client) -> None:
         r = client.post(f"/api/builder/export/{fmt}", json=composition_to_dict(comp))
         assert r.status_code == 422
         assert "disagree on sheet thickness" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("fmt", ["3mf", "stl"])
+@pytest.mark.parametrize("value", _BAD_THICKNESS)
+def test_route_refuses_bad_thickness(client, fmt: str, value: object) -> None:
+    """Zero, negative, non-finite or non-numeric thickness is a 422, not a 500."""
+    r = client.post(f"/api/builder/export/{fmt}", json=_all_modules_thickness(value))
+    assert r.status_code == 422, r.text
+    detail = r.json()["detail"]
+    assert "out_of_plane_thickness_mm" in detail
+    assert "finite number greater than 0 mm" in detail
+    assert "left_blade" in detail
 
 
 # ---------------------------------------------------------------------------
