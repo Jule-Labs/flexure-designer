@@ -532,8 +532,9 @@ _ENTRY = ModuleCatalogEntry(
             units="mm",
             default=3.0,
             min=0.5,
-            max=12.0,
-            validated_band=(1.0, 6.0),
+            max=20.0,
+            # Beam against plate solve: docs/experiments/2026-12-17-blade-depth.md
+            validated_band=(1.0, 20.0),
             seed_ticks=(),
         ),
         ParameterSpec(

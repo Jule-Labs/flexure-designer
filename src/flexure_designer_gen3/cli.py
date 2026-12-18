@@ -9,6 +9,16 @@ def _serve(args) -> int:
     uvicorn.run("flexure_designer_gen3.server:app", host=args.host, port=args.port, reload=args.reload)
     return 0
 
+def _mcp(args) -> int:
+    try:
+        from flexure_designer_gen3.mcp_server import main as serve_mcp
+    except ImportError as exc:
+        print(f"flexure-designer mcp needs the mcp extra ({exc.name} is missing). "
+              "Run `uv sync --extra mcp` or `pip install 'flexure-designer[mcp]'`.",
+              file=sys.stderr)
+        return 2
+    return serve_mcp()
+
 def _check(args) -> int:
     cmd = [sys.executable, *BUILDER_TIER]
     print("builder tier:", shlex.join(cmd))
@@ -22,6 +32,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("serve", help="launch the builder web UI (gen3 server)")
     s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8078)
     s.add_argument("--reload", action="store_true"); s.set_defaults(fn=_serve)
+    m = sub.add_parser("mcp", help="MCP server on stdio for AI assistants (needs the mcp extra)")
+    m.set_defaults(fn=_mcp)
     c = sub.add_parser("check", help="run the fast builder test tier (< 5 min)")
     c.add_argument("--dry-run", action="store_true"); c.set_defaults(fn=_check)
     try:  # Task 6 registers `coupon`; import lazily so a missing module never breaks --help

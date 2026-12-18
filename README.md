@@ -33,6 +33,17 @@ Save editable projects as `.flexure.json` files. Supported workflows export nomi
 
 [User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
+## Use with an AI assistant (MCP)
+
+`flexure-designer mcp` lets an MCP client such as Claude Code search, verify and export point designs and run the indexer beam check with the local solver. Run these commands from the project directory:
+
+```sh
+uv sync --locked --extra mcp
+claude mcp add flexure -- uv run --directory "$PWD" --extra mcp flexure-designer mcp
+```
+
+Every result has its validation tier and a reminder to confirm the part before cutting. Export works only after the same design passed verification. See [Use with an AI assistant](docs/guide.md#use-with-an-ai-assistant-mcp) for the tools and limits.
+
 ## Installation notes
 
 The preview was tested locally on macOS. The locked Gmsh package also includes Linux x86-64 wheels for glibc systems. On Ubuntu install `libglu1-mesa` if Gmsh cannot load `libGLU.so.1`. CI also targets native Windows with Python 3.12. The interactive preview has not been tested there.
