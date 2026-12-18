@@ -8423,6 +8423,111 @@ async function runPlateRatio() {
   _refreshPlateSection();
 }
 
+// ---------------------------------------------------------------------------
+// Force-displacement curve (Validation Card, issue #26). On demand, keyed to the exact
+// composition like the plate ratio. Beam model with the audit's mounts and material,
+// traced by arc-length continuation so it can pass a force maximum.
+// ---------------------------------------------------------------------------
+const _fcurve = { status: "idle", res: null, key: null, err: null, direction: 1, nPoints: 40 };
+function _fcurveEligible() {
+  const c = state.composition;
+  return !!(c && c.modules && c.modules.length && (c.anchors || []).some(a => a.role === "input"));
+}
+// Inline SVG line plot of force (N) against input displacement (mm). Pure: points in, markup out.
+function _fcurveSvg(points) {
+  if (!Array.isArray(points) || points.length < 2) return "";
+  const W = 280, H = 140, L = 44, R = 8, T = 8, B = 26;
+  const xs = points.map(p => p.input_mm), ys = points.map(p => p.force_n);
+  const x0 = Math.min(0, ...xs), x1 = Math.max(...xs);
+  const y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
+  const sx = v => L + (x1 > x0 ? (v - x0) / (x1 - x0) : 0) * (W - L - R);
+  const sy = v => T + (y1 > y0 ? (y1 - v) / (y1 - y0) : 0.5) * (H - T - B);
+  const fmt = v => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(1) : v.toPrecision(2));
+  const pts = points.map(p => `${sx(p.input_mm).toFixed(1)},${sy(p.force_n).toFixed(1)}`).join(" ");
+  let s = `<svg class="fc-plot" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="force against input displacement">`;
+  s += `<line x1="${L}" y1="${sy(0).toFixed(1)}" x2="${W - R}" y2="${sy(0).toFixed(1)}" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>`;
+  s += `<line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>`;
+  s += `<polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
+  s += `<text x="${L - 4}" y="${T + 8}" text-anchor="end" font-size="9">${fmt(y1)}</text>`;
+  s += `<text x="${L - 4}" y="${H - B}" text-anchor="end" font-size="9">${fmt(y0)}</text>`;
+  s += `<text x="${L}" y="${H - B + 12}" font-size="9">${fmt(x0)}</text>`;
+  s += `<text x="${W - R}" y="${H - B + 12}" text-anchor="end" font-size="9">${fmt(x1)}</text>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H - 3}" text-anchor="middle" font-size="9">input along drive (mm)</text>`;
+  s += `<text x="10" y="${(T + H - B) / 2}" text-anchor="middle" font-size="9" transform="rotate(-90 10 ${(T + H - B) / 2})">force (N)</text>`;
+  return s + `</svg>`;
+}
+// CSV of the traced points, one row per arc-length step. Pure.
+function _fcurveCsv(res) {
+  const rows = ["input_mm,force_n,output_mm"];
+  for (const p of (res && res.points) || []) {
+    rows.push(`${p.input_mm},${p.force_n},${p.output_mm == null ? "" : p.output_mm}`);
+  }
+  return rows.join("\n") + "\n";
+}
+function _fcurveSectionHtml() {
+  if (!_fcurveEligible()) return "";
+  const busy = _fcurve.status === "busy";
+  const stale = _fcurve.status !== "idle" && !busy && _fcurve.key !== _plateKey();
+  const btnLabel = busy ? "tracing…" : (_fcurve.status === "idle" ? "Trace curve" : "Re-trace");
+  let h = `<div id="fcurve-section" class="vcard-plate${stale ? " pl-stale" : ""}">`;
+  h += `<div class="vcard-plate-head"><span class="vcard-plate-title">FORCE · DISPLACEMENT</span>`;
+  h += `<select id="fcurve-dir" title="Drive direction along the input axis" onchange="_fcurve.direction = Number(this.value)" ${busy ? "disabled" : ""}>`;
+  h += `<option value="1"${_fcurve.direction === 1 ? " selected" : ""}>+ (as audited)</option>`;
+  h += `<option value="-1"${_fcurve.direction === -1 ? " selected" : ""}>− (reverse)</option></select>`;
+  h += `<select id="fcurve-points" title="Arc step = stroke / points. More points follow a branch more reliably and take longer." onchange="_fcurve.nPoints = Number(this.value)" ${busy ? "disabled" : ""}>`;
+  for (const n of [40, 80, 160]) h += `<option value="${n}"${_fcurve.nPoints === n ? " selected" : ""}>${n} pts</option>`;
+  h += `</select>`;
+  h += `<button type="button" class="vcard-plate-btn" id="fcurve-btn" ${busy ? "disabled" : ""} onclick="runForceCurve()">${btnLabel}</button></div>`;
+  if (_fcurve.status === "idle") {
+    h += `<div class="vcard-plate-hint">Input force against input displacement up to the declared stroke, beam model with the audit's mounts and material. Follows the path past a force maximum.</div>`;
+  } else if (busy) {
+    h += `<div class="vcard-plate-hint">Tracing the beam model twice (normal and half step)…</div>`;
+  } else {
+    const r = _fcurve.res;
+    if (_fcurve.status === "error" || !r) {
+      h += `<div class="vcard-plate-fail">force curve request failed: ${_fcurve.err || "unknown error"}</div>`;
+    } else if (!r.ok) {
+      h += `<div class="vcard-plate-fail">no curve: ${r.reason || "unknown"}</div>`;
+    } else {
+      h += _fcurveSvg(r.points);
+      const sc = r.step_check || {};
+      h += `<div class="vcard-plate-diff">peak ${_plateFmt(r.peak_force_n)} N · min ${_plateFmt(r.min_force_n)} N · ${r.reached_stroke ? "reached " + r.stroke_mm + " mm" : "stopped early (" + r.ended + ")"}</div>`;
+      if (sc.ok === false) h += `<div class="vcard-plate-diff pl-warn">△ step check: halving the step changes the peak by ${(100 * sc.relative_difference).toFixed(1)} %</div>`;
+      for (const n of r.notes || []) h += `<div class="vcard-plate-hint">${n}</div>`;
+      const csv = encodeURIComponent(_fcurveCsv(r));
+      h += `<details><summary>${r.points.length} points</summary><table class="fc-table"><tr><th>input mm</th><th>force N</th><th>output mm</th></tr>`;
+      for (const p of r.points) h += `<tr><td>${p.input_mm.toFixed(4)}</td><td>${p.force_n.toFixed(4)}</td><td>${p.output_mm == null ? "—" : p.output_mm.toFixed(4)}</td></tr>`;
+      h += `</table></details><a download="force-displacement.csv" href="data:text/csv;charset=utf-8,${csv}">Download CSV</a>`;
+    }
+    if (stale) h += `<div class="vcard-plate-stale">STALE — the composition changed after this trace. Re-run.</div>`;
+  }
+  return h + `</div>`;
+}
+function _refreshForceCurveSection() {
+  const el = document.getElementById("fcurve-section");
+  const h = _fcurveSectionHtml();
+  if (el) { if (h) el.outerHTML = h; else el.remove(); }
+}
+async function runForceCurve() {
+  if (_fcurve.status === "busy" || !_fcurveEligible()) return;
+  const key = _plateKey();
+  const inputs = {composition: _deepClone(state.composition), direction: _fcurve.direction,
+                  n_points: _fcurve.nPoints};
+  _fcurve.status = "busy"; _fcurve.err = null; _refreshForceCurveSection();
+  try {
+    const r = await fetch("/api/builder/force_curve", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(inputs),
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0, 200));
+    _fcurve.res = await r.json(); _fcurve.key = key; _fcurve.status = "done";
+    if (key === _plateKey()) freeformProject.record("forceCurve", inputs, _fcurve.res, inputs.composition);
+  } catch (e) {
+    _fcurve.res = null; _fcurve.key = key; _fcurve.err = String(e && e.message || e); _fcurve.status = "error";
+  }
+  _refreshForceCurveSection();
+}
+
 function renderValidationCard(audit, precision, buckling, modal, coupling) {
   const card = document.getElementById("validation-card");
   if (!card) return;
@@ -8449,6 +8554,8 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
 
   // === Beam vs plate-FEA ratio (on demand) ===
   html += _plateSectionHtml();
+  // === Force-displacement curve (on demand) ===
+  html += _fcurveSectionHtml();
 
   // === Metrics section (only when we have FE, precision, buckling, modal, or coupling data) ===
   const hasAuditData = audit && typeof audit !== "string";

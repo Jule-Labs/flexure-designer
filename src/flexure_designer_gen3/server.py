@@ -3811,6 +3811,34 @@ async def builder_plate_ratio(body: dict) -> dict:
     return out
 
 
+@app.post("/api/builder/force_curve")
+def builder_force_curve(body: dict) -> dict:
+    """Force-displacement curve of a Freeform composition (issue #26).
+
+    Body: {composition: {...}, direction?: 1|-1, stroke_mm?: float, n_points?: int}
+    Returns the dict from ``builder.force_curve.force_displacement_curve``: the input
+    force at each arc-length step up to the declared stroke, on the audit's beam model.
+    A model that cannot be traced returns ``ok: false`` with a reason (200), like the
+    plate ratio.
+    """
+    from flexure_designer_gen3.builder.force_curve import force_displacement_curve
+
+    try:
+        comp = _builder_comp_from_dict(body.get("composition", body))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
+    try:
+        direction = int(body.get("direction", 1))
+        stroke = body.get("stroke_mm")
+        stroke = None if stroke is None else float(stroke)
+        n_points = int(body.get("n_points", 40))
+    except (TypeError, ValueError) as e:
+        raise HTTPException(status_code=422, detail=f"invalid option: {e}")
+    if not 2 <= n_points <= 400:
+        raise HTTPException(status_code=422, detail="n_points must be between 2 and 400")
+    return force_displacement_curve(comp, stroke_mm=stroke, direction=direction, n_points=n_points)
+
+
 @app.post("/api/builder/realized_deformation")
 async def builder_realized_deformation(body: dict) -> dict:
     """Realized-FEA deformation of the REALIZED per-process slot-plate solid, for the live viewer.
