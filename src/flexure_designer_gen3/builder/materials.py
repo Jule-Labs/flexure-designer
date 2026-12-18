@@ -8,7 +8,13 @@ materials (spring_steel, Al6061T6, Ti6Al4V, PEEK).
 Public API:
     Material
         Frozen dataclass: name, E_mpa, nu, yield_mpa, fatigue_50pct_mpa,
-        density_kg_m3, is_print, source.
+        density_kg_m3, is_print, source, and (issue #22) grade, condition,
+        thickness_mm and per-property provenance. fatigue_50pct_mpa may be
+        None (fatigue unavailable).
+
+    PropertySource
+        Status (measured, published, estimated or unknown), source or
+        derivation, and test or applicability conditions of one value.
 
     MATERIALS: dict[str, Material]
         The registry. Every compliant module (see COMPLIANT_MODULE_IDS) reads
@@ -51,23 +57,123 @@ Public API:
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from flexure_designer_gen3.builder.composition import Composition
 
+# How a property value was obtained (issue #22). "unknown" means no value.
+Status = Literal["measured", "published", "estimated", "unknown"]
+PROPERTY_NAMES = ("E_mpa", "nu", "yield_mpa", "fatigue_50pct_mpa", "density_kg_m3")
+
+
+@dataclass(frozen=True)
+class PropertySource:
+    """Where one property value comes from.
+
+    ``source`` names the publication and printed page, or the derivation for an
+    estimate. ``conditions`` records test or applicability conditions (cycles,
+    loading, specimen, a typical value for an alloy class), so a value is not
+    read without them.
+    """
+
+    status: Status
+    source: str
+    conditions: str = ""
+
+    def __post_init__(self):
+        if self.status not in ("measured", "published", "estimated", "unknown"):
+            raise ValueError(f"unknown property status {self.status!r}")
+        if self.status != "unknown" and not self.source.strip():
+            raise ValueError("a property value needs a source or derivation")
+
 
 @dataclass(frozen=True)
 class Material:
+    """One registry entry.
+
+    ``fatigue_50pct_mpa`` may be ``None`` when no fatigue value is known; fatigue
+    is then reported as unavailable. ``provenance`` maps a property name to its
+    ``PropertySource``. Entries added before issue #22 keep their single
+    ``source`` note and have no per-property record ("not recorded").
+    ``grade``, ``condition`` and ``thickness_mm`` (min, max) identify the stock
+    the values belong to.
+    """
+
     name: str
     E_mpa: float
     nu: float
     yield_mpa: float
-    fatigue_50pct_mpa: float
+    fatigue_50pct_mpa: float | None
     density_kg_m3: float
     is_print: bool
     source: str
+    grade: str = ""
+    condition: str = ""
+    thickness_mm: tuple[float, float] | None = None
+    provenance: Mapping[str, PropertySource] = field(default_factory=dict)
+
+    def __post_init__(self):
+        unknown = set(self.provenance) - set(PROPERTY_NAMES)
+        if unknown:
+            raise ValueError(f"{self.name}: provenance for unknown properties {sorted(unknown)}")
+        for prop in PROPERTY_NAMES:
+            value, record = getattr(self, prop), self.provenance.get(prop)
+            if record is not None and (value is None) != (record.status == "unknown"):
+                raise ValueError(f"{self.name}.{prop}: a value needs a known status and "
+                                 "a missing value needs status 'unknown'")
+        if self.fatigue_50pct_mpa is None and "fatigue_50pct_mpa" not in self.provenance:
+            raise ValueError(f"{self.name}: mark a missing fatigue value as 'unknown'")
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+    def property_source(self, prop: str) -> PropertySource | None:
+        """The recorded source of ``prop``, or ``None`` when not recorded."""
+        if prop not in PROPERTY_NAMES:
+            raise ValueError(f"unknown property {prop!r}")
+        return self.provenance.get(prop)
+
+    def fatigue_basis(self) -> dict:
+        """How the fatigue value may be read, for results: value, status, source, conditions.
+
+        ``status`` is ``"unavailable"`` when there is no value and ``"not recorded"``
+        for older entries without a per-property source.
+        """
+        record = self.provenance.get("fatigue_50pct_mpa")
+        if self.fatigue_50pct_mpa is None:
+            return {"material": self.name, "value_mpa": None, "status": "unavailable",
+                    "source": record.source if record else "", "conditions": ""}
+        if record is None:
+            return {"material": self.name, "value_mpa": self.fatigue_50pct_mpa,
+                    "status": "not recorded", "source": self.source, "conditions": ""}
+        return {"material": self.name, "value_mpa": self.fatigue_50pct_mpa,
+                "status": record.status, "source": record.source,
+                "conditions": record.conditions}
+
+    def to_dict(self) -> dict:
+        """JSON-ready entry with its per-property sources."""
+        return {
+            "name": self.name, "grade": self.grade, "condition": self.condition,
+            "thickness_mm": list(self.thickness_mm) if self.thickness_mm else None,
+            "is_print": self.is_print, "note": self.source,
+            "properties": {
+                prop: {
+                    "value": getattr(self, prop),
+                    **({"status": r.status, "source": r.source, "conditions": r.conditions}
+                       if (r := self.provenance.get(prop)) else {"status": "not recorded"}),
+                }
+                for prop in PROPERTY_NAMES
+            },
+        }
+
+
+_ATI_304 = "ATI 302/304/304L/305 Technical Data Sheet, version 1, 2014"
+_DIETER = "G. E. Dieter, Mechanical Metallurgy, McGraw-Hill, 1961, Table 2-1, p. 38"
+_EPRI_CS = "EPRI, Carbon Steel Handbook, report 1014670, 2007, Table 5-1, p. 5-2"
+_FDE_1008 = ("SAE FD+E fatigue data archive, SAE 1008 hot-rolled sheet, data of T. Parker, "
+             "SAE technical paper 790463, 1979")
 
 
 # The material registry. fatigue_50pct_mpa values for steels are conservative
@@ -87,6 +193,49 @@ MATERIALS: dict[str, Material] = {
                     "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled"),
     "petg": Material("petg", 2100.0, 0.40, 47.0, 14.0, 1270.0, True,
                      "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled"),
+    # Issue #22. Every property records its status, source and conditions.
+    "ss304_annealed": Material(
+        "ss304_annealed", 200000.0, 0.28, 205.0, 180.0, 7900.0, False,
+        "Annealed 304 stainless plate, sheet and strip to ASTM A240. Data sheet values are "
+        "typical or minimums, not design allowables. Cut edges are not covered.",
+        grade="AISI 304 (ASTM A240)", condition="annealed",
+        provenance={
+            "E_mpa": PropertySource("published", f"{_ATI_304}, p. 3",
+                                    "modulus of elasticity in tension"),
+            "nu": PropertySource("published", _DIETER,
+                                 "typical room-temperature value for 18-8 stainless steel as "
+                                 "a class, not for this grade"),
+            "yield_mpa": PropertySource("published", f"{_ATI_304}, p. 4",
+                                        "0.2 % offset minimum for annealed plate, sheet and "
+                                        "strip required by ASTM A240"),
+            "fatigue_50pct_mpa": PropertySource(
+                "estimated", f"0.35 × 515 MPa = 180.25 MPa, rounded down: the data sheet's rule of "
+                f"about 35 % of tensile "
+                f"strength ({_ATI_304}, p. 7) applied to the A240 minimum tensile strength "
+                "(p. 4)",
+                "10⁷ cycles in air per the data sheet; stress ratio and surface not stated"),
+            "density_kg_m3": PropertySource("published", f"{_ATI_304}, p. 3"),
+        }),
+    "sae1008_hr": Material(
+        "sae1008_hr", 207000.0, 0.29, 250.0, 112.0, 7850.0, False,
+        "SAE 1008 hot-rolled sheet, two coils, 1.7-4.6 mm, tested by T. Parker (SAE 790463). "
+        "Test data, not a specification minimum.",
+        grade="SAE 1008", condition="hot rolled", thickness_mm=(1.7, 4.6),
+        provenance={
+            "E_mpa": PropertySource("estimated", f"{_FDE_1008}: E assumed in the paper",
+                                    "not measured"),
+            "nu": PropertySource("published", _EPRI_CS,
+                                 "typical value for carbon steel as a class, not for this grade"),
+            "yield_mpa": PropertySource("measured", _FDE_1008,
+                                        "average of the tested sheet, 1.7-4.6 mm"),
+            "fatigue_50pct_mpa": PropertySource(
+                "measured", _FDE_1008,
+                "lowest stress amplitude among the tests that lasted at least 2 × 10⁵ cycles "
+                "(112-146 MPa, longest 8.2 × 10⁵ cycles); fully reversed strain control, zero "
+                "mean stress, sheet specimens. Not an endurance limit and not a 10⁶-cycle value"),
+            "density_kg_m3": PropertySource("published", _EPRI_CS,
+                                            "typical value for carbon steel as a class"),
+        }),
 }
 
 # Derived from MATERIALS for backward compatibility with callers that only need density.

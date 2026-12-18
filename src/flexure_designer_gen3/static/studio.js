@@ -4,6 +4,8 @@ const optional = ["max_travel_n_mm", "min_cross_n_mm", "min_z_n_mm", "max_rotati
 const materials = {
   spring_steel: {label: "Spring steel", yieldMPa: 1500},
   Al6061T6: {label: "6061-T6 aluminum", yieldMPa: 276},
+  ss304_annealed: {label: "304 stainless, annealed", yieldMPa: 205},
+  sae1008_hr: {label: "SAE 1008 hot-rolled sheet", yieldMPa: 250},
 };
 const processes = {wire_edm: "Wire EDM", laser: "Laser cutting"};
 const stockDefaults = {material_id: "spring_steel", process: "wire_edm", stock_depth_mm: null};

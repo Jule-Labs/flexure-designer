@@ -29,7 +29,7 @@ import numpy as np
 
 from flexure_designer_gen3.builder.composition import Composition
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
-from flexure_designer_gen3.builder.materials import dominant_material, material_props
+from flexure_designer_gen3.builder.materials import MATERIALS, dominant_material, material_props
 from flexure_designer_gen3.modal import first_mode_hz
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
@@ -47,7 +47,7 @@ _N_ENDURANCE = 1.0e6           # endurance limit reached by ~1e6 cycles
 _BLADE_MODULE_IDS = {"fixed_guided_blade", "notch_hinge"}
 
 
-def _resolve_fatigue_material(comp: Composition) -> tuple[str, float, float]:
+def _resolve_fatigue_material(comp: Composition) -> tuple[str, float, float | None]:
     """Return ``(material_name, yield_mpa, fatigue_50pct_mpa)`` for ``comp``.
 
     Resolved from the composition's dominant material (materials registry),
@@ -137,6 +137,12 @@ def fatigue_life_cycles(
         "infinite": False, "cycles": None, "note": "",
         "material": material_name, "yield_mpa": yield_mpa, "endurance_mpa": endurance_mpa,
     }
+    if material_name in MATERIALS:
+        # Issue #22: the registry's status, source and conditions for the fatigue value.
+        out["fatigue_basis"] = MATERIALS[material_name].fatigue_basis()
+    if endurance_mpa is None:
+        out["note"] = f"fatigue unavailable: no fatigue value for {material_name}"
+        return out
     sp = peak_bending_stress_mpa(comp, rated_stroke_mm)
     if sp is None:
         out["note"] = "peak stress unavailable (no input / failed solve)"
