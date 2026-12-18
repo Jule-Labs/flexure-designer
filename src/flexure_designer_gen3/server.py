@@ -3911,6 +3911,73 @@ def builder_export_svg(body: dict, technique: str = "raw") -> Response:
     )
 
 
+def _builder_solid_export(body: dict, technique: str):
+    """Shared input handling for the 3MF and STL routes.
+
+    Returns (geometry, thickness_mm, material). Refuses (422) a composition
+    whose modules disagree on sheet thickness or material, or whose outline is
+    empty, instead of guessing.
+    """
+    from flexure_designer_gen3.builder.export_3mf import (
+        composition_sheet_material,
+        composition_sheet_thickness_mm,
+    )
+
+    try:
+        comp = _builder_comp_from_dict(body)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
+    try:
+        thickness = composition_sheet_thickness_mm(comp)
+        material = composition_sheet_material(comp)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    geom = _builder_fab_geometry(comp, technique)
+    if geom.is_empty:
+        raise HTTPException(status_code=422, detail="the outline is empty; there is nothing to export")
+    return geom, thickness, material
+
+
+@app.post("/api/builder/export/3mf")
+def builder_export_3mf(body: dict, technique: str = "raw") -> Response:
+    """Export the builder composition as a 3MF mesh for 3D printing.
+
+    The same outline as the DXF and SVG exports of ``technique``, extruded along
+    +Z to the modules' common ``out_of_plane_thickness_mm``. Core-spec 3MF in
+    millimetres, one object per connected part, the material name as a base
+    material. No print settings. See ``builder/export_3mf.py``.
+    """
+    from flexure_designer_gen3.builder.export_3mf import geometry_to_3mf_bytes
+
+    geom, thickness, material = _builder_solid_export(body, technique)
+    data = geometry_to_3mf_bytes(geom, thickness, material, technique=technique)
+    return Response(
+        content=data,
+        media_type="model/3mf",
+        headers={"Content-Disposition": 'attachment; filename="flexure.3mf"'},
+    )
+
+
+@app.post("/api/builder/export/stl")
+def builder_export_stl(body: dict, technique: str = "raw") -> Response:
+    """Export the builder composition as a binary STL (millimetres, no material).
+
+    Same solid as the 3MF export. STL has no unit or material field, so the file
+    name carries the thickness and the material.
+    """
+    from flexure_designer_gen3.builder.export_3mf import geometry_to_stl_bytes
+
+    geom, thickness, material = _builder_solid_export(body, technique)
+    data = geometry_to_stl_bytes(geom, thickness)
+    safe_material = "".join(c if c.isalnum() or c in "_-" else "-" for c in material)
+    filename = f"flexure-{thickness:g}mm-{safe_material}.stl"
+    return Response(
+        content=data,
+        media_type="model/stl",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @app.post("/api/builder/frame/default_holes")
 def builder_default_holes(body: dict) -> dict:
     """Return the default 4-corner mounting-hole pattern for a composition."""
