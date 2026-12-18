@@ -5,7 +5,9 @@ from collections import OrderedDict
 from io import BytesIO
 from zipfile import ZipFile
 
+import numpy as np
 import pytest
+import shapely
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -53,6 +55,47 @@ def test_reuse_only_identical_physics_and_reassess_limits():
     assert not plate.recorded(Request(brief=Brief(stress_mpa=550)))["passed"]
     band = Request(geometry=g, brief=Brief(pitch_mm=1.65, tolerance_mm=0.4))
     assert max(plate.inputs(band)[1]["targets_mm"]) > 2.05
+
+
+def test_platform_rounding_keeps_a_proof_but_a_moved_outline_does_not(monkeypatch):
+    # Linux puts some points one step of the 1e-8 mm cut grid away from macOS.
+    # Start from the reference because local rounding may already add one step.
+    reference = shapely.from_wkt(json.loads((plate.EXAMPLES / "wave.json").read_text())[0]["outline"])
+    _, info = plate.profile(size(Request()))
+    baseline = plate.inputs(Request())[2]
+
+    def moved(step):
+        def shift(xy):
+            return xy + np.column_stack((0 * xy[:, 0], step * np.sign(np.sin(37 * xy[:, 0]))))
+
+        def profile(g):
+            return shapely.transform(reference, shift), info
+
+        return profile
+
+    monkeypatch.setattr(plate, "profile", moved(1e-8))
+    assert plate.inputs(Request())[2] == baseline
+    assert plate.recorded(Request())["passed"]
+    g = size(Request())
+    changed = g.model_copy(update={"blade_t_mm": g.blade_t_mm + 1e-10})
+    assert plate.recorded(Request(geometry=changed)) is None
+    monkeypatch.setattr(plate, "profile", moved(2e-8))
+    assert plate.inputs(Request())[2] != baseline
+    assert plate.recorded(Request()) is None
+
+
+def test_signature_follows_only_the_mesher_code_the_trace_uses():
+    text = (
+        "SIZE = 2\n\ndef helper():\n    return SIZE\n\n"
+        "def mesh():\n    return helper()\n\ndef other():\n    return 1\n"
+    )
+    used = plate.used_source(text, ["mesh"])
+    assert plate.used_source(text.replace("return 1", "return 9"), ["mesh"]) == used
+    assert plate.used_source(text.replace("SIZE = 2", "SIZE = 3"), ["mesh"]) != used
+    source = plate.solver_source()
+    for name in ("def trace_plate", "def graded_mesh", "def _densify_ring", "_LEVEL_GROWTH ="):
+        assert name in source
+    assert "def verify_realized_graded" not in source
 
 
 def test_corrupt_or_partial_proof_never_passes():
