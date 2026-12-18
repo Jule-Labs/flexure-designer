@@ -416,7 +416,8 @@ def test_material_drives_beam_and_process_changes_root(aluminum_guide):
     steel = restore(material_id="spring_steel")
     edm = restore(process="wire_edm")
     assert laser["stock"]["web_between_loops_mm"] == pytest.approx(0.6)
-    assert edm["stock"]["web_between_loops_mm"] == pytest.approx(0.55)
+    # Issue #11: the stage slot no longer thins the outer blade roots (0.55 mm before the fix).
+    assert edm["stock"]["web_between_loops_mm"] == pytest.approx(0.6)
     assert laser["status"] == "candidate"
     assert laser["output_k"]["y"] / steel["output_k"]["y"] == pytest.approx(69 / 200, rel=0.01)
     assert all(
@@ -424,7 +425,9 @@ def test_material_drives_beam_and_process_changes_root(aluminum_guide):
         for m in laser["composition"]["modules"]
         if m["module_id"] == "fixed_guided_blade"
     )
-    for process, passed in (("wire_edm", True), ("laser", False)):
+    # The EDM outline failed the 0.6 mm laser floor only through the issue #11 root step. With the
+    # full root width its narrowest web is the 0.6 mm blade, so it now meets that floor too.
+    for process, passed in (("wire_edm", True), ("laser", True)):
         result = client.post(
             "/api/builder/validate", params={"process": process}, json=edm["composition"]
         ).json()["manufacturability_gate"]
@@ -433,7 +436,7 @@ def test_material_drives_beam_and_process_changes_root(aluminum_guide):
     overlay = client.post(
         "/api/builder/manufacturability_overlay?process=laser", json=edm["composition"]
     )
-    assert overlay.status_code == 200 and "<svg" in overlay.text
+    assert overlay.status_code == 204  # nothing to mark
 
 
 def test_stock_changes_require_fresh_verification(aluminum_guide, monkeypatch):
