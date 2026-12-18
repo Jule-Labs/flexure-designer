@@ -9,6 +9,8 @@ from flexure_designer_gen3.builder.indexer_plate import (
     FAMILIES,
     assess,
     compute,
+    inputs,
+    outline,
     width_case,
 )
 
@@ -57,6 +59,8 @@ def main():
         print({k: v for k, v in level.items() if k != "curve"})
     print(summary["reason"])
     if args.save:
+        # The signature check compares the plate with this outline.
+        records[0] = {"outline": outline(inputs(req)[0]).wkt, **records[0]}
         EXAMPLES.mkdir(exist_ok=True)
         name = args.family + (f"{args.bias:+.3f}" if args.bias else "")
         (EXAMPLES / (name + ".json")).write_text(
