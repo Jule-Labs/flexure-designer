@@ -1,8 +1,8 @@
 # Sheet material data with sources
 
-Published values for common flexure sheet stock, for choosing a material and for checking new entries in `builder/materials.py`. This page does not change the registry or any result.
+Published values for common flexure sheet stock, for choosing a material and for checking new entries in `builder/materials.py`. This page does not change the registry, any solver default or any result. A change to a default is a separate step.
 
-Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calc" marks our own arithmetic. "Not stated" means that the source does not say, so do not assume R = −1.
+Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calculated, not published" marks our own arithmetic. "Not stated" means that the source does not say, so do not assume R = −1.
 
 | Material | E | Yield | Ultimate | Fatigue strength (cycles, R) | Density | Source |
 |---|---|---|---|---|---|---|
@@ -10,8 +10,8 @@ Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calc"
 | 301 stainless, full hard | 174 along rolling, 196 across | 965 min | 1276 min | 552 (cycles and R not stated) | 8030 | [1] pp. 2, 4, 5, 9 |
 | 17-7 PH, TH 1050 | 200 | 1034 min | 1241 min | 438, heat-treated surface (15 × 10⁶, R not stated) | 7650 | [2] pp. 4, 6 |
 | 17-7 PH, RH 950 | 200 | 1310 min | 1448 min | 534, heat-treated surface (15 × 10⁶, R not stated) | 7650 | [2] pp. 4, 6 |
-| 304 stainless, annealed | 200 | 205 min | 515 min | 180 calc: about 35 % of ultimate (10⁷, R not stated) | 7900 | [3] pp. 3, 4, 7 |
-| 316 stainless, annealed | 200 | 205 min | 515 min | 180 calc: about 35 % of ultimate (10⁷, R not stated) | 8027 | [4] pp. 5, 6, 11 |
+| 304 stainless, annealed | 200 | 205 min | 515 min | **calculated, not published:** 180 = 0.35 × 515 (10⁷, R not stated) | 7900 | [3] pp. 3, 4, 7 |
+| 316 stainless, annealed | 200 | 205 min | 515 min | **calculated, not published:** 180 = 0.35 × 515 (10⁷, R not stated) | 8027 | [4] pp. 5, 6, 11 |
 | SAE 1008 hot-rolled sheet, 1.7–4.6 mm | 207 (assumed in source) | 250 mean | 359 mean | 113–144 (2 × 10⁵ to 8 × 10⁵, zero mean stress, strain control) | — | [5] |
 | SAE 1010 hot-rolled sheet, 6.4 mm | 207 | 227 | 326 | 105 (7.5 × 10⁶, zero mean stress, fitted) | — | [6] |
 | ASTM A36 | 203.6 | 265 | 475 | 218 (5 × 10⁵, zero mean stress, fitted) | — | [7] |
@@ -24,8 +24,9 @@ Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calc"
 
 ## Reading the table
 
-- **6061-T6.** The registry's 96 MPa is marked as a placeholder. The cited 97 MPa at 5 × 10⁸ reversed cycles supports that number. It is a fatigue strength at a stated life, not an endurance limit.
-- **`spring_steel`.** The registry uses 1500 MPa yield and 750 MPa fatigue. The 1095 sheet gives 680 MPa in reversed bending at 0.381 mm, and its chart falls to about 600 MPa at 1.0 mm. The 750 MPa value is therefore above this published data.
+- **6061-T6.** The registry's 96 MPa is marked as a placeholder. The cited value is 97 MPa at 5 × 10⁸ reversed cycles. It is a fatigue strength at a stated life, not an endurance limit.
+- **`spring_steel`.** The registry uses 1500 MPa yield and 750 MPa fatigue. The 1095 sheet gives 680 MPa in reversed bending at 0.381 mm, and its chart falls to about 600 MPa at 1.0 mm. No value is published at 2.5–3.5 mm, so how the fatigue strength of hardened 1095 depends on thickness is still open.
+- **304 and 316.** The 180 MPa is not a value read from the data sheets. It is our calculation: the data sheets' rule of about 35 % of tensile strength, applied to the 515 MPa minimum. Treat it as an estimate.
 - **Mild steel.** No mill datasheet with a fatigue value was found, so these rows use published test data. Cycles are the source's reversals divided by two.
 - **301.** Cold rolling lowers E along the rolling direction. Blades cut along and across the sheet differ in stiffness by about 13 % at full hard.
 - **Plywood.** The panel shear modulus is 620 MPa ([15] p. 20), far below E / 2(1 + ν). An isotropic entry would overstate torsional and out-of-plane stiffness. The source has no 3 mm row.
