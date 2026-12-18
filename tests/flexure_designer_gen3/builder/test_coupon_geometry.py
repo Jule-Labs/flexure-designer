@@ -3,6 +3,7 @@ import json
 from importlib import resources
 
 import pytest
+import shapely
 from shapely.geometry import Point
 from flexure_designer_gen3.builder.coupon_geometry import (
     coupon_part, TabSpec, CouponGeometry, IndicatorSpec, tighten_envelope,
@@ -503,9 +504,28 @@ def test_dropped_mechanism_fields_exposed_on_coupon_geometry():
     assert g_plate.dropped_mechanism_ids == ()
 
 
-def _hash_kit_part(name):
-    """sha256 of the plate WKT of a PRINTED kit recipe, built exactly as ``write_kit`` builds it."""
+def _assert_plate(part, name, sha256):
+    """``part`` is the recorded plate ``name`` to within 1e-8 mm, on any platform.
+
+    The fixture holds the exact coordinates that ``sha256`` was recorded from. The built plate is compared
+    by shape, not by bytes: other platforms round some coordinates differently and can keep a
+    different number of vertices on the same curve.
+    """
     import hashlib
+    from pathlib import Path
+
+    from shapely import from_wkt
+
+    recorded = from_wkt((Path(__file__).parent / "fixtures/coupon_plates" / f"{name}.wkt").read_text())
+    assert hashlib.sha256(recorded.wkt.encode()).hexdigest() == sha256, "the recorded plate was edited"
+    assert part.is_valid and part.geom_type == "Polygon"
+    assert len(part.interiors) == len(recorded.interiors)
+    assert part.boundary.hausdorff_distance(recorded.boundary) <= 1e-8  # mm
+    assert part.symmetric_difference(recorded).area <= 1e-6  # mm²
+
+
+def _kit_part(name):
+    """The plate of a PRINTED kit recipe, built exactly as ``write_kit`` builds it."""
     from flexure_designer_gen3.builder import coupon, coupon_geometry
 
     cap = {}
@@ -523,7 +543,7 @@ def _hash_kit_part(name):
             coupon.write_kit(name, d + "/kit", measurements_base=d + "/meas", force=True)
     finally:
         coupon_geometry.coupon_part = orig
-    return hashlib.sha256(cap["g"].part.wkt.encode()).hexdigest()
+    return cap["g"].part
 
 
 # PHYSICALLY PRINTED kits (user printed them with preregistered predictions): their plate must
@@ -532,14 +552,18 @@ _PRINTED_SERPENTINE_V2_WKT_SHA256 = "424c7a87b0d19103d5be13e4da3c5f5a3be5684125a
 _PRINTED_PARALLEL_GUIDE_WKT_SHA256 = "1fe0ddcfc7f1425c10a2fc97b5ae6082c0d5dc120ff6869b861237920f66590b"
 
 
-def test_printed_kit_plates_byte_identical_serpentine_v2():
+def test_printed_kit_plate_unchanged_serpentine_v2():
     """The printed serpentine-v2 kit (artifacts/coupons/serpentine-aikoh-v2) plate is pinned."""
-    assert _hash_kit_part("serpentine") == _PRINTED_SERPENTINE_V2_WKT_SHA256
+    part = _kit_part("serpentine")
+    _assert_plate(part, "serpentine", _PRINTED_SERPENTINE_V2_WKT_SHA256)
+    moved = shapely.transform(part, lambda xy: xy + [1e-7, 0.0])
+    with pytest.raises(AssertionError, match="hausdorff"):
+        _assert_plate(moved, "serpentine", _PRINTED_SERPENTINE_V2_WKT_SHA256)
 
 
-def test_printed_kit_plates_byte_identical_parallel_guide():
+def test_printed_kit_plate_unchanged_parallel_guide():
     """The printed parallel-guide kit (artifacts/coupons/parallel-guide-aikoh) plate is pinned."""
-    assert _hash_kit_part("parallel_guide") == _PRINTED_PARALLEL_GUIDE_WKT_SHA256
+    _assert_plate(_kit_part("parallel_guide"), "parallel_guide", _PRINTED_PARALLEL_GUIDE_WKT_SHA256)
 
 
 def test_reducer_kits_wkt_unchanged_by_reducer_fixA():
@@ -558,9 +582,8 @@ def test_reducer_kits_wkt_unchanged_by_reducer_fixA():
     pad may only re-close the moat of its OWN root feature (`fabrication._root_clip_region`), so the
     stage corners are free. The hashes below are the plates AFTER that fix (the kit artifact folders
     still hold the old fused geometry and must be regenerated before printing). The two PRINTED kits
-    (serpentine v2, parallel guide) are pinned byte-identical above.
+    (serpentine v2, parallel guide) are pinned above.
     """
-    import hashlib
     from flexure_designer_gen3.builder import coupon, materials
 
     def _build(thickness, depth, rated_defl, drive, tab):
@@ -575,7 +598,7 @@ def test_reducer_kits_wkt_unchanged_by_reducer_fixA():
     g_aikoh = _build(1.9, 12.0, 1.0, "tab", dataclasses.replace(TabSpec(), shims_mm=(0.3, 0.6)))
     g_display = _build(0.5, 8.0, 2.0, "screw", TabSpec())
 
-    assert hashlib.sha256(g_aikoh.part.wkt.encode()).hexdigest() == (
-        "1550257a13162cba5f9088ccfa3d7dfdef63dd8b9abe26c8a508825a145cf1a7")
-    assert hashlib.sha256(g_display.part.wkt.encode()).hexdigest() == (
-        "8316a1e045e09e0ce601aa33badb40488331b87e9ba572df18a004e75a5aa543")
+    _assert_plate(g_aikoh.part, "aikoh",
+                  "1550257a13162cba5f9088ccfa3d7dfdef63dd8b9abe26c8a508825a145cf1a7")
+    _assert_plate(g_display.part, "display",
+                  "8316a1e045e09e0ce601aa33badb40488331b87e9ba572df18a004e75a5aa543")
