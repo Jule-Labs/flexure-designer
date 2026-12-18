@@ -26,6 +26,8 @@ These are predictions. The study also checks a coarser plate mesh at all three w
 | Does a device show hysteresis? | [Cycle and measurement analysis](experiments/2026-12-14-switching-cycles.md) | Real loading and unloading data from the same fixture |
 | Can it be cut? | Nominal contours and workflow-specific feature and gap checks | Kerf compensation, tool access, corner radii, actual stock properties, fatigue and process planning |
 
+The beam model treats a blade as narrow. A deep blade is a little stiffer, because its depth keeps it from curving across its width. See [blade depth from 1 to 20 mm](experiments/2026-12-17-blade-depth.md) for the size of that difference.
+
 ## Reproduce the checks
 
 Run `uv run python scripts/benchmark_indexer.py wide` from the checkout. Add `--bias -0.015` or `--bias 0.015` for the two width endpoints. Recalculation can take several minutes. Only use `--save` when deliberately replacing a reference trace. Recheck both the expected passes and the open-frame failure after solver changes.

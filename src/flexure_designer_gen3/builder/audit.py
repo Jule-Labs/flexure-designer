@@ -427,6 +427,10 @@ def _find_input_anchor(comp: Composition):
     return None
 
 
+def _declared_stroke_mm(anchor) -> float:
+    return anchor.max_stroke_mm if anchor.max_stroke_mm > 0 else 1.0
+
+
 # ---------------------------------------------------------------------------
 # Top-level audit.
 # ---------------------------------------------------------------------------
@@ -633,7 +637,7 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
         kin = {"ok": False, "reason": "no input anchor", "output_displacement_mm": None,
                "gain": None, "parasitic_x_mm": None, "parasitic_y_mm": None}
     else:
-        declared_stroke = input_anchor.max_stroke_mm if input_anchor.max_stroke_mm > 0 else 1.0
+        declared_stroke = _declared_stroke_mm(input_anchor)
         kin = _composition_kinematics(comp, declared_stroke)
         if not kin["ok"]:
             issues.append(f"PRBM chain: {kin['reason']}")
@@ -695,6 +699,19 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
             from flexure_designer_gen3.nonlinear_stress_distribution import aggregate_stress_distribution
 
             lo = lower_composition_to_model(comp)
+            # The lowered model drives one input anchor. Take the stroke from that
+            # anchor, and say which declared inputs this load case leaves out (#50).
+            _inputs = [a for a in comp.anchors if a.role == "input"]
+            _driven = next((a for a in _inputs if a.id == lo.input_anchor_id), None)
+            if _driven is not None and len(_inputs) > 1:
+                declared_stroke = _declared_stroke_mm(_driven)
+                kin = _composition_kinematics(comp, declared_stroke)
+                _others = ", ".join(repr(a.id) for a in _inputs if a is not _driven)
+                warnings.append(
+                    f"the coupled audit drives one input only: {_driven.id!r}, at its "
+                    f"{declared_stroke:g} mm stroke. Not driven and left free: {_others}. "
+                    "The badge, stress and force do not cover those inputs."
+                )
             # Prescribed-input (reviewer P1b, full fix): drive the OUTPUT to the displacement
             # that corresponds to the user's DECLARED INPUT stroke (output = input × kinematic
             # gain), so the coupled audit validates the mechanism at the operating point the

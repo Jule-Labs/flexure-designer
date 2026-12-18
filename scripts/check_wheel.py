@@ -20,6 +20,8 @@ def main():
     assert server.app.version == version("flexure-designer")
     for helper in ("run_gen3_wli_v0", "run_tree_proposer", "audit_geometric_crossings"):
         assert (server._BUNDLED / (helper + ".py")).is_file()
+    # `flexure-designer mcp` serves the bundled guide and its Model limits.
+    assert (server._HERE / "_docs" / "guide.md").is_file()
     assert len(load_corpus()) >= 3
     for goal in load_bench():
         if goal.known_winner:
