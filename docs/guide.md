@@ -212,6 +212,32 @@ if result["status"] == "pass":
 
 The indexer uses `{"family": …, "brief": {…}, "geometry": {…}}`, the same fields that **Project** saves for the Force & travel indexer study. POST it to `/api/builder/indexer` for the beam check, then to `/api/builder/indexer/plate`. The plate route streams one JSON object per line: progress lines with `status`, then the result in `plate`. `/api/builder/indexer/pack` returns the workshop ZIP only after the beam check and both plate meshes pass for that request. Otherwise it answers 409.
 
+## Use with an AI assistant (MCP)
+
+`flexure-designer mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio. An assistant such as Claude Code can then run the Point design search, verification and export and the indexer beam check for you. The server calls the routes above inside its own process, so no `serve` process is needed and the results match the workspaces. Install the optional extra, then register the server from the project directory:
+
+```sh
+uv sync --locked --extra mcp
+claude mcp add flexure -- uv run --directory "$PWD" --extra mcp flexure-designer mcp
+```
+
+| Tool | Route |
+|---|---|
+| `list_families`, `describe_brief` | Kinds, materials, processes and every brief field with its unit and limits |
+| `search_point_design(brief)` | `/api/studio/search` |
+| `verify_point_design(brief, size)` | `/api/studio/verify`, with progress notifications |
+| `export_plate(brief, size, format, path)` | `/api/studio/export/{svg,dxf}`; writes the file |
+| `check_indexer(family, brief, geometry)` | `/api/builder/indexer` |
+| `model_limits()` | The Model limits section below |
+
+The guide and its Model limits are also available as the resources `flexure://docs/guide` and `flexure://docs/model-limits`.
+
+- Each result has a `validation` entry with the tier (**Beam estimate**, **Simulation**, **Beam check** or **Reference**), the status and the workspace label, and a `caveat` that results must be confirmed before cutting.
+- Export follows the rule above: it succeeds only after the exact same brief and size passed verification in the same MCP server process. Otherwise the tool returns the 409 message. Use an absolute `path`. The tool will not overwrite a file unless `overwrite` is true.
+- Invalid briefs return the route's 422 message, which names the field.
+- Results omit the drawing data used by the workspaces: the outline path, composition and motion frames. Open the saved brief in Point design to inspect the geometry.
+- The indexer tool runs the beam check only. Run the plate check on both meshes in the Force & travel workspace. Moving stages and Freeform are not yet available through MCP.
+
 ## Model limits
 
 - A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth and the internal lever split. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.
