@@ -258,7 +258,15 @@ class BistableToggleVerdict:
         when the trace used all ``max_arc_steps`` first, ``"solver"`` when the
         continuation stopped early, or ``""`` when no trace ran.
     traced_u_mm
-        Input displacement (mm) at the last traced state.
+        Input displacement (mm) where the reported trace ends, the endpoint that
+        ``trace_end`` names: the interpolated second unloaded state when it was
+        reached, otherwise the last solver sample. The stress range ends there too.
+    solver_end_u_mm
+        Input displacement (mm) at the last state the solver computed. After a
+        second unloaded state the solver runs on until ``max_arc_steps``, so this
+        can lie well past ``traced_u_mm``; it is not used for any other field.
+    solver_steps
+        Number of arc steps the solver took.
     energy_barrier_n_mm
         Signed work (N·mm) along the traced branch from rest to its first
         post-peak force-zero crossing, or None.
@@ -290,6 +298,8 @@ class BistableToggleVerdict:
     path_stress_limit_mpa: float | None = None
     trace_end: str = ""
     traced_u_mm: float | None = None
+    solver_end_u_mm: float | None = None
+    solver_steps: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dict.  No Inf/NaN values; None → ``null``."""
@@ -311,6 +321,8 @@ class BistableToggleVerdict:
             "path_stress_limit_mpa": _safe(self.path_stress_limit_mpa),
             "trace_end": self.trace_end,
             "traced_u_mm": _safe(self.traced_u_mm),
+            "solver_end_u_mm": _safe(self.solver_end_u_mm),
+            "solver_steps": self.solver_steps,
             "energy_barrier_n_mm": _safe(self.energy_barrier_n_mm),
             "n_negative_stiffness_steps": self.n_negative_stiffness_steps,
             "converged": self.converged,
@@ -419,22 +431,32 @@ def _path_report(
         return {}
     axis = ar.dof_map[lowered.input_dof[0]][1]
     final = len(ar.trajectory) - 1
-    # Include the state just past the crossing, so the bracket is covered.
-    last = final if crossing is None else crossing[0] + 1
-    stresses = _path_stresses(lowered.model, ar, last)
-    peak = int(np.argmax(stresses))
+    solver_end_u = float(ar.trajectory[final][axis])
+    # The reported trace ends where trace_end says: at the second unloaded state
+    # when it was reached, even if the solver ran on past it, otherwise at the
+    # last solver sample. The stress range and traced_u_mm both use that end.
     if verdict.converged and verdict.second_stable_u_mm is not None:
         end = "second_unloaded_state"
-    elif verdict.converged and final >= max_arc_steps:
-        end = "step_budget"
+        if crossing is not None:
+            # Include the state just past the crossing, so the bracket is covered.
+            last, end_u = crossing[0] + 1, float(crossing[2])
+        else:
+            target = verdict.second_stable_u_mm
+            last = min(range(final + 1), key=lambda i: abs(float(ar.trajectory[i][axis]) - target))
+            end_u = float(target)
     else:
-        end = "solver"
+        end = "step_budget" if verdict.converged and final >= max_arc_steps else "solver"
+        last, end_u = final, solver_end_u
+    stresses = _path_stresses(lowered.model, ar, last)
+    peak = int(np.argmax(stresses))
     return {
         "max_path_stress_mpa": stresses[peak],
         "max_path_stress_u_mm": float(ar.trajectory[peak][axis]),
         "path_stress_limit_mpa": _stress_ceiling_mpa(comp),
         "trace_end": end,
-        "traced_u_mm": float(ar.trajectory[final][axis]),
+        "traced_u_mm": end_u,
+        "solver_end_u_mm": solver_end_u,
+        "solver_steps": final,
     }
 
 
@@ -604,7 +626,7 @@ def compute_bistable_states(
          "metrics": {snap_through_force_n, second_stable_u_mm, energy_barrier_n_mm,
                      has_snap_through, second_state_stability, second_state_min_eigenvalue,
                      max_path_stress_mpa, max_path_stress_u_mm, path_stress_limit_mpa,
-                     trace_end, traced_u_mm},
+                     trace_end, traced_u_mm, solver_end_u_mm, solver_steps},
          "note": str}
 
     A lowering/continuation failure or a trace without a second unloaded state returns

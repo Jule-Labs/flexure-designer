@@ -86,6 +86,40 @@ def test_route_takes_the_step_budget(verdict):
     assert short["metrics"]["trace_end"] == "step_budget" and "max_arc_steps" in short["note"]
 
 
+@pytest.mark.parametrize("budget", [240, 300])
+def test_reported_end_is_the_second_state_not_the_solver_end(budget):
+    """trace_end and traced_u_mm name the same endpoint at every step budget.
+
+    After the second unloaded state the solver runs on to its budget. That extent
+    is reported separately (solver_end_u_mm, solver_steps) and does not move the
+    reported end or the stress range.
+    """
+    body = composition_to_dict(_toggle())
+    with TestClient(app) as client:
+        r = client.post(f"/api/builder/bistable_states?max_arc_steps={budget}", json=body)
+    assert r.status_code == 200, r.text
+    m = r.json()["metrics"]
+    crossing = r.json()["second_state_provenance"]["output_u_mm"]
+    assert m["trace_end"] == "second_unloaded_state"
+    assert m["traced_u_mm"] == pytest.approx(crossing, abs=1e-12)
+    assert m["traced_u_mm"] == pytest.approx(m["second_stable_u_mm"], abs=1e-6)
+    assert m["solver_steps"] == budget
+    assert m["solver_end_u_mm"] < m["traced_u_mm"] - 1.0  # the solver ran on past it
+    assert m["traced_u_mm"] < m["max_path_stress_u_mm"] < 0
+
+    ref = bt.verify_bistable(_toggle(), max_arc_steps=240)
+    assert m["traced_u_mm"] == pytest.approx(ref.traced_u_mm, abs=1e-9)
+    assert m["max_path_stress_mpa"] == pytest.approx(ref.max_path_stress_mpa, rel=1e-9)
+    if budget != 240:
+        assert m["solver_end_u_mm"] < ref.solver_end_u_mm
+
+
+def test_budget_end_reports_the_solver_end(verdict):
+    short = bt.verify_bistable(_toggle(), max_arc_steps=40)
+    assert short.trace_end == "step_budget"
+    assert short.traced_u_mm == short.solver_end_u_mm and short.solver_steps == 40
+
+
 def test_no_trace_reports_no_stress():
     comp = _toggle()
     verdict = bt.verify_bistable(replace(
