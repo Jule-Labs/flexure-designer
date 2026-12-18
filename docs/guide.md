@@ -106,7 +106,7 @@ See [CSV examples, checks and limitations](experiments/2026-12-14-switching-cycl
 
 ### Inspect an unguided toggle
 
-[Open the legacy toggle](http://127.0.0.1:8078/builder#bistable) and toggle **2nd equilibrium**. The apex can rotate here. The default second equilibrium at 6.12 mm is unstable. To change the span or rise, open **Generate** and choose **Bistable** under **Synthesize from a goal**. See the [two-rise comparison](experiments/2026-12-14-bistable-equilibria.md) for the distinction between a peak and an unloaded position.
+[Open the legacy toggle](http://127.0.0.1:8078/builder#bistable) and toggle **2nd equilibrium**. The apex can rotate here. The default second equilibrium at 6.12 mm is unstable. To change the span or rise, open **Generate** and choose **Bistable** under **Synthesize from a goal**. See the [two-rise comparison](experiments/2026-12-14-bistable-equilibria.md) for the distinction between a peak and an unloaded position. For a script, `verify_bistable` and `/api/builder/bistable_states` also give the peak beam stress along the snap (`max_path_stress_mpa`) and the displacement where it occurs, which is usually between the two unloaded positions. If `trace_end` is `step_budget`, the trace stopped before a second unloaded position. Raise `max_arc_steps` (`?max_arc_steps=600` on the route). The stress has no concentration factor at the blade roots.
 
 ## Tune an edited design
 
