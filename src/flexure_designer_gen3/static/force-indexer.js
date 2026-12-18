@@ -220,7 +220,7 @@ const forceIndexer = (() => {
     if (previous?.kind==="verify") query("job").textContent="Plate check stopped. No new result was applied.";
     query("stop").hidden=query("cancel").hidden=true;
     for (const id of ["run","recheck","vary","apply","verify"]) query(id).disabled=false;
-    query("pack").disabled=!(active?.passed && active?.plate?.passed);
+    query("pack").disabled=!(active?.passed && active?.plate?.passed && !active?.plate?.provisional);
     if(query("next")) query("next").disabled=false;
   }
   function startJob(kind) {
@@ -312,12 +312,13 @@ const forceIndexer = (() => {
     if(!r.passed) return r.width_check?"Width miss":"Beam miss";
     if(!r.plate) return "Beam only";
     if(r.plate.pending) return "Check widths";
+    if(r.plate.provisional && r.plate.passed) return "Provisional (browser)";
     return r.plate.passed?"Meets both":r.plate.resolved?"Plate miss":"No plate verdict";
   }
   function rank(r) {
     if(!r.resolved) return 4;
     if(!r.passed) return 3;
-    if(!r.plate||r.plate.pending) return 1;
+    if(!r.plate||r.plate.pending||(r.plate.provisional&&r.plate.passed)) return 1;
     return r.plate.passed?0:2;
   }
   function choose() {
@@ -418,7 +419,7 @@ const forceIndexer = (() => {
     }
     query("metrics").replaceChildren(table(["Model","Step (mm)","Push (N)","Return (N)"],lines));
     query("basis").textContent=p?
-      (p.source==="fresh"?"Recomputed locally. ":"Recorded simulation for this exact cut outline, stock and drive. ")+p.reason:
+      (p.label?p.label+". ":p.source==="fresh"?"Recomputed locally. ":"Recorded simulation for this exact cut outline, stock and drive. ")+p.reason:
       "The plate check bends the frame and leaves together. Allow 1–3 minutes per width. You can stop it.";
     if(r.width_check?.passed) query("basis").textContent+=" A full check runs three widths on two meshes each.";
     query("verify").textContent=p&&!p.pending?"Recompute plate":"Run plate check";
@@ -449,7 +450,8 @@ const forceIndexer = (() => {
     query("pack-note").textContent=(rank(r)===0?
       "Includes a nominal DXF, annotated drawing, force data, design recipe and measurement template. Check corner radii, wire access, fixturing and clearances before cutting. "+
       (brief.width_error_mm?"Beam and plate checks include ±"+n(brief.width_error_mm,5)+" mm width error.":"Nominal widths only. Review cut sensitivity above."):
-      "Workshop files require passing beam and plate checks for the same design.");
+      (p?.provisional?"Workshop files need a plate check from the desktop app. Browser plate results are provisional.":
+      "Workshop files require passing beam and plate checks for the same design."));
     const current=r;
     query("measured").replaceChildren();
     if (typeof indexerMeasure!=="undefined") indexerMeasure.mount(query("measured"),r,points=>{

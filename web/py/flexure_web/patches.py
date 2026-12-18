@@ -18,6 +18,9 @@ plate traces.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import hashlib
+import json
 import time
 
 _applied = False
@@ -29,6 +32,47 @@ BROWSER_MESH_NOTE = (
     "Browser mesh: stiffness and force match the desktop gmsh mesh within about 2 %, "
     "but local peak stress can differ by 40 %. Confirm with the desktop app before cutting."
 )
+
+# Proof metadata. A plate result names the mesher behind it; only a desktop (gmsh)
+# result can release workshop files. Browser results stay provisional until the
+# mesher differences in web/README.md are resolved.
+BROWSER_MESHER = "flexure_web.mesher"
+DESKTOP_MESHER = "gmsh"
+BROWSER_LABEL = "Fresh browser solve (browser mesher), provisional"
+DESKTOP_LABEL = "Recorded desktop result (gmsh mesh)"
+PACK_REFUSAL = (
+    "Workshop files need a plate check from the desktop app (gmsh mesh). This plate "
+    "result comes from the browser mesher and is provisional."
+)
+
+
+def browser_signature(desktop_signature: str) -> str:
+    """Plate signature of a browser solve: the desktop signature plus the mesher.
+
+    The desktop signature hashes the gmsh mesher's source file, which the browser
+    replaces in memory only, so on its own it cannot tell the two meshes apart.
+    """
+    from pathlib import Path
+
+    from . import mesher
+
+    key = hashlib.sha256()
+    key.update(f"{BROWSER_MESHER}\0".encode())
+    key.update(Path(mesher.__file__).read_bytes())
+    key.update(desktop_signature.encode())
+    return key.hexdigest()
+
+
+def _label(result, *, browser: bool):
+    if result is None:
+        return None
+    result.update(
+        mesher=BROWSER_MESHER if browser else DESKTOP_MESHER,
+        evidence="browser" if browser else "desktop",
+        provisional=browser,
+        label=BROWSER_LABEL if browser else DESKTOP_LABEL,
+    )
+    return result
 
 
 def _inline_threads() -> None:
@@ -56,10 +100,77 @@ def _meshers() -> None:
 
 
 def _indexer_plate() -> None:
+    """Keep browser plate solves apart from the recorded desktop (gmsh) proofs.
+
+    * Signature, and so every cache key in ``indexer_routes``: a fresh browser
+      solve is keyed by ``browser_signature``; a recorded desktop proof is found
+      and checked by the desktop signature. One never answers for the other.
+    * Metadata: every plate result says which mesher produced it (``mesher``,
+      ``evidence``, ``label``) and whether it is ``provisional``.
+    * Workshop files: ``indexer_pack.pack`` refuses a provisional plate result.
+    """
     from fastapi import HTTPException
 
     from flexure_designer_gen3 import indexer_routes
-    from flexure_designer_gen3.builder import indexer_plate
+    from flexure_designer_gen3.builder import indexer_pack, indexer_plate
+
+    desktop_inputs = indexer_plate.inputs
+    compute = indexer_plate.compute
+    assess = indexer_plate.assess
+    plate = indexer_routes._plate
+    pack = indexer_pack.pack
+
+    def inputs_in_browser(req):
+        plate_, options, signature = desktop_inputs(req)
+        return plate_, options, browser_signature(signature)
+
+    @contextlib.contextmanager
+    def desktop_signature():
+        # assess() looks the signature up through the module; the worker is serial.
+        indexer_plate.inputs = desktop_inputs
+        try:
+            yield
+        finally:
+            indexer_plate.inputs = inputs_in_browser
+
+    def compute_in_browser(req, level):
+        return {**compute(req, level), "mesher": BROWSER_MESHER}
+
+    def assess_in_browser(req, records, source):
+        """A fresh result here always comes from the browser mesher."""
+        if source != "fresh":
+            raise ValueError("Recorded desktop proofs are checked by recorded_in_browser.")
+        if any(raw.get("mesher") != BROWSER_MESHER for raw in records):
+            raise ValueError("The simulation does not match this outline and load.")
+        result = assess(req, records, source)
+        result["desktop_signature"] = desktop_inputs(req)[2]
+        if result.get("reason"):
+            result["reason"] += " " + BROWSER_MESH_NOTE
+        return _label(result, browser=True)
+
+    def recorded_in_browser(req):
+        """The recorded desktop proof for this exact cut, checked by its own signature."""
+        with desktop_signature():
+            signature = desktop_inputs(req)[2]
+            for path in sorted(indexer_plate.EXAMPLES.glob("*.json")):
+                data = json.loads(path.read_text())
+                if data[0]["signature"] == signature:
+                    return _label(assess(req, data, "recorded"), browser=False)
+        return None
+
+    def plate_in_browser(request, report):
+        result = plate(request, report)
+        if result is not None:
+            parts = [result, *(c["plate"] for c in result.get("width_cases", ()) if c["plate"])]
+            result["provisional"] = any(p.get("provisional") for p in parts)
+        return result
+
+    def pack_in_browser(report, plate_check=None):
+        parts = [plate_check or {}]
+        parts += [c["plate"] or {} for c in (plate_check or {}).get("width_cases", ())]
+        if any(p.get("provisional") or p.get("mesher") != DESKTOP_MESHER for p in parts):
+            raise HTTPException(409, PACK_REFUSAL)
+        return pack(report, plate_check)
 
     async def run_level(request, resolution):
         try:
@@ -67,18 +178,14 @@ def _indexer_plate() -> None:
         except Exception as exc:  # noqa: BLE001  (desktop: the child exits non-zero)
             raise HTTPException(503, "The plate worker stopped without a usable result.") from exc
 
+    # The routes call all of these through their modules.
+    indexer_plate.inputs = inputs_in_browser
+    indexer_plate.compute = compute_in_browser
+    indexer_plate.assess = assess_in_browser
+    indexer_plate.recorded = recorded_in_browser
+    indexer_routes._plate = plate_in_browser
     indexer_routes._run_level = run_level
-
-    assess = indexer_plate.assess
-
-    def assess_in_browser(req, records, source):
-        """Say on every fresh browser result that its mesh is not the desktop gmsh mesh."""
-        result = assess(req, records, source)
-        if source == "fresh" and result.get("reason"):
-            result["reason"] += " " + BROWSER_MESH_NOTE
-        return result
-
-    indexer_plate.assess = assess_in_browser  # the routes call it through the module
+    indexer_pack.pack = pack_in_browser
 
 
 def _stage_check() -> None:

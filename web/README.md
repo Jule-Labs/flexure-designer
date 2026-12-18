@@ -6,8 +6,10 @@ visitor's browser. The Python package runs in [Pyodide](https://pyodide.org)
 builder and stage pages talk to it instead of to the local server. Nothing is
 uploaded and there is no server to run. Proposal and discussion: issue #59.
 
-The desktop install is unchanged. Nothing under `src/` is modified, and gmsh,
-the process pool and the child-process solves stay as they are.
+The desktop install is unchanged. gmsh, the process pool and the child-process
+solves stay as they are. The only change under `src/` is in `force-indexer.js`: it
+shows a plate result marked `provisional` as "Provisional (browser)" and keeps its
+workshop download locked. The desktop server never sets that field.
 
 ## Build and run
 
@@ -151,14 +153,36 @@ plate stress exceeds the limit", "refinement changed a plate stress estimate by
 over 10 %") from pass to fail for wave, arch and wide, which pass on the desktop.
 Stiffness, step and forces agree within 2 %, and the 95th-percentile stress within
 1 % on the second mesh (7 % on the first). On these five fixtures the browser was
-only ever stricter than the desktop, but that is an observation, not a guarantee. Every
-fresh plate result in the browser says so in its text, and the page footer asks
-for a desktop check before cutting.
+only ever stricter than the desktop, but that is an observation, not a guarantee. Until
+these differences are resolved, the browser's plate verdict is provisional (below).
+
+## Browser and desktop plate results
+
+The indexer plate check keeps the two kinds of evidence apart (`patches._indexer_plate`):
+
+* **Signature and cache.** The desktop plate signature hashes the gmsh mesher's source
+  file, which the browser replaces in memory only. A browser solve is therefore keyed by
+  that signature combined with `flexure_web/mesher.py`. A recorded desktop proof is
+  found and checked by its own desktop signature. Neither is ever served for the other.
+* **Proof metadata.** Every plate result carries `mesher` (`gmsh` or
+  `flexure_web.mesher`), `evidence` (`desktop` or `browser`), `provisional` and a
+  `label`: "Recorded desktop result (gmsh mesh)" or "Fresh browser solve (browser
+  mesher), provisional". A browser result also gives `desktop_signature`. A recorded
+  result passed to the browser as a fresh one is refused.
+* **Verdict.** A browser plate pass shows as "Provisional (browser)", and its text asks
+  for a desktop check before cutting.
+* **Workshop files.** `/api/builder/indexer/pack` answers 409 unless the nominal plate
+  and every width case come from a desktop (gmsh) result. A design with a recorded
+  desktop proof keeps its workshop files until a browser solve of the same cut
+  replaces that result in the session.
+
+`tests/web/test_web_plate_evidence.py` switches between a recorded desktop design and a
+fresh browser solve and checks the labels, the signatures and the workshop lock.
 
 ## Checks
 
 ```sh
-uv run pytest -q tests/web                      # mesher vs gmsh and theory; the bridge on CPython
+uv run pytest -q tests/web                      # mesher vs gmsh and theory; the bridge and plate evidence on CPython
 npm ci --prefix web/check && node web/check/smoke.mjs web/dist
 uv run --no-project --with playwright python web/check/browser_check.py web/dist
 ```
