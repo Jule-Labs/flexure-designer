@@ -2,18 +2,83 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
+from functools import cache
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
+import shapely
 from scipy.interpolate import CubicHermiteSpline
 
 from .indexer import Request, profile, size
 
 EXAMPLES = Path(__file__).with_name("indexer_examples")
 FAMILIES = ("wave", "soft", "arch", "open", "wide")
+# The outline is cut on a 1e-8 mm grid. Many points fall exactly between two grid
+# lines, and the last bit of the platform's arithmetic decides which one they take.
+OUTLINE_TOL_MM = 1e-6
+
+
+@cache
+def _recorded_outlines():
+    """The exact outlines behind the recorded traces."""
+    paths = sorted(EXAMPLES.glob("*.json"))
+    return [shapely.from_wkt(json.loads(p.read_text())[0]["outline"]) for p in paths]
+
+
+def outline(plate):
+    """Normalized outline for the signature.
+
+    A plate that is point for point within OUTLINE_TOL_MM of a recorded outline
+    is that outline. Rounding instead would only move the ties to another grid.
+    """
+    plate = plate.normalize()
+    for known in _recorded_outlines():
+        if shapely.equals_exact(plate, known, OUTLINE_TOL_MM):
+            return known
+    return plate
+
+
+def used_source(text, names):
+    """Source of the module-level definitions that `names` need, in file order."""
+    nodes = {}
+    for node in ast.parse(text).body:
+        targets = getattr(node, "targets", None) or [getattr(node, "target", node)]
+        for target in targets:
+            name = getattr(target, "name", None) or getattr(target, "id", None)
+            if name:
+                nodes.setdefault(name, []).append(node)
+    wanted, found = list(names), {}
+    while wanted:
+        name = wanted.pop()
+        if name in found or name not in nodes:
+            continue
+        found[name] = nodes[name]
+        wanted += [n.id for d in nodes[name] for n in ast.walk(d) if isinstance(n, ast.Name)]
+    used = sorted((n for group in found.values() for n in group), key=lambda n: n.lineno)
+    # A segment starts at `def` or `class`, so add the decorators.
+    return "\n".join(
+        ast.get_source_segment(text, part)
+        for node in used
+        for part in (*getattr(node, "decorator_list", ()), node)
+    )
+
+
+@cache
+def solver_source():
+    """Everything in the plate solver, and the parts of the mesher that it uses."""
+    motion = Path(__file__).with_name("plane_motion.py").read_text(encoding="utf-8")
+    mesher = Path(__file__).with_name("realized_mesh.py").read_text(encoding="utf-8")
+    names = [
+        alias.name
+        for node in ast.walk(ast.parse(motion))
+        if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("realized_mesh")
+        for alias in node.names
+    ]
+    return motion + used_source(mesher, names)
 
 
 def inputs(req):
@@ -36,10 +101,12 @@ def inputs(req):
     }
     # Re-evaluate acceptance every time. A change to the physical model,
     # plate geometry or boundary conditions must never reuse the old trace.
-    key = hashlib.sha256(plate.normalize().wkb)
+    key = hashlib.sha256()
+    shape = outline(plate)
+    for ring in (shape.exterior, *shape.interiors):
+        key.update((np.asarray(ring.coords, dtype="<f8") + 0.0).tobytes())  # no negative zero
     key.update(json.dumps(options, sort_keys=True).encode())
-    for name in ("plane_motion.py", "realized_mesh.py"):
-        key.update(Path(__file__).with_name(name).read_bytes())
+    key.update(solver_source().encode())
     return plate, options, key.hexdigest()
 
 
