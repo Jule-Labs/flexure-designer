@@ -27,7 +27,13 @@ from flexure_designer_gen3.builder.fe_preview import fe_preview
 from flexure_designer_gen3.builder.fixed_layout import make_layout
 from flexure_designer_gen3.builder.lowering import compliant_body_model
 from flexure_designer_gen3.builder.materials import MATERIALS
-from flexure_designer_gen3.builder.point_layout import Layout, Points, resolve_points
+from flexure_designer_gen3.builder.point_layout import (
+    COUPLER_WIDTHS_MM,
+    Layout,
+    Points,
+    default_coupler_mm,
+    resolve_points,
+)
 from flexure_designer_gen3.builder.stiffness_map import stiffness_map
 from flexure_designer_gen3.design_agent.bounded import bounded_evaluate
 
@@ -48,6 +54,8 @@ class Targets(Record):
     material_id: Literal["spring_steel", "Al6061T6"] = "spring_steel"
     process: Literal["wire_edm", "laser"] = "wire_edm"
     stock_depth_mm: float | None = Field(default=None, ge=1, le=15, strict=True)
+    # A reducer's coupler width. None lets the search choose it (issue #6).
+    coupler_mm: float | None = Field(default=None, ge=0.2, le=2, strict=True)
     axis: Literal["x", "y"]
     width: float = Field(ge=25, le=500, strict=True)
     height: float = Field(ge=25, le=500, strict=True)
@@ -102,6 +110,8 @@ class Brief(Targets):
             raise ValueError("Place the mounting reference inside the plate.")
         if (self.family == "guide") != (self.ratio == 1):
             raise ValueError("A guide needs a 1:1 ratio and a reducer needs a ratio above 1.")
+        if self.family == "guide" and self.coupler_mm is not None:
+            raise ValueError("A guide has no coupler. Clear the coupler width.")
         if self.family == "reducer" and self.ratio * (1 - self.tolerance / 100) <= 1:
             raise ValueError("Tighten the tolerance so the entire reduction range stays above 1:1.")
         return self
@@ -150,6 +160,25 @@ class Size(Record):
     thickness: float = Field(ge=0.35, le=2, strict=True)
     depth: float = Field(ge=1, le=15, strict=True)
     arm: float | None = Field(default=None, ge=3, le=150, strict=True)
+    # Reducers only. None restores the earlier fixed rule (default_coupler_mm).
+    coupler: float | None = Field(default=None, ge=0.2, le=2, strict=True)
+
+
+def coupler_choices(s: Targets) -> tuple[float, ...]:
+    """Coupler widths a reducer search tries: the locked width, or every
+    sampled width at or above the process minimum."""
+    if s.coupler_mm is not None:
+        return (s.coupler_mm,)
+    floor = _PROCESS_FLOOR_MM[s.process]
+    return tuple(w for w in COUPLER_WIDTHS_MM if w >= floor - 1e-9)
+
+
+def coupler_check(width: float, process: str) -> dict:
+    """The coupler width against the process minimum web (issue #6)."""
+    return _check(
+        "coupler", "Coupler width", width, ">=", _PROCESS_FLOOR_MM[process], "mm",
+        PROCESS_NAMES[process],
+    )
 
 
 class Selection(Size):
@@ -161,7 +190,26 @@ class Selection(Size):
             raise ValueError("Selected depth differs from the specified sheet thickness.")
         if (self.spec.family == "reducer") != (self.arm is not None):
             raise ValueError("Only reducers require a first output arm.")
+        if self.spec.family == "guide" and self.coupler is not None:
+            raise ValueError("A guide has no coupler.")
+        if (
+            self.spec.coupler_mm is not None
+            and self.coupler is not None
+            and self.coupler != self.spec.coupler_mm
+        ):
+            raise ValueError("Selected coupler width differs from the locked coupler width.")
         return self
+
+    @property
+    def coupler_width(self) -> float | None:
+        """The reducer's coupler width in mm: selected, locked, or the earlier rule."""
+        if self.spec.family != "reducer":
+            return None
+        if self.coupler is not None:
+            return self.coupler
+        if self.spec.coupler_mm is not None:
+            return self.spec.coupler_mm
+        return default_coupler_mm(self.thickness, self.spec.process == "laser")
 
     def build(self):
         s = self.spec
@@ -174,6 +222,7 @@ class Selection(Size):
                 arm=self.arm,
                 laser=s.process == "laser",
                 material_id=s.material_id,
+                coupler_t=self.coupler_width,
             )
         else:
             c = make_layout(
@@ -192,6 +241,7 @@ class Selection(Size):
                 arm=self.arm or 8.0,
                 laser=s.process == "laser",
                 material_id=s.material_id,
+                coupler_t=self.coupler_width,
             )
         return replace(
             c,
@@ -412,6 +462,15 @@ def _measure(selection):
     if web is not None and web < floor - 1e-8:
         notes.append(f"Web between cuts is {web:.4g} mm, below the {floor:g} mm {process} floor.")
         checks.append(_check("web", "Web between cuts", web, ">=", floor, "mm", process))
+    coupler = selection.coupler_width
+    if coupler is not None:
+        # Issue #6: the coupler is sized like the hinges, so show it and check
+        # it against the same process minimum.
+        checks.append(coupler_check(coupler, s.process))
+        if coupler < floor - 1e-8:
+            notes.append(
+                f"Coupler width is {coupler:g} mm, below the {floor:g} mm {process} floor."
+            )
     gate = a.manufacturability_gate
     if not gate or not gate.get("passed"):
         issues = [
@@ -427,7 +486,8 @@ def _measure(selection):
             _check("slots", "Fusing gaps", len(report["fusing_gaps"]), "<=", 0, "", "Geometry")
         )
     return dict(
-        **selection.model_dump(exclude={"spec"}),
+        **selection.model_dump(exclude={"spec", "coupler"}),
+        coupler=coupler,
         stock={
             "material_id": s.material_id,
             "process": s.process,
@@ -492,12 +552,14 @@ def _sizes(s):
         thicknesses += (1.0, 1.1)
     if s.stock_depth_mm is not None:
         depths = (s.stock_depth_mm,)
+    couplers = (None,) if s.family == "guide" else coupler_choices(s)
     for arm in arms:
         for t in thicknesses:
             if t < _PROCESS_FLOOR_MM[s.process]:
                 continue
-            for d in depths:
-                yield Selection(spec=s, thickness=t, depth=d, arm=arm)
+            for coupler in couplers:
+                for d in depths:
+                    yield Selection(spec=s, thickness=t, depth=d, arm=arm, coupler=coupler)
 
 
 def _linear_rank(selection):
@@ -550,7 +612,7 @@ def search(s: Brief):
         tried += 1
         try:
             if s.points:
-                key = (selection.arm, selection.thickness)
+                key = (selection.arm, selection.thickness, selection.coupler)
                 if key not in fits:
                     fits[key] = _fits(selection)
                 if not fits[key]:
@@ -614,6 +676,9 @@ def suggest(request: SupportRequest):
                     0.5,
                     0.8,
                 ):
+                    continue
+                # Compare support pairs at one coupler width. search() then sizes it.
+                if selection.coupler not in (None, coupler_choices(spec)[0]):
                     continue
                 try:
                     if _fits(selection):
@@ -694,7 +759,9 @@ def _full_checks(s, candidate, card):
         )
     )
     # Preserve process failures that the general benchmark only warns about.
-    checks.extend(row for row in candidate["checks"] if row["key"] in {"slots", "geometry", "web"})
+    checks.extend(
+        row for row in candidate["checks"] if row["key"] in {"slots", "geometry", "web", "coupler"}
+    )
     notes = candidate["notes"]
     for diag in card.diagnostics:
         if diag.margin_frac is not None and diag.margin_frac < 0:

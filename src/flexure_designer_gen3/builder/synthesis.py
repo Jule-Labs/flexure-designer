@@ -19,6 +19,7 @@ from flexure_designer_gen3.builder.studio import (
     _linear_rank,
     _measure,
     _rank,
+    coupler_choices,
 )
 from flexure_designer_gen3.builder.supports import propose_supports
 
@@ -27,7 +28,9 @@ _MAX_SUPPORT_SEEDS = 12
 _MIN_SUPPORT_SEPARATION_MM = 2.0
 _FRAME_MARGIN_MM = 11.0
 _Score = tuple[float, float, float]
-_Section = tuple[float | None, float, float]
+# (arm, thickness, depth, coupler width). A None coupler on a reducer means the
+# search's first coupler choice (coupler_choices); a guide has no coupler.
+_Section = tuple[float | None, float, float, float | None]
 
 
 class MotionRequest(Targets):
@@ -41,7 +44,7 @@ class _SupportTrial:
     spec: Brief
     layout: Layout
     sizes: list[tuple[_Score, Selection]] = field(default_factory=list)
-    fits: dict[tuple[float | None, float], bool] = field(default_factory=dict)
+    fits: dict[tuple[float | None, float, float | None], bool] = field(default_factory=dict)
     attempted: set[_Section] = field(default_factory=set)
 
     @property
@@ -74,11 +77,11 @@ def _arms(layout: Layout, target_ratio: float) -> tuple[float | None, ...]:
 def _coarse_sizes(layout: Layout, target_ratio: float) -> Iterator[_Section]:
     if layout.kind == "guide":
         for thickness, depth in ((0.35, 4), (0.35, 6), (0.4, 6), (0.5, 8), (0.6, 12)):
-            yield None, thickness, depth
+            yield None, thickness, depth, None
     else:
         for arm in _arms(layout, target_ratio):
-            yield arm, 0.4, 3.0
-            yield arm, 0.6, 5.0
+            yield arm, 0.4, 3.0, None
+            yield arm, 0.6, 5.0, None
 
 
 def _refine_sizes(trial: _SupportTrial) -> Iterator[_Section]:
@@ -88,18 +91,21 @@ def _refine_sizes(trial: _SupportTrial) -> Iterator[_Section]:
             (0.35, 5), (0.35, 5.5), (0.35, 7), (0.35, 8), (0.4, 7), (0.45, 8),
             (0.5, 10), (0.8, 15),
         ):
-            yield None, thickness, depth
+            yield None, thickness, depth, None
         return
-    arm = selection.arm
+    arm, coupler = selection.arm, selection.coupler
     for thickness, depth in (
         (0.35, 3), (0.5, 3), (0.5, 4), (0.5, 6), (0.8, 4), (0.8, 6),
         (1.0, 6), (1.1, 8),
     ):
-        yield arm, thickness, depth
+        yield arm, thickness, depth, coupler
     for factor in (0.975, 1.025, 1.075):
         refined = round(arm * factor, 3)
         if 3 <= refined <= 150:
-            yield refined, selection.thickness, selection.depth
+            yield refined, selection.thickness, selection.depth, coupler
+    # Issue #6: size the coupler independently of the hinges.
+    for width in coupler_choices(trial.spec):
+        yield arm, selection.thickness, selection.depth, width
 
 
 def _refine_supports(trial: _SupportTrial) -> Iterator[Points]:
@@ -230,18 +236,22 @@ def optimize_many(requests: list[MotionRequest]) -> dict:
 
     def screen(trial: _SupportTrial, sizes: Iterator[_Section]):
         nonlocal tried
-        for arm, thickness, depth in sizes:
+        for arm, thickness, depth, coupler in sizes:
             if thickness < _PROCESS_FLOOR_MM[trial.spec.process]:
                 continue
             depth = trial.spec.stock_depth_mm or depth
-            size = arm, thickness, depth
+            if trial.layout.kind == "reducer" and coupler is None:
+                coupler = coupler_choices(trial.spec)[0]
+            size = arm, thickness, depth, coupler
             if size in trial.attempted:
                 continue
             trial.attempted.add(size)
             tried += 1
             try:
-                selection = Selection(spec=trial.spec, thickness=thickness, depth=depth, arm=arm)
-                key = arm, thickness
+                selection = Selection(
+                    spec=trial.spec, thickness=thickness, depth=depth, arm=arm, coupler=coupler
+                )
+                key = arm, thickness, coupler
                 if key not in trial.fits:
                     trial.fits[key] = _fits(selection)
                 if trial.fits[key]:
