@@ -8492,7 +8492,8 @@ function _fcurveSectionHtml() {
       h += _fcurveSvg(r.points);
       const sc = r.step_check || {};
       h += `<div class="vcard-plate-diff">peak ${_plateFmt(r.peak_force_n)} N · min ${_plateFmt(r.min_force_n)} N · ${r.reached_stroke ? "reached " + r.stroke_mm + " mm" : "stopped early (" + r.ended + ")"}</div>`;
-      if (sc.ok === false) h += `<div class="vcard-plate-diff pl-warn">△ step check: halving the step changes the peak by ${(100 * sc.relative_difference).toFixed(1)} %</div>`;
+      if (sc.status === "inconclusive") h += `<div class="vcard-plate-diff pl-warn">△ step check inconclusive: the peak is not verified</div>`;
+      else if (sc.ok === false) h += `<div class="vcard-plate-diff pl-warn">△ step check: halving the step changes the peak by ${(100 * sc.relative_difference).toFixed(1)} %</div>`;
       for (const n of r.notes || []) h += `<div class="vcard-plate-hint">${n}</div>`;
       const csv = encodeURIComponent(_fcurveCsv(r));
       h += `<details><summary>${r.points.length} points</summary><table class="fc-table"><tr><th>input mm</th><th>force N</th><th>output mm</th></tr>`;

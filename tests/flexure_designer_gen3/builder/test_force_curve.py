@@ -24,6 +24,9 @@ from flexure_designer_gen3.builder.bistable_toggle import verify_bistable
 from flexure_designer_gen3.builder.composition import composition_from_dict, composition_to_dict
 from flexure_designer_gen3.builder.examples import get_example
 from flexure_designer_gen3.builder.force_curve import force_displacement_curve
+from flexure_designer_gen3.builder.lowering import lower_composition_to_model
+
+from .test_audit_multi_input import A, B, _two_stages
 
 _REPO = Path(__file__).resolve().parents[3]
 _SWITCH = _REPO / "examples" / "plywood-bistable-switch-3mm.flexure.json"
@@ -38,7 +41,7 @@ def test_guide_end_force_matches_audit() -> None:
     comp = get_example("parallel_guide")
     curve = force_displacement_curve(comp)
     assert curve["ok"] and curve["reached_stroke"] and curve["ended"] == "stroke"
-    assert curve["step_check"]["ok"]
+    assert curve["step_check"]["ok"] and curve["step_check"]["status"] == "ok"
     end = curve["points"][-1]
     assert end["input_mm"] == pytest.approx(curve["stroke_mm"], rel=1e-9)
     assert curve["points"][0] == {"input_mm": 0.0, "force_n": 0.0, "output_mm": 0.0}
@@ -88,6 +91,74 @@ def test_coarse_step_follows_another_branch() -> None:
     assert coarse["peak_force_n"] == pytest.approx(37.02, abs=0.05)
     assert coarse["step_check"]["ok"]  # the limit: both coarse steps agree
     assert any("Retrace with more points" in n for n in coarse["notes"])
+
+
+@pytest.mark.parametrize("inputs, driven", [((A, B), B), ((B, A), A)])
+def test_default_stroke_is_the_driven_input(inputs, driven) -> None:
+    """Two declared inputs with different strokes, in both orders (#50, #56).
+
+    The curve must trace the input the lowered model drives, at that input's
+    stroke, as the coupled audit does, and keep an explicit stroke.
+    """
+    comp = _two_stages(*inputs)
+    assert lower_composition_to_model(comp).input_anchor_id == driven.id
+    curve = force_displacement_curve(comp, n_points=10)
+    assert curve["ok"], curve.get("reason")
+    assert curve["input_anchor_id"] == driven.id
+    assert curve["stroke_mm"] == driven.max_stroke_mm
+    assert curve["reached_stroke"]
+    assert curve["points"][-1]["input_mm"] == pytest.approx(driven.max_stroke_mm, rel=1e-9)
+    assert any(f"Drives one input only: {driven.id!r}" in n for n in curve["notes"])
+
+    explicit = force_displacement_curve(comp, stroke_mm=0.5, n_points=10)
+    assert explicit["stroke_mm"] == 0.5 and explicit["input_anchor_id"] == driven.id
+    assert explicit["points"][-1]["input_mm"] == pytest.approx(0.5, rel=1e-9)
+
+
+def _cut_half_step(monkeypatch, keep: int, converged: bool) -> None:
+    """Make the second (half-step) arc-length solve keep only ``keep`` points."""
+    import dataclasses
+
+    from flexure_designer_gen3 import nonlinear_arc_length
+
+    real = nonlinear_arc_length.solve_arc_length
+    calls = []
+
+    def fake(*args, **kwargs):
+        res = real(*args, **kwargs)
+        calls.append(kwargs["arc_length_ds"])
+        if len(calls) == 2:
+            assert kwargs["arc_length_ds"] == pytest.approx(calls[0] / 2)
+            return dataclasses.replace(
+                res, trajectory=res.trajectory[:keep],
+                lambda_trajectory=res.lambda_trajectory[:keep], converged=converged,
+                failure_reason="" if converged else "simulated stop")
+        return res
+
+    monkeypatch.setattr(nonlinear_arc_length, "solve_arc_length", fake)
+
+
+def test_step_check_inconclusive_when_half_step_stops_at_rest(monkeypatch) -> None:
+    """Regression: a half-step trace that fails at rest gave two zero peaks and ok=True."""
+    _cut_half_step(monkeypatch, keep=1, converged=False)
+    curve = force_displacement_curve(_switch(), direction=-1, stroke_mm=8.0, n_points=80)
+    assert curve["ok"] and curve["peak_force_n"] > 30.0  # the normal trace is intact
+    sc = curve["step_check"]
+    assert sc["status"] == "inconclusive" and sc["ok"] is None
+    assert sc["relative_difference"] is None
+    assert sc["half_step_ended"] == "solver" and "simulated stop" in sc["reason"]
+    assert any("Step check inconclusive" in n for n in curve["notes"])
+
+
+def test_step_check_inconclusive_when_half_step_misses_the_peak(monkeypatch) -> None:
+    """A half-step trace that runs out before the peak cannot verify it."""
+    _cut_half_step(monkeypatch, keep=5, converged=True)
+    curve = force_displacement_curve(get_example("parallel_guide"), n_points=10)
+    assert curve["ok"] and curve["reached_stroke"]
+    sc = curve["step_check"]
+    assert sc["status"] == "inconclusive" and sc["ok"] is None
+    assert sc["half_step_ended"] == "step_budget"
+    assert sc["half_step_reach_mm"] < sc["required_reach_mm"]
 
 
 def test_failures_are_reported() -> None:

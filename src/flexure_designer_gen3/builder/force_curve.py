@@ -73,8 +73,9 @@ def force_displacement_curve(
     comp
         A builder composition with an input anchor.
     stroke_mm
-        Input stroke to trace to (mm, > 0). Default: the input anchor's
-        ``max_stroke_mm``, or 1 mm when none is declared (the audit's default).
+        Input stroke to trace to (mm, > 0). Default: the ``max_stroke_mm`` of the
+        input anchor the lowered model drives (``input_anchor_id``), or 1 mm when
+        none is declared, as in the coupled audit. An explicit value is kept.
     direction
         +1 drives the input along +axis, as the audit does; -1 drives it the
         other way (for example towards a snap).
@@ -84,13 +85,17 @@ def force_displacement_curve(
     max_arc_steps
         Step budget. Default ``20 * n_points``. The trace is repeated at half the
         step (twice the budget) and ``step_check`` reports whether the peak force
-        changes by more than 1 %.
+        changes by more than 1 %. ``step_check.status`` is "ok", "changed" or
+        "inconclusive"; inconclusive (``ok`` is None) when the half-step trace
+        stops on a solver failure or does not get past the peak of the normal
+        trace, so the peak is not verified.
 
     Returns a JSON-safe dict with ``ok``, ``points`` (list of
     ``{"input_mm", "force_n", "output_mm"}``, input and output measured along
-    their anchor axes, starting at the rest state), ``ended``
-    ("stroke" | "step_budget" | "solver"), ``reached_stroke``,
-    ``peak_force_n``, ``min_force_n``, ``negative_stiffness`` and ``notes``.
+    their anchor axes, starting at the rest state), ``input_anchor_id``,
+    ``ended`` ("stroke" | "step_budget" | "solver"), ``reached_stroke``,
+    ``peak_force_n``, ``min_force_n``, ``negative_stiffness``, ``step_check``
+    and ``notes``.
     """
     from flexure_designer_gen3.builder.lowering import lower_composition_to_model
     from flexure_designer_gen3.nonlinear_arc_length import solve_arc_length
@@ -105,14 +110,13 @@ def force_displacement_curve(
     if n_points < 2:
         return _fail(f"n_points must be at least 2; got {n_points}")
 
-    input_anchor = next((a for a in comp.anchors if a.role == "input"), None)
-    if input_anchor is None:
+    inputs = [a for a in comp.anchors if a.role == "input"]
+    if not inputs:
         return _fail("the composition has no input anchor")
-    if stroke_mm is None:
-        stroke_mm = input_anchor.max_stroke_mm if input_anchor.max_stroke_mm > 0 else 1.0
-    stroke_mm = float(stroke_mm)
-    if not (stroke_mm > 0 and math.isfinite(stroke_mm)):
-        return _fail(f"stroke must be a positive number of mm; got {stroke_mm}")
+    if stroke_mm is not None:
+        stroke_mm = float(stroke_mm)
+        if not (stroke_mm > 0 and math.isfinite(stroke_mm)):
+            return _fail(f"stroke must be a positive number of mm; got {stroke_mm}")
 
     try:
         lo = lower_composition_to_model(comp)
@@ -120,8 +124,13 @@ def force_displacement_curve(
         return _fail(f"lowering failed: {exc}")
     in_node, in_idx = lo.input_dof
     out_node, out_idx = lo.output_dof
-    if not in_node or in_node not in lo.base_loads:
+    # The lowered model drives one input anchor; the default stroke is that
+    # anchor's, as in the coupled audit (#50), not the first declared input's.
+    driven = next((a for a in inputs if a.id == lo.input_anchor_id), None)
+    if not in_node or in_node not in lo.base_loads or driven is None:
         return _fail("no input anchor resolved onto a module port")
+    if stroke_mm is None:
+        stroke_mm = float(driven.max_stroke_mm) if driven.max_stroke_mm > 0 else 1.0
 
     # Same constraints and springs as the audit's coupled solve.
     fixed = list(dict.fromkeys(list(lo.fixed_dofs) + list(get_pivot_grounded_dofs(lo.model))))
@@ -183,19 +192,39 @@ def force_displacement_curve(
 
     try:
         points, ended, failure = _trace(ds, budget)
-        fine, _, _ = _trace(ds / 2, 2 * budget)
+        fine, fine_ended, fine_failure = _trace(ds / 2, 2 * budget)
     except Exception as exc:  # noqa: BLE001
         return _fail(f"arc-length solve failed: {exc}")
 
     # Step check: the largest force magnitude over the input range both traces
-    # cover must not change when the step is halved.
-    reach = min(max(p["input_mm"] for p in points), max(p["input_mm"] for p in fine))
+    # cover must not change when the step is halved. The half-step trace can only
+    # verify the peak if it ran without a solver failure and got past the input
+    # at which the normal trace peaks (or to its end, if the peak is the end);
+    # otherwise the comparison is inconclusive, not passed.
+    main_reach = max(p["input_mm"] for p in points)
+    fine_reach = max((p["input_mm"] for p in fine), default=0.0)
+    peak_at = max(points, key=lambda p: abs(p["force_n"]))["input_mm"]
+    need = min(main_reach, peak_at + ds)
+    reach = min(main_reach, fine_reach)
 
     def _peak(pts: list[dict]) -> float:
         return max((abs(p["force_n"]) for p in pts if p["input_mm"] <= reach + 1e-12), default=0.0)
 
     pa, pb = _peak(points), _peak(fine)
-    step_diff = abs(pa - pb) / max(pa, pb, 1e-12)
+    step_diff: float | None = abs(pa - pb) / max(pa, pb, 1e-12)
+    inconclusive = None
+    if fine_ended == "solver":
+        inconclusive = (f"the half-step trace stopped at {fine_reach:.4g} mm: "
+                        f"{fine_failure or 'no reason given'}")
+    elif fine_reach < need - 1e-9 * stroke_mm:
+        inconclusive = (f"the half-step trace reached {fine_reach:.4g} mm, short of the "
+                        f"{need:.4g} mm needed to cover the peak at {peak_at:.4g} mm "
+                        f"({fine_ended})")
+    if inconclusive:
+        step_diff = None
+        step_status = "inconclusive"
+    else:
+        step_status = "ok" if step_diff <= _STEP_TOL else "changed"
 
     forces = [p["force_n"] for p in points]
     neg = any(
@@ -213,10 +242,16 @@ def force_displacement_curve(
         notes.append(f"The trace used its {budget}-step budget before reaching the stroke.")
     elif ended == "solver":
         notes.append(f"The solver stopped before the stroke: {failure or 'no reason given'}.")
-    if step_diff > _STEP_TOL:
+    if len(inputs) > 1:
+        others = ", ".join(repr(a.id) for a in inputs if a is not driven)
+        notes.append(f"Drives one input only: {driven.id!r}. Not driven and left free: {others}.")
+    if step_status == "changed":
         notes.append(f"Step check failed: halving the step changes the peak force by "
                      f"{100 * step_diff:.1f} %. The trace may follow a different branch; "
                      "rerun with more points before relying on it.")
+    elif step_status == "inconclusive":
+        notes.append(f"Step check inconclusive: {inconclusive}. The peak force is not "
+                     "verified; rerun with more points before relying on it.")
     if neg:
         notes.append("The force falls while the input advances (negative stiffness). "
                      "A zero-force point is a crossing, not a confirmed stable state. "
@@ -227,6 +262,7 @@ def force_displacement_curve(
         "ok": len(points) > 1,
         "reason": None if len(points) > 1 else "no converged step",
         "points": points,
+        "input_anchor_id": driven.id,
         "input_axis": _AXIS[in_idx],
         "output_axis": _AXIS[out_idx],
         "direction": direction,
@@ -237,7 +273,16 @@ def force_displacement_curve(
         "min_force_n": min(forces) if forces else None,
         "negative_stiffness": neg,
         "arc_step_mm": ds,
-        "step_check": {"peak_force_n": pa, "peak_force_n_half_step": pb,
-                       "relative_difference": step_diff, "ok": step_diff <= _STEP_TOL},
+        "step_check": {
+            "status": step_status,
+            "ok": None if inconclusive else step_status == "ok",
+            "reason": inconclusive,
+            "peak_force_n": pa,
+            "peak_force_n_half_step": pb,
+            "relative_difference": step_diff,
+            "half_step_ended": fine_ended,
+            "half_step_reach_mm": fine_reach,
+            "required_reach_mm": need,
+        },
         "notes": notes,
     }
