@@ -298,6 +298,8 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                     m: {
                         "E_mpa": MATERIALS[m].E_mpa,
                         "yield_mpa": MATERIALS[m].yield_mpa,
+                        # Grade, condition, thickness and per-property sources (#22).
+                        "entry": MATERIALS[m].to_dict(),
                     }
                     for m in materials
                 },

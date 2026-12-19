@@ -168,7 +168,7 @@ Try **Internal piezo** to model an expanding and contracting stack between two s
 
 ## Try a point design
 
-Open the [3 mm aluminum guide](http://127.0.0.1:8078/studio?example=aluminum) or load its [saved brief](../examples/guide-6061-laser.flexure.json). **Stock & process** selects spring steel or 6061-T6 aluminum, wire EDM or laser cutting, and an optional fixed sheet thickness. Clear the thickness to search available depths. Older briefs default to steel and wire EDM. When changing materials, review the stress limit under **Performance limits**.
+Open the [3 mm aluminum guide](http://127.0.0.1:8078/studio?example=aluminum) or load its [saved brief](../examples/guide-6061-laser.flexure.json). **Stock & process** selects spring steel, 6061-T6 aluminum, annealed 304 stainless or SAE 1008 hot-rolled sheet, wire EDM or laser cutting, and an optional fixed sheet thickness. The 304 and 1008 entries record the status (measured, published or estimated), source and test conditions of each property. Neither has a supported endurance value, so fatigue life and the audit's fatigue margin are unavailable. Static checks still run. Results show the fatigue data for reference only: 180 MPa for 304, an estimate (0.35 × minimum tensile strength), and 112 MPa for 1008, the lowest stress among tests that lasted 2 × 10⁵ to 8.2 × 10⁵ cycles. Point design does not check fatigue. Clear the thickness to search available depths. Older briefs default to steel and wire EDM. When changing materials, review the stress limit under **Performance limits**.
 
 Laser cutting uses an assumed 0.6 mm minimum web and slot. The outline has no kerf compensation. See the [steel comparison, width coupon and measurement protocol](experiments/2026-12-17-guide-stock.md).
 

@@ -93,6 +93,7 @@ class CompositionAuditResult:
     # Fatigue reporting (additive; does not change badge logic).
     fatigue_ceiling_mpa: float | None = None  # min fatigue_50pct_mpa across blade materials (None if no blades)
     fatigue_margin_ok: bool | None = None  # True if max stress ≤ fatigue ceiling, False if above, None if no ceiling
+    fatigue_basis: list | None = None  # per-material status and source of the fatigue value (#22)
     # Manufacturability-gate result (Phase 3a, INFORMATIONAL ONLY — does NOT
     # change the badge; Phase 3b will make the badge depend on it). None when the
     # coupled tier did not run (placement-only / preview-only / unchecked).
@@ -475,6 +476,9 @@ def _fatigue_ceiling_mpa(comp: Composition) -> float | None:
     carries a "material" param directly -- see _stress_ceiling_mpa.
 
     This is a reporting field only; fatigue verdict does NOT affect badge.
+    Issue #22: also None when any of those materials has no supported endurance value
+    (a fatigue_reference does not count), so fatigue reads as unavailable instead of
+    using the other materials' value.
     """
     from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, MATERIALS
     fatigues: list[float] = []
@@ -483,8 +487,23 @@ def _fatigue_ceiling_mpa(comp: Composition) -> float | None:
         if m.module_id in COMPLIANT_MODULE_IDS or "material" in params:
             info = MATERIALS.get(params.get("material", "spring_steel"))
             if info:
+                if info.fatigue_50pct_mpa is None:
+                    return None
                 fatigues.append(float(info.fatigue_50pct_mpa))
     return min(fatigues) if fatigues else None
+
+
+def fatigue_basis(comp: Composition) -> list[dict]:
+    """How each compliant material's fatigue value may be read (issue #22): its value and
+    status (measured, published, estimated, unavailable or not recorded), source and
+    conditions. One row per distinct material, sorted by name."""
+    from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, MATERIALS
+    names = set()
+    for m in comp.modules:
+        params = m.parameters or {}
+        if m.module_id in COMPLIANT_MODULE_IDS or "material" in params:
+            names.add(params.get("material", "spring_steel"))
+    return [MATERIALS[n].fatigue_basis() for n in sorted(names) if n in MATERIALS]
 
 
 def _force_and_output_fields(lo, cr, summary: dict, fs) -> dict:
@@ -985,6 +1004,7 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
         output_is_rotary=(coupled or {}).get("output_is_rotary"),
         fatigue_ceiling_mpa=_FATIGUE_CEILING_MPA if badge in ("audit-valid", "audit-failed") else None,
         fatigue_margin_ok=(coupled or {}).get("fatigue_margin_ok"),
+        fatigue_basis=fatigue_basis(comp) if badge in ("audit-valid", "audit-failed") else None,
         manufacturability_gate=mfg_gate_dict,
     )
 
@@ -1028,6 +1048,7 @@ def audit_to_dict(r: CompositionAuditResult) -> dict[str, Any]:
         # Fatigue reporting fields (additive; do not change badge logic).
         "fatigue_ceiling_mpa": r.fatigue_ceiling_mpa,
         "fatigue_margin_ok": r.fatigue_margin_ok,
+        "fatigue_basis": r.fatigue_basis,
         # Manufacturability-gate result (Phase 3a; informational, does not change badge).
         "manufacturability_gate": r.manufacturability_gate,
         "per_module": [

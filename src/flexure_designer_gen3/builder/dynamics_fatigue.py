@@ -29,7 +29,7 @@ import numpy as np
 
 from flexure_designer_gen3.builder.composition import Composition
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
-from flexure_designer_gen3.builder.materials import dominant_material, material_props
+from flexure_designer_gen3.builder.materials import MATERIALS, dominant_material, material_props
 from flexure_designer_gen3.modal import first_mode_hz
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
@@ -47,7 +47,7 @@ _N_ENDURANCE = 1.0e6           # endurance limit reached by ~1e6 cycles
 _BLADE_MODULE_IDS = {"fixed_guided_blade", "notch_hinge"}
 
 
-def _resolve_fatigue_material(comp: Composition) -> tuple[str, float, float]:
+def _resolve_fatigue_material(comp: Composition) -> tuple[str, float, float | None]:
     """Return ``(material_name, yield_mpa, fatigue_50pct_mpa)`` for ``comp``.
 
     Resolved from the composition's dominant material (materials registry),
@@ -127,6 +127,9 @@ def fatigue_life_cycles(
     spring-steel constants — pass an explicit value to override the inferred material.
     Returns {peak_stress_mpa, alt_stress_mpa, mean_stress_mpa, equiv_reversed_mpa,
              cycles, infinite, note, material, yield_mpa, endurance_mpa}.
+    When the material has no supported endurance value and none is passed in, the stresses
+    are still returned, with ``cycles`` None, ``infinite`` False and a note. The entry's
+    reference data is in ``fatigue_basis`` and does not enter the calculation.
     """
     material_name, inferred_yield, inferred_endurance = _resolve_fatigue_material(comp)
     if yield_mpa is None:
@@ -137,6 +140,11 @@ def fatigue_life_cycles(
         "infinite": False, "cycles": None, "note": "",
         "material": material_name, "yield_mpa": yield_mpa, "endurance_mpa": endurance_mpa,
     }
+    if material_name in MATERIALS:
+        # Issue #22: the registry's status, source and conditions for the fatigue value.
+        out["fatigue_basis"] = MATERIALS[material_name].fatigue_basis()
+    no_life = (f"fatigue life unavailable: no supported endurance value for {material_name}"
+               if endurance_mpa is None else None)
     sp = peak_bending_stress_mpa(comp, rated_stroke_mm)
     if sp is None:
         out["note"] = "peak stress unavailable (no input / failed solve)"
@@ -154,11 +162,16 @@ def fatigue_life_cycles(
         denom = 1.0 - sm / yield_mpa
         if denom <= 0.0:
             out["equiv_reversed_mpa"] = float("inf")
-            out["cycles"] = 0.0
-            out["note"] = "mean stress ≥ yield — static failure regime"
+            out["cycles"] = None if no_life else 0.0
+            out["note"] = "; ".join(filter(None, (
+                no_life, "mean stress ≥ yield — static failure regime")))
             return out
         sar = sa / denom
     out["equiv_reversed_mpa"] = sar
+    if no_life:
+        # Issue #22: the stresses stand on their own; reference data gives no life.
+        out["note"] = no_life
+        return out
     if sar <= endurance_mpa:
         out["infinite"] = True
         out["note"] = "equivalent reversed stress ≤ endurance limit → effectively infinite life"
