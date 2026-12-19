@@ -36,4 +36,6 @@ The [element tests](../tests/flexure_designer_gen3/builder/test_plane_motion.py)
 
 The [force-curve tests](../tests/flexure_designer_gen3/builder/test_force_curve.py) compare the Freeform force trace with two separate solves of the same beam model. On the parallel guide the force at stroke agrees with the coupled audit's load-stepped result within 0.1 %. On the plywood switch the peak force and the second zero-force crossing agree with `verify_bistable`. A further test records a known limit: a coarse step follows a different branch, and the half-step check does not catch it. These checks compare solvers with each other. No measured force curve is available yet.
 
+The [second-state tests](../tests/flexure_designer_gen3/builder/test_bistable_second_state.py) compare the stability that `verify_bistable` reports with the curvature of the strain energy, which the test computes from the element deformations without the solver's tangent. On the plywood switch both are positive (stable). On the toggle with a free apex both are negative (unstable). This is numerical evidence for the in-plane beam model only.
+
 For a physical comparison, retain the input design and predicted trace, document the as-built dimensions and fixture, and import measurements using the exported CSV template. Record departures from the model even when the design meets the target.

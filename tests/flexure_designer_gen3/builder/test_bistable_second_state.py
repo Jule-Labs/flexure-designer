@@ -7,6 +7,7 @@ near 1e-6 to 1e-5 N from rounding alone.
 
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +29,8 @@ from flexure_designer_gen3.nonlinear_bistable_stroke import verify_bistable_resp
 from flexure_designer_gen3.nonlinear_corotational import corotational_internal_force_and_tangent
 from flexure_designer_gen3.server import app
 
-_SWITCH = Path(__file__).resolve().parents[3] / "examples" / "plywood-bistable-switch-3mm.flexure.json"
+_REPO = Path(__file__).resolve().parents[3]
+_SWITCH = _REPO / "examples" / "plywood-bistable-switch-3mm.flexure.json"
 
 
 def _switch():
@@ -128,6 +130,15 @@ def test_switch_stability_does_not_depend_on_the_arc_step(switch_verdict):
     assert fine.second_state_stability == "stable"
     assert fine.second_state_min_eigenvalue == pytest.approx(
         switch_verdict.second_state_min_eigenvalue, rel=1e-3)
+
+
+def test_switch_second_state_on_a_coarser_mesh(switch_verdict):
+    comp = _switch()
+    coarse = bt.verify_bistable(replace(comp, modules=tuple(
+        replace(m, parameters={**m.parameters, "n_seg": 8}) if "n_seg" in m.parameters else m
+        for m in comp.modules)), max_arc_steps=600)
+    assert coarse.bistable_result == "bistable"
+    assert coarse.second_stable_u_mm == pytest.approx(switch_verdict.second_stable_u_mm, rel=0.02)
 
 
 @pytest.mark.parametrize("build, steps, stability", [
