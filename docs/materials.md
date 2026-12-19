@@ -12,7 +12,7 @@ Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calcu
 | 17-7 PH, RH 950 | 200 | 1310 min | 1448 min | 534, heat-treated surface (15 × 10⁶, R not stated) | 7650 | [2] pp. 4, 6 |
 | 304 stainless, annealed | 200 | 205 min | 515 min | **calculated, not published:** 180 = 0.35 × 515 (10⁷, R not stated) | 7900 | [3] pp. 3, 4, 7 |
 | 316 stainless, annealed | 200 | 205 min | 515 min | **calculated, not published:** 180 = 0.35 × 515 (10⁷, R not stated) | 8027 | [4] pp. 5, 6, 11 |
-| SAE 1008 hot-rolled sheet, 1.7–4.6 mm | 207 (assumed in source) | 250 mean | 359 mean | 113–144 (2 × 10⁵ to 8 × 10⁵, zero mean stress, strain control) | — | [5] |
+| SAE 1008 hot-rolled sheet, 1.7–4.6 mm | 207 (assumed in source) | 250 mean | 359 mean | 112–144, range of the 24 tests that lasted 2.05 × 10⁵ to 8.2 × 10⁵ cycles (zero mean stress, strain control); not an endurance limit | — | [5] |
 | SAE 1010 hot-rolled sheet, 6.4 mm | 207 | 227 | 326 | 105 (7.5 × 10⁶, zero mean stress, fitted) | — | [6] |
 | ASTM A36 | 203.6 | 265 | 475 | 218 (5 × 10⁵, zero mean stress, fitted) | — | [7] |
 | 5052-H32 | 70.3 | 193 typical | 228 typical | 117 (5 × 10⁸, R = −1) | 2680 | [8] p. 1 |
@@ -28,6 +28,7 @@ Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calcu
 - **`spring_steel`.** The registry uses 1500 MPa yield and 750 MPa fatigue. The 1095 sheet gives 680 MPa in reversed bending at 0.381 mm, and its chart falls to about 600 MPa at 1.0 mm. No value is published at 2.5–3.5 mm, so how the fatigue strength of hardened 1095 depends on thickness is still open.
 - **304 and 316.** The 180 MPa is not a value read from the data sheets. It is our calculation: the data sheets' rule of about 35 % of tensile strength, applied to the 515 MPa minimum. Treat it as an estimate.
 - **Mild steel.** No mill datasheet with a fatigue value was found, so these rows use published test data. Cycles are the source's reversals divided by two.
+- **SAE 1008.** The range covers every test in the archive file that lasted at least 2 × 10⁵ cycles: 24 of 67, six at a strain amplitude of 0.0008 (one listed as 0.00079) and 18 at 0.001. The stresses are the source's whole-MPa values, without further rounding. The 112 MPa test lasted 3.4 × 10⁵ cycles. The longest test lasted 8.2 × 10⁵ cycles, so the data supports no value at 10⁶ cycles and no endurance limit.
 - **301.** Cold rolling lowers E along the rolling direction. Blades cut along and across the sheet differ in stiffness by about 13 % at full hard.
 - **Plywood.** The panel shear modulus is 620 MPa ([15] p. 20), far below E / 2(1 + ν). An isotropic entry would overstate torsional and out-of-plane stiffness. The source has no 3 mm row.
 - **Cut edges.** None of these sources tests a laser-cut edge. Recast, heat-affected zone and dross lower fatigue strength, and the heat softens cold-worked or hardened stock. Test a coupon.
