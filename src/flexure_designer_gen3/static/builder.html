@@ -2435,6 +2435,14 @@
             <div class="mi-name">Download SVG</div>
             <div class="mi-sub">Scalable vector outline for the selected technique.</div>
           </button>
+          <button class="menu-item" role="menuitem" onclick="exportSolid('3mf'); closeExportMenu();">
+            <div class="mi-name">Download 3MF (3D print)</div>
+            <div class="mi-sub">The same outline extruded to the sheet thickness, in mm. No print settings.</div>
+          </button>
+          <button class="menu-item" role="menuitem" onclick="exportSolid('stl'); closeExportMenu();">
+            <div class="mi-name">Download STL</div>
+            <div class="mi-sub">Same solid; STL has no units or material, so the file name carries them.</div>
+          </button>
           <div class="menu-sep"></div>
           <div class="menu-tech">
             <span>For</span>
@@ -8114,6 +8122,34 @@ async function exportSvg() {
   const a = document.createElement("a");
   a.href = url;
   a.download = "flexure.svg";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function exportSolid(fmt) {
+  // POST the composition to /api/builder/export/{3mf,stl}: the selected technique's
+  // outline extruded to the sheet thickness. The server refuses (422) mixed
+  // thicknesses or materials; the file name comes from Content-Disposition.
+  const technique = document.getElementById("fab-technique").value;
+  const r = await fetch("/api/builder/export/" + fmt + "?technique=" + technique, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(state.composition),
+  });
+  if (!r.ok) {
+    const msg = await r.text();
+    showExportError(msg);
+    return;
+  }
+  const cd = r.headers.get("Content-Disposition") || "";
+  const m = /filename="([^"]+)"/.exec(cd);
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = m ? m[1] : "flexure." + fmt;
   document.body.appendChild(a);
   a.click();
   a.remove();

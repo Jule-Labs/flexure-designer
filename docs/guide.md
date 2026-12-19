@@ -116,6 +116,14 @@ For your own design, choose **Edit in Freeform** or **Edit slotted links in Free
 
 For a hand-built design or changes beyond thickness, choose **Freeform beams**. Provide mounts, one input and one output. This mode adjusts guided blades and notch hinges and uses a linear point-output estimate. **Refine** remains a separate geometry optimizer. [Read about the two models, results and limitations](experiments/2026-12-14-freeform-tuning.md).
 
+## Export a Freeform design for 3D printing
+
+In Freeform, choose a technique under **Export → For**, then **Download 3MF (3D print)** or **Download STL**. The file holds the same outline as the DXF of that technique, extruded to the sheet thickness. The outline lies in XY and the thickness runs along +Z, so each blade prints as a vertical wall that bends about Z. Each separate part becomes its own object.
+
+The 3MF is in millimetres. It records the material name, sheet thickness and technique, but the material name does not change the print. The STL has no unit or material, so its file name gives the thickness and material, for example `flexure-3mm-petg.stl`. Neither file contains print settings. Choose walls, infill and layer height in the slicer.
+
+Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation and does not check printability. Printed parts are anisotropic and creep, and the audit models them as isotropic. Script the routes with `POST /api/builder/export/3mf?technique=…` or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
+
 ## Try a moving stage
 
 [Open the saved 3× slotted stage](http://127.0.0.1:8078/stage?example=marginRail). Its two stacks drive outward at 62°. Choose **Compare plates** to check the selected contour and the standard plate. The ring marks the smallest sampled clearance. Try 10 N under **Try preload per stack** to see a loss-of-contact warning, then run **Test a neck width tolerance** at ±10 µm. The two extra solves rebuild the necks with a common width error. Neither preview changes the saved brief.
