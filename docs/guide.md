@@ -174,6 +174,18 @@ The 3MF is in millimetres. It records the material name, sheet thickness and tec
 
 Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation and does not check printability. Printed parts are anisotropic and creep, and the audit models them as isotropic. Script the routes with `POST /api/builder/export/3mf?technique=…`, `/api/builder/export/print?technique=…` (the ZIP) or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
 
+### Bolt an interior mount to the base
+
+A mechanism grounded at an interior point, such as a central post, has no frame tab route. On a slot plate the piece around that mount is cut free and dropped, so **Validate** reports `mount_tab_blocked` and `dropped_piece`. The result card then offers **bolt it as an island?** for each such mount. It opens the mount's row under **Anchors**. Enter the hole diameter, the bolt head or washer diameter and the material to keep round each hole, then choose **Suggest holes**. The proposal changes nothing until you choose **Convert … to a bolted island** for that mount. To start with a bolted mount, use **Bolted mount** in the toolbar or set **Ground** to **bolted island** in the mount's row. You can also type, add or remove holes there. They move with the mount.
+
+The slot plate keeps the island, cut as a separate piece with its holes, only when every hole passes these checks:
+
+- the edge distance you set is solid island material all round the hole, away from slots and moving parts;
+- the head or washer stays at least one slot width from every moving part at rest, the clearance the slots give;
+- holes keep the edge distance from each other and from the frame holes. This includes the holes of other bolted mounts on the same island, where the larger of the two edge distances counts. Holes that overlap or touch always fail, also with an edge distance of 0.
+
+Otherwise the plate drops the piece as before. The gate keeps `dropped_piece` and adds `bolted_ground` with the failed checks. An accepted island is an advisory `bolted_ground` note. The suggestion needs ground material near the mount. Blade roots that meet at a single point leave none. Script it with `POST /api/builder/bolted_island/suggest` and `{"composition": …, "anchor_id": "mount_1", "process": "laser", "head_diameter_mm": …}`. The defaults are a 3.2 mm hole, as the frame holes, and an edge distance of 2.4 mm, the ligament of those holes in the 8 mm frame band. They are not a fastener rule. Use the values of your bolt, washer and sheet.
+
 ## Try a moving stage
 
 [Open the saved 3× slotted stage](http://127.0.0.1:8078/stage?example=marginRail). Its two stacks drive outward at 62°. Choose **Compare plates** to check the selected contour and the standard plate. The ring marks the smallest sampled clearance. Try 10 N under **Try preload per stack** to see a loss-of-contact warning, then run **Test a neck width tolerance** at ±10 µm. The two extra solves rebuild the necks with a common width error. Neither preview changes the saved brief.
@@ -303,7 +315,7 @@ The guide and its Model limits are also available as the resources `flexure://do
 
 - A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth, the internal lever split and a reducer's coupler width. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.
 - A 15:1 reduction means 15 units of input for one unit of output in the same direction. Drift is lateral displacement divided by output travel. Stiffness is measured at the output with the drive free. Cross-axis and Z limits use multiples of travel-axis stiffness. Optional absolute limits use N/mm. Z stiffness comes from a 3D beam estimate.
-- Ground markers identify clamped regions. Bolt holes change the plate geometry. The model does not simulate bolt contact, preload or fixture compliance. The solver checks a positive input stroke, with no external payload. Motion playback interpolates the linear beam solution.
+- Ground markers identify clamped regions. Bolt holes change the plate geometry. The model does not simulate bolt contact, preload or fixture compliance. A bolted ground island is checked as geometry only. The beam audit still clamps the mount point, and the realized plate solve declines a plate with a bolted island. The solver checks a positive input stroke, with no external payload. Motion playback interpolates the linear beam solution.
 - Verification compares nonlinear beam results at stroke with small-displacement, in-plane finite element analysis of the slotted plate. Stress is a corrected beam estimate. The actuator load uses the more demanding of the beam prediction and a plate-stiffness correction. Results are uncalibrated against physical parts. Export supplies cut outlines. Process planning, tolerances, material condition and service-life qualification remain separate.
 
 For the evidence behind the checks and the remaining physical uncertainties, see [Validation](validation.md).

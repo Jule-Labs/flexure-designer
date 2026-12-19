@@ -1082,7 +1082,8 @@ def refine_slot_plate(
     Returns
     -------
     (geometry, report)
-        ``geometry`` — a shapely Polygon (single connected part).
+        ``geometry`` — a shapely Polygon (single connected part), or a MultiPolygon
+        when bolted ground islands are kept (see ``ground_islands``).
         ``report`` — dict with keys:
 
         * ``slot_width_mm`` — effective slot half-gap used.
@@ -1098,8 +1099,15 @@ def refine_slot_plate(
           without island removal.
         * ``mount_count`` — number of mount anchors found.
         * ``area_mm2`` — area of the returned plate geometry (mm²).
+        * ``ground_islands`` — one entry per ``ground="bolted"`` mount (issue #28):
+          ``anchor_id``, ``status`` (``"bolted"`` when the piece around the mount is kept
+          with its holes, else ``"rejected"`` and the piece is dropped as before),
+          ``reasons``, ``holes``, ``head_diameter_mm``, ``edge_mm``, ``island_bounds_mm``,
+          ``island_area_mm2``, ``max_hole_diameter_mm`` and the shapely ``ground_region``.
+          With an accepted island ``geometry`` is a MultiPolygon: the frame plate plus
+          each bolted island.
     """
-    from shapely.geometry import Point
+    from shapely.geometry import MultiPolygon
     from shapely.ops import unary_union
     from flexure_designer_gen3.builder.export import (
         composition_outline, module_outline_and_hole_polys,
@@ -1182,6 +1190,18 @@ def refine_slot_plate(
         if start_hole_discs:
             part = part.difference(unary_union(start_hole_discs))
 
+    # --- bolted ground islands (issue #28) ----------------------------------
+    # A mount the user set to ground="bolted" keeps the plate piece around it, with its bolt
+    # holes, when every hole passes the checks in _bolted_ground_islands. A rejected island
+    # is dropped below exactly as before, so the original failure stays visible.
+    ground_islands: list = []
+    kept_islands: list = []
+    bolted = [a for a in mounts if a.ground == "bolted"]
+    if bolted:
+        frame_hole_discs = hole_discs if mounting_holes else []
+        part, ground_islands, kept_islands = _bolted_ground_islands(
+            comp, part, moving, slot_width, bolted, frame_hole_discs, mounts)
+
     # --- island removal (keep largest area component) -----------------------
     components_dropped = 0
     single_component_before = True
@@ -1189,20 +1209,24 @@ def refine_slot_plate(
     if part.geom_type == "MultiPolygon":
         single_component_before = False
         polys = list(part.geoms)
-        largest = max(polys, key=lambda g: g.area)
-        components_dropped = len(polys) - 1
+        kept = [g for g in polys if any(g.contains(p) for p in kept_islands)]
+        rest = [g for g in polys if not any(g is k for k in kept)]
+        largest = max(rest, key=lambda g: g.area) if rest else None
         # Capture the dropped pieces' geometry so the manufacturability gate's
         # slug classifier can distinguish a benign interior slug (no overlap with
         # any rendered member's rest footprint) from genuinely lost functional
         # structure (overlaps a member). Additive/behavior-preserving: the kept
         # `part` is unchanged; this only records what was removed.
-        dropped_polys = [g for g in polys if g is not largest]
-        part = largest
-        logger.warning(
-            "refine_slot_plate: dropped %d trapped island(s) from the plate. "
-            "Consider widening blade spacing or increasing frame clearance.",
-            components_dropped,
-        )
+        dropped_polys = [g for g in rest if g is not largest]
+        components_dropped = len(dropped_polys)
+        keep_polys = ([largest] if largest is not None else []) + kept
+        part = keep_polys[0] if len(keep_polys) == 1 else MultiPolygon(keep_polys)
+        if components_dropped:
+            logger.warning(
+                "refine_slot_plate: dropped %d trapped island(s) from the plate. "
+                "Consider widening blade spacing or increasing frame clearance.",
+                components_dropped,
+            )
     elif part.geom_type != "Polygon":
         # Unexpected geometry type — return as-is, warn.
         logger.warning(
@@ -1254,8 +1278,289 @@ def refine_slot_plate(
         "area_mm2": part.area,
         "dropped_mechanism_area_mm2": dropped_mechanism_area_mm2,
         "dropped_mechanism_ids": dropped_mechanism_ids,
+        "ground_islands": ground_islands,
     }
     return part, report
+
+
+# ---------------------------------------------------------------------------
+# Bolted ground islands (issue #28)
+# ---------------------------------------------------------------------------
+
+def _island_ground_region(comp, component, moving, anchor):
+    """The ground material of the plate piece ``component`` around ``anchor``.
+
+    That is the piece minus the moving mechanism, except a rigid island the mount sits in
+    (that island is welded to ground on purpose, see ``_build_mount_keeps``). Of what is
+    left, only the connected part nearest the anchor counts: stock that reaches the anchor
+    only through a moving member is not bolted down with it.
+    """
+    from shapely.geometry import Point, Polygon
+
+    from flexure_designer_gen3.builder.export import module_outline_and_hole_polys
+
+    moving_here = moving
+    if _mount_blade_match(comp).get(anchor.id) is None:
+        island_id = mount_island_ids(comp).get(anchor.id)
+        inst = next((m for m in comp.modules if m.instance_id == island_id), None)
+        if inst is not None:
+            op, _hp = module_outline_and_hole_polys(inst)
+            for poly in op:
+                moving_here = moving_here.difference(poly)
+    region = component.difference(moving_here)
+    pieces = list(getattr(region, "geoms", [region]))
+    pieces = [g for g in pieces if g.geom_type == "Polygon" and g.area > 0]
+    if not pieces:
+        return Polygon(), moving_here
+    p = Point(anchor.x_mm, anchor.y_mm)
+    return min(pieces, key=lambda g: g.distance(p)), moving_here
+
+
+def _check_bolt_holes(anchor, ground, moving, slot_width, frame_hole_discs) -> list[str]:
+    """Reasons the bolt holes of ``anchor`` do not fit ``ground`` (empty list: they fit).
+
+    Checks, per hole: a finite position and positive diameter; at least ``bolt_edge_mm`` of
+    island material all round the hole (edge distance, and the hole stays out of the slots
+    and the moving members); the head or washer disc at least one slot width from every
+    moving member at rest, the same clearance the slots give; no contact with a frame hole
+    (with the same ligament). The spacing between bolt holes is checked for the whole plate
+    piece in ``_check_bolt_hole_spacing``, because several mounts can share one piece.
+    """
+    import math
+
+    from shapely.geometry import Point
+
+    reasons: list[str] = []
+    edge = anchor.bolt_edge_mm
+    head = anchor.bolt_head_diameter_mm
+    if not anchor.bolt_holes:
+        reasons.append("no bolt holes are set")
+    if not (math.isfinite(edge) and edge >= 0):
+        reasons.append(f"edge distance {edge} mm is not a number of mm >= 0")
+        return reasons
+    if not (math.isfinite(head) and head > 0):
+        reasons.append("the bolt head or washer diameter is not set, so its clearance to the "
+                       "moving parts cannot be checked")
+    if ground.is_empty:
+        reasons.append("there is no ground material around the mount, only moving parts")
+        return reasons
+    for h in anchor.bolt_holes:
+        if not (all(math.isfinite(v) for v in (h.x_mm, h.y_mm, h.diameter_mm))
+                and h.diameter_mm > 0):
+            reasons.append(f"hole {h.id!r} needs a finite position and a positive diameter")
+            continue
+        c = Point(h.x_mm, h.y_mm)
+        disc = c.buffer(h.diameter_mm / 2.0, quad_segs=32)
+        if not ground.buffer(1e-6).contains(disc.buffer(edge, quad_segs=32)):
+            room = ground.boundary.distance(c) - h.diameter_mm / 2.0 if ground.contains(c) else None
+            have = f"{room:.2f} mm" if room is not None else "none (centre is off the island)"
+            reasons.append(f"hole {h.id!r} (Ø{h.diameter_mm:g} mm at {h.x_mm:g}, {h.y_mm:g}) "
+                           f"needs {edge:g} mm of island material round it; it has {have}")
+        if head > 0 and not moving.is_empty:
+            gap = Point(h.x_mm, h.y_mm).distance(moving) - max(head, h.diameter_mm) / 2.0
+            if gap < slot_width - 1e-9:
+                reasons.append(f"hole {h.id!r}: a Ø{head:g} mm head or washer comes "
+                               f"{max(gap, 0.0):.2f} mm from a moving part; it needs the "
+                               f"slot width, {slot_width:.2f} mm")
+        for fd in frame_hole_discs:
+            gap = disc.distance(fd)
+            if gap <= 1e-9:
+                reasons.append(f"hole {h.id!r} overlaps or touches a frame mounting hole")
+            elif gap < edge - 1e-9:
+                reasons.append(f"hole {h.id!r} is closer than {edge:g} mm to a frame mounting hole")
+    return reasons
+
+
+def _check_bolt_hole_spacing(items) -> None:
+    """Check every pair of bolt holes on one plate piece, also holes of different mounts.
+
+    ``items`` holds the ``(anchor, entry)`` pairs of the bolted mounts on that piece. The gap
+    is the centre distance minus both radii, so it is negative when the holes overlap. It must
+    be at least the larger ``bolt_edge_mm`` of the two mounts, and more than zero even when
+    that is zero. A failing pair is added to the reasons of both mounts. Values that are not
+    usable numbers are skipped: ``_check_bolt_holes`` has already rejected them.
+    """
+    import math
+
+    holes = [(a, e, h) for a, e in items
+             if math.isfinite(a.bolt_edge_mm) and a.bolt_edge_mm >= 0
+             for h in a.bolt_holes
+             if all(math.isfinite(v) for v in (h.x_mm, h.y_mm, h.diameter_mm))
+             and h.diameter_mm > 0]
+    for j, (a2, e2, h2) in enumerate(holes):
+        for a1, e1, h1 in holes[:j]:
+            edge = max(a1.bolt_edge_mm, a2.bolt_edge_mm)
+            gap = (math.hypot(h2.x_mm - h1.x_mm, h2.y_mm - h1.y_mm)
+                   - (h1.diameter_mm + h2.diameter_mm) / 2.0)
+            if gap > 1e-9 and gap >= edge - 1e-9:
+                continue
+            pair = f"holes {h1.id!r} ({a1.id}) and {h2.id!r} ({a2.id})"
+            if gap < -1e-9:
+                reason = f"{pair} overlap: the gap between them is {gap:.2f} mm"
+            elif gap <= 1e-9:
+                reason = f"{pair} touch: the gap between them is 0.00 mm"
+            else:
+                reason = f"{pair} are too close: the gap between them is {gap:.2f} mm"
+            need = f"at least {edge:g} mm" if edge > 0 else "more than 0 mm"
+            reason += f"; it must be {need}"
+            e1["reasons"].append(reason)
+            if e2 is not e1:
+                e2["reasons"].append(reason)
+
+
+def _bolted_ground_islands(comp, part, moving, slot_width, bolted, frame_hole_discs, all_mounts):
+    """Check and cut the bolt holes of each ``ground="bolted"`` mount.
+
+    Returns ``(part, entries, keep_points)``: the plate with the accepted holes cut, one
+    report entry per bolted mount, and a point inside each accepted island so the caller
+    keeps that piece instead of dropping it. A piece holding several bolted mounts is kept
+    only when all of them pass and all their holes are far enough from each other.
+    """
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+
+    polys = list(part.geoms) if part.geom_type == "MultiPolygon" else [part]
+    entries: list[dict] = []
+    by_piece: dict[int, list] = {}
+    for a in bolted:
+        p = Point(a.x_mm, a.y_mm)
+        idx = min(range(len(polys)), key=lambda i: polys[i].distance(p)) if polys else None
+        entry: dict = {
+            "anchor_id": a.id, "status": "rejected", "reasons": [],
+            "holes": [{"id": h.id, "x_mm": h.x_mm, "y_mm": h.y_mm,
+                       "diameter_mm": h.diameter_mm} for h in a.bolt_holes],
+            "head_diameter_mm": a.bolt_head_diameter_mm, "edge_mm": a.bolt_edge_mm,
+            "island_bounds_mm": None, "island_area_mm2": 0.0,
+            "max_hole_diameter_mm": 0.0, "ground_region": None, "moving_near": None,
+            "mount_ids_on_island": [],
+        }
+        entries.append(entry)
+        if idx is None or polys[idx].distance(p) > slot_width:
+            entry["reasons"].append("the mount is not on the plate")
+            continue
+        ground, moving_here = _island_ground_region(comp, polys[idx], moving, a)
+        entry["ground_region"] = ground
+        entry["moving_near"] = moving_here
+        if not ground.is_empty:
+            import shapely
+            r = shapely.maximum_inscribed_circle(ground, tolerance=0.01).length
+            entry["max_hole_diameter_mm"] = max(0.0, 2.0 * (r - a.bolt_edge_mm))
+            entry["island_bounds_mm"] = tuple(float(v) for v in polys[idx].bounds)
+            entry["island_area_mm2"] = float(polys[idx].area)
+        entry["reasons"] = _check_bolt_holes(a, ground, moving_here, slot_width, frame_hole_discs)
+        by_piece.setdefault(idx, []).append((a, entry))
+
+    holes = []
+    keep_points = []
+    for idx, items in by_piece.items():
+        _check_bolt_hole_spacing(items)
+        if all(not e["reasons"] for _a, e in items):
+            piece_holes = [Point(h.x_mm, h.y_mm).buffer(h.diameter_mm / 2.0, quad_segs=32)
+                           for a, _e in items for h in a.bolt_holes]
+            holes.extend(piece_holes)
+            keep_points.append(polys[idx].difference(unary_union(piece_holes)).representative_point())
+            # Every mount on the kept piece is grounded through its bolts, also a frame mount.
+            on_piece = [m.id for m in all_mounts
+                        if polys[idx].distance(Point(m.x_mm, m.y_mm)) <= slot_width]
+            for _a, e in items:
+                e["status"] = "bolted"
+                e["mount_ids_on_island"] = on_piece
+        else:
+            for _a, e in items:
+                if not e["reasons"]:
+                    e["reasons"].append(
+                        "another bolted mount on the same plate piece failed its checks")
+    if holes:
+        part = part.difference(unary_union(holes))
+    return part, entries, keep_points
+
+
+def suggest_bolt_holes(
+    comp: Composition, anchor_id: str, *, process: str = "laser",
+    hole_diameter_mm: float = 3.2, head_diameter_mm: float,
+    edge_mm: float | None = None, count: int = 2,
+) -> dict:
+    """Propose bolt holes for turning mount ``anchor_id`` into a bolted ground island.
+
+    Nothing in ``comp`` changes: the caller shows the result and applies it only when the
+    user approves it. The hole diameter defaults to the 3.2 mm of the generated frame holes
+    (``MountingHole``). ``head_diameter_mm`` (head or washer) has no default and must be
+    given. Up to ``count`` holes (1 or 2) are placed: the first where the island is widest,
+    the second as far from it as the checks allow, so two bolts also hold the island
+    against rotation.
+
+    Returns ``{"anchor_id", "fits", "holes", "max_hole_diameter_mm", "reasons",
+    "status"}``; ``fits`` is True only when ``refine_slot_plate`` accepts the suggested
+    holes.
+    """
+    from dataclasses import replace
+
+    from shapely.geometry import Point
+    from shapely.ops import polylabel
+
+    from flexure_designer_gen3.builder.composition import DEFAULT_BOLT_EDGE_MM, MountingHole
+
+    anchor = next((a for a in comp.anchors if a.id == anchor_id), None)
+    if anchor is None or anchor.role != "mount":
+        raise ValueError(f"{anchor_id!r} is not a mount anchor")
+    if count not in (1, 2):
+        raise ValueError("count must be 1 or 2")
+    if not (hole_diameter_mm > 0 and head_diameter_mm > 0):
+        raise ValueError("hole and head diameters must be positive")
+    edge = DEFAULT_BOLT_EDGE_MM if edge_mm is None else float(edge_mm)
+    head = max(head_diameter_mm, hole_diameter_mm)
+
+    def with_holes(holes):
+        a2 = replace(anchor, ground="bolted", bolt_holes=tuple(holes),
+                     bolt_head_diameter_mm=head_diameter_mm, bolt_edge_mm=edge)
+        return replace(comp, anchors=tuple(a2 if a.id == anchor_id else a for a in comp.anchors))
+
+    _part, report = refine_slot_plate(with_holes(()), process=process)
+    entry = next(e for e in report["ground_islands"] if e["anchor_id"] == anchor_id)
+    out = {"anchor_id": anchor_id, "fits": False, "holes": [],
+           "max_hole_diameter_mm": round(entry["max_hole_diameter_mm"], 2),
+           "reasons": [], "status": "rejected"}
+    ground = entry.get("ground_region")
+    if ground is None or ground.is_empty:
+        out["reasons"] = [r for r in entry["reasons"] if "no bolt holes" not in r]
+        return out
+    r = hole_diameter_mm / 2.0
+    centres = ground.buffer(-(r + edge))
+    moving = entry.get("moving_near")
+    if moving is not None and not moving.is_empty:
+        centres = centres.difference(moving.buffer(report["slot_width_mm"] + head / 2.0))
+    # Frame holes and the other bolted mounts are checked by the refine_slot_plate run below.
+    if centres.is_empty:
+        out["reasons"] = [f"no room for a Ø{hole_diameter_mm:g} mm hole with {edge:g} mm of "
+                          f"material round it and a Ø{head:g} mm head clear of the moving parts; "
+                          f"the island fits at most Ø{out['max_hole_diameter_mm']:g} mm"]
+        return out
+    pieces = list(centres.geoms) if centres.geom_type == "MultiPolygon" else [centres]
+    pieces = [g for g in pieces if g.geom_type == "Polygon"]
+    best = max(pieces, key=lambda g: g.area)
+    c1 = polylabel(best, tolerance=0.01) if best.area > 1e-6 else best.representative_point()
+    pts = [c1]
+    if count == 2:
+        rest = centres.difference(c1.buffer(2 * r + edge))
+        if not rest.is_empty:
+            cand = []
+            for g in (list(rest.geoms) if hasattr(rest, "geoms") else [rest]):
+                if g.geom_type == "Polygon":
+                    cand.extend(Point(xy) for xy in g.exterior.coords)
+            if cand:
+                pts.append(max(cand, key=lambda q: q.distance(c1)))
+    holes = [MountingHole(id=f"{anchor_id}_bolt_{i + 1}", x_mm=round(p.x, 2), y_mm=round(p.y, 2),
+                          diameter_mm=hole_diameter_mm) for i, p in enumerate(pts)]
+    _part, report2 = refine_slot_plate(with_holes(holes), process=process)
+    entry2 = next(e for e in report2["ground_islands"] if e["anchor_id"] == anchor_id)
+    out.update(fits=entry2["status"] == "bolted", status=entry2["status"],
+               reasons=list(entry2["reasons"]),
+               holes=[{"id": h.id, "x_mm": h.x_mm, "y_mm": h.y_mm, "diameter_mm": h.diameter_mm}
+                      for h in holes])
+    if out["fits"] and len(holes) < count:
+        out["reasons"].append("only one hole fits; a single bolt holds the island against "
+                              "rotation by friction only")
+    return out
 
 
 # ---------------------------------------------------------------------------

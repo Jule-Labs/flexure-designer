@@ -727,6 +727,14 @@
   #svg-canvas .anchor.input { fill: var(--geo-anchor-input); }
   #svg-canvas .anchor.output { fill: var(--geo-anchor-output); }
   #svg-canvas .anchor.mount { fill: var(--geo-anchor-mount); }
+  #svg-canvas .bolt-hole { fill: none; stroke: var(--geo-anchor-mount); stroke-width: 0.35; pointer-events: none; }
+  #svg-canvas .bolt-head { fill: none; stroke: var(--geo-anchor-mount); stroke-width: 0.2; stroke-dasharray: 0.8 0.6; pointer-events: none; }
+  .tree-mount-panel input[type=number] { width: 52px; font-size: 10px; }
+  .tree-mount-panel .mp-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .tree-mount-panel .mp-k { font-size: 9px; color: var(--text-muted); }
+  .tree-mount-panel .mp-note { font-size: 9px; color: var(--text-secondary); }
+  .tree-mount-panel .mp-bad { font-size: 9px; color: var(--danger, #c62828); }
+  .tree-mount-panel button { font-size: 10px; }
   #svg-canvas .label { font-family: var(--font-sans); font-size: 3px; fill: var(--geo-label-fill); user-select: none; pointer-events: none; }
 
   .right-section { margin-bottom: 16px; }
@@ -2519,6 +2527,7 @@
 
       <!-- Anchor buttons -->
       <button class="toolbar-anchor-btn a-mount" onclick="addAnchor('mount')" title="Ground anchor — fixes a point to the frame" aria-label="Add mount anchor (ground)"><span class="gl"></span>Mount</button>
+      <button class="toolbar-anchor-btn a-mount" id="add-bolted-mount" onclick="addAnchor('mount', {ground: 'bolted'})" title="Bolted mount — the slot-plate piece around it is bolted to the base" aria-label="Add bolted mount anchor (bolted ground island)"><span class="gl"></span>Bolted mount</button>
       <button class="toolbar-anchor-btn a-input" onclick="addAnchor('input')" title="Input anchor — where you apply displacement" aria-label="Add input anchor (where you apply displacement)"><span class="gl"></span>Input</button>
       <button class="toolbar-anchor-btn a-output" onclick="addAnchor('output')" title="Output anchor — where motion is measured" aria-label="Add output anchor (where motion is measured)"><span class="gl"></span>Output</button>
 
@@ -4646,7 +4655,7 @@ function _makeAnchor(role, x, y) {
   };
 }
 
-function addAnchor(role) {
+function addAnchor(role, opts) {
   pushHistory();
   const env = state.composition.envelope;
   // Defaults pick positions inside the canvas, well away from the math-frame
@@ -4657,7 +4666,15 @@ function addAnchor(role) {
   if (role === "mount") { x = cx; y = env.height_mm * 0.25; }
   if (role === "input") { x = cx; y = env.height_mm * 0.50; }
   if (role === "output") { x = cx; y = env.height_mm * 0.75; }
-  state.composition.anchors.push(_makeAnchor(role, x, y));
+  const anchor = _makeAnchor(role, x, y);
+  // Issue #28: "Bolted mount" places a mount that is grounded on a bolted island. Its panel
+  // opens so the holes can be set; until they pass, the gate keeps the failure visible.
+  if (role === "mount" && opts && opts.ground === "bolted") {
+    _setBoltedGround(anchor, true);
+    state._openMountRows = state._openMountRows || {};
+    state._openMountRows[anchor.id] = true;
+  }
+  state.composition.anchors.push(anchor);
   if (typeof _resetDerivedPanels === "function") _resetDerivedPanels();  // a new anchor changes the physics
   redraw();
   renderRightPane();
@@ -5970,6 +5987,20 @@ function drawAnchor(svg, a) {
   c.style.cursor = "grab";
   c.addEventListener("mousedown", (e) => startAnchorDrag(e, a));
   svg.appendChild(c);
+  // Issue #28: a bolted mount shows its bolt holes (and head/washer outline) on the canvas.
+  if (a.role === "mount" && a.ground === "bolted") {
+    for (const h of a.bolt_holes || []) {
+      for (const [cls, d] of [["bolt-hole", h.diameter_mm], ["bolt-head", a.bolt_head_diameter_mm]]) {
+        if (!(d > 0)) continue;
+        const el = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        el.setAttribute("class", cls);
+        el.setAttribute("cx", h.x_mm); el.setAttribute("cy", h.y_mm);
+        el.setAttribute("r", d / 2);
+        el.setAttribute("data-bolt-of", a.id);
+        svg.appendChild(el);
+      }
+    }
+  }
 }
 
 let anchorDragState = null;
@@ -6037,6 +6068,8 @@ function endAnchorDrag() {
       }
     }
   }
+  // Issue #28: a bolted mount's holes move with it (the gate re-checks them).
+  _shiftBoltHoles(a, a.x_mm - sp.x_mm, a.y_mm - sp.y_mm);
   // History: commit one undo step iff the anchor actually moved (includes snap delta).
   commitDragHistory(a.x_mm !== sp.x_mm || a.y_mm !== sp.y_mm);
   anchorDragState = null;
@@ -6883,6 +6916,7 @@ function endDrag() {
 
   // Commit the drag offset to the primary instance.
   for (const info of Object.values(dragState.anchorInfo || {})) {
+    _shiftBoltHoles(info.a, info.startPos.x_mm + dx - info.a.x_mm, info.startPos.y_mm + dy - info.a.y_mm);
     info.a.x_mm = info.startPos.x_mm + dx;
     info.a.y_mm = info.startPos.y_mm + dy;
   }
@@ -8885,6 +8919,10 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
 
   // === Manufacturability gate (rendered-geometry validity) ===
   const mfg = (audit && typeof audit !== "string") ? audit.manufacturability_gate : null;
+  const prevGate = state.lastMfgGate;
+  state.lastMfgGate = (mfg && typeof mfg === "object") ? mfg : null;
+  // The mount panels show the gate's mount findings (issue #28): refresh them on a new result.
+  if (prevGate !== state.lastMfgGate && typeof _renderModuleTree === "function") _renderModuleTree();
   if (mfg && typeof mfg === "object" && ("passed" in mfg)) {
     const mfgPassed = mfg.passed === true;
     const allFails = Array.isArray(mfg.failures) ? mfg.failures : [];
@@ -8906,6 +8944,19 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
     } else if (mfgWarn.length) {
       const wc = Array.from(new Set(mfgWarn.map(f => f.check_id))).join(" · ");
       html += `<div class="vcard-mfg-note">advisory: ${wc}</div>`;
+    }
+    // Issue #28: offer each interior mount the bolted-island conversion; it opens that
+    // mount's panel, where the user checks and applies it (nothing changes from here).
+    const mountIds = (state.composition.anchors || []).filter(a => a.role === "mount").map(a => a.id);
+    for (const f of allFails) {
+      if (!f || !Array.isArray(f.offending_ids)) continue;
+      const id = f.offending_ids.find(x => mountIds.includes(x));
+      if (!id) continue;
+      if (f.check_id === "mount_tab_blocked") {
+        html += `<div class="vcard-mfg-note">${_escHtml(id)} is interior · <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">bolt it as an island? ▸</button></div>`;
+      } else if (f.check_id === "bolted_ground") {
+        html += `<div class="vcard-mfg-note">${_escHtml(f.message)} <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">mount ▸</button></div>`;
+      }
     }
     html += `</div>`;
   }
@@ -10829,6 +10880,10 @@ function _buildTreeRow(item) {
   if (item.isAnchor && item.anchorRole === "input" && item.anchor) {
     return _wrapInputAnchorRow(row, item.anchor);
   }
+  // Mount anchors expand to their grounding method (frame or bolted island, issue #28).
+  if (item.isAnchor && item.anchorRole === "mount" && item.anchor) {
+    return _wrapMountAnchorRow(row, item.anchor);
+  }
 
   return row;
 }
@@ -10933,6 +10988,233 @@ function _wrapInputAnchorRow(row, a) {
     redraw();
     renderRightPane();             // rebuild rows with the new range / clamped value
     if (state.realizedMode && state.realizedRef) renderRealizedDeform();
+  });
+
+  wrap.appendChild(row);
+  wrap.appendChild(panel);
+  return wrap;
+}
+
+// ============================================================================
+// BOLTED GROUND ISLANDS (issue #28)
+// A mount is grounded through the frame ("frame") or by bolting the slot-plate piece around
+// it to the base ("bolted"). The gate detects interior mounts (mount_tab_blocked) and the
+// mount's panel offers the conversion; the assembly changes only when the user applies it for
+// that mount. The slot plate keeps the island only when every hole passes its checks
+// (fabrication.refine_slot_plate); otherwise the original failure stays visible.
+// ============================================================================
+
+// Hole default: the 3.2 mm of the generated frame holes (composition.MountingHole). Edge
+// default: their ligament in the 8 mm frame band (composition.DEFAULT_BOLT_EDGE_MM). The
+// head or washer diameter has no default: the user enters it.
+const BOLT_HOLE_DEFAULT_MM = 3.2;
+const BOLT_EDGE_DEFAULT_MM = 2.4;
+
+function _setBoltedGround(a, on) {
+  if (on) {
+    a.ground = "bolted";
+    if (!Array.isArray(a.bolt_holes)) a.bolt_holes = [];
+    if (!(a.bolt_head_diameter_mm >= 0)) a.bolt_head_diameter_mm = 0;
+    if (!(a.bolt_edge_mm >= 0)) a.bolt_edge_mm = BOLT_EDGE_DEFAULT_MM;
+  } else {
+    // Back to the frame: drop the bolted fields so the saved file is what it was before.
+    delete a.ground; delete a.bolt_holes; delete a.bolt_head_diameter_mm; delete a.bolt_edge_mm;
+  }
+}
+
+function _shiftBoltHoles(a, dx, dy) {
+  if (!a || a.role !== "mount" || !Array.isArray(a.bolt_holes) || (!dx && !dy)) return;
+  for (const h of a.bolt_holes) { h.x_mm += dx; h.y_mm += dy; }
+}
+
+// Gate findings for one mount from the last validation: {blocked, bolted, rejected}.
+function _mountGateFindings(id) {
+  const fails = (state.lastMfgGate && Array.isArray(state.lastMfgGate.failures)) ? state.lastMfgGate.failures : [];
+  const mine = fails.filter(f => f && Array.isArray(f.offending_ids) && f.offending_ids.includes(id));
+  return {
+    blocked: mine.some(f => f.check_id === "mount_tab_blocked"),
+    bolted: mine.find(f => f.check_id === "bolted_ground" && f.severity === "warn") || null,
+    rejected: mine.find(f => f.check_id === "bolted_ground" && f.severity !== "warn") || null,
+  };
+}
+
+function _mountChanged() {
+  if (typeof _resetDerivedPanels === "function") _resetDerivedPanels();
+  redraw();
+  renderRightPane();
+}
+
+function openMountPanel(id) {
+  state._openMountRows = state._openMountRows || {};
+  state._openMountRows[id] = true;
+  renderRightPane();
+  const el = document.querySelector(`.tree-mount-wrap[data-mount-id="${CSS.escape(id)}"]`);
+  if (el) el.scrollIntoView({block: "nearest"});
+}
+
+async function _suggestBoltHoles(a, form) {
+  const body = {
+    composition: _deepClone(state.composition), anchor_id: a.id, process: state.realizedProcess,
+    hole_diameter_mm: form.hole, head_diameter_mm: form.head, edge_mm: form.edge, count: form.count,
+  };
+  const r = await fetch("/api/builder/bolted_island/suggest", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
+  return data;
+}
+
+function _wrapMountAnchorRow(row, a) {
+  const bolted = a.ground === "bolted";
+  const g = _mountGateFindings(a.id);
+  state._mountProposals = state._mountProposals || {};
+  const proposal = state._mountProposals[a.id] || null;
+
+  const meta = document.createElement("span");
+  meta.style.cssText = "margin-left:auto;display:flex;align-items:center;gap:6px;";
+  const chip = bolted ? (g.rejected ? "bolted ✕" : g.bolted ? "bolted ✓" : "bolted")
+                      : (g.blocked ? "interior" : "frame");
+  meta.innerHTML =
+    `<span class="mono" style="font-size:9px;color:var(--text-secondary);">${chip}</span>
+     <span class="tr-mount-chev" style="font-size:9px;color:var(--text-muted);transition:transform .12s;">&#9656;</span>`;
+  row.appendChild(meta);
+  row.style.cursor = "pointer";
+
+  const wrap = document.createElement("div");
+  wrap.className = "tree-mount-wrap";
+  wrap.setAttribute("data-mount-id", a.id);
+  const panel = document.createElement("div");
+  panel.className = "tree-mount-panel";
+  panel.style.cssText = "display:none;flex-direction:column;gap:5px;padding:4px 8px 8px 26px;";
+
+  const holes = Array.isArray(a.bolt_holes) ? a.bolt_holes : [];
+  // Sizes typed for a pending suggestion survive the re-render that shows it.
+  const typed = (proposal && proposal.form) || {};
+  const head = typed.head ?? (bolted ? (a.bolt_head_diameter_mm || "") : "");
+  const edge = typed.edge ?? (bolted ? a.bolt_edge_mm : BOLT_EDGE_DEFAULT_MM);
+  const holeD = typed.hole ?? (holes.length ? holes[0].diameter_mm : BOLT_HOLE_DEFAULT_MM);
+  let html =
+    `<div class="mp-row"><span class="mp-k">Ground</span>
+       <select class="mp-ground" aria-label="Grounding of ${_escAttr(a.id)}">
+         <option value="frame"${bolted ? "" : " selected"}>frame</option>
+         <option value="bolted"${bolted ? " selected" : ""}>bolted island</option>
+       </select></div>`;
+  if (!bolted && g.blocked) {
+    html += `<div class="mp-note">No frame tab can reach this mount. You can bolt the plate piece around it to the base instead: enter the bolt sizes, check the suggested holes, then apply them to this mount.</div>`;
+  }
+  if (bolted || g.blocked) {
+    html +=
+      `<div class="mp-row"><span class="mp-k">Hole Ø</span><input type="number" class="mp-hole" min="0.1" step="0.1" value="${holeD}">
+         <span class="mp-k">Head/washer Ø</span><input type="number" class="mp-head" min="0.1" step="0.1" value="${head}" placeholder="required"></div>
+       <div class="mp-row"><span class="mp-k">Edge</span><input type="number" class="mp-edge" min="0" step="0.1" value="${edge}">
+         <span class="mp-k">mm material round each hole</span>
+         <select class="mp-count" aria-label="Number of holes"><option value="2">2 holes</option><option value="1"${typed.count === 1 ? " selected" : ""}>1 hole</option></select></div>
+       <div class="mp-row"><button type="button" class="mp-suggest">Suggest holes</button></div>`;
+  }
+  if (proposal) {
+    if (proposal.error) {
+      html += `<div class="mp-bad">${_escHtml(proposal.error)}</div>`;
+    } else if (proposal.fits) {
+      const list = proposal.holes.map(h => `Ø${h.diameter_mm} at (${h.x_mm}, ${h.y_mm})`).join(", ");
+      html += `<div class="mp-note">Fits: ${_escHtml(list)}. The island takes at most Ø${proposal.max_hole_diameter_mm} mm.</div>`;
+      for (const r of proposal.reasons || []) html += `<div class="mp-note">${_escHtml(r)}</div>`;
+      html += `<div class="mp-row"><button type="button" class="mp-apply">${bolted ? "Use these holes" : "Convert " + _escHtml(a.id) + " to a bolted island"}</button></div>`;
+    } else {
+      html += `<div class="mp-bad">Does not fit: ${_escHtml((proposal.reasons || []).join("; ") || "no room")}</div>`;
+    }
+  }
+  if (bolted) {
+    html += `<div class="mp-k">Holes (x, y, Ø mm)</div>`;
+    holes.forEach((h, i) => {
+      html += `<div class="mp-row" data-hole="${i}">
+        <input type="number" class="mp-hx" step="0.1" value="${h.x_mm}" aria-label="hole ${i + 1} x">
+        <input type="number" class="mp-hy" step="0.1" value="${h.y_mm}" aria-label="hole ${i + 1} y">
+        <input type="number" class="mp-hd" min="0.1" step="0.1" value="${h.diameter_mm}" aria-label="hole ${i + 1} diameter">
+        <button type="button" class="mp-hdel" title="Remove hole" aria-label="Remove hole ${i + 1}">✕</button></div>`;
+    });
+    html += `<div class="mp-row"><button type="button" class="mp-hadd">+ hole at mount</button></div>`;
+    if (g.rejected) html += `<div class="mp-bad">${_escHtml(g.rejected.message)}</div>`;
+    else if (g.bolted) html += `<div class="mp-note">${_escHtml(g.bolted.message)}</div>`;
+    else html += `<div class="mp-note">Validate to check the holes. Until they pass, the plate drops this piece as before.</div>`;
+  }
+  panel.innerHTML = html;
+
+  const chev = meta.querySelector(".tr-mount-chev");
+  const setOpen = (open) => {
+    panel.style.display = open ? "flex" : "none";
+    chev.style.transform = open ? "rotate(90deg)" : "none";
+    state._openMountRows = state._openMountRows || {};
+    state._openMountRows[a.id] = open;
+  };
+  setOpen(!!(state._openMountRows && state._openMountRows[a.id]));
+  row.addEventListener("click", (e) => {
+    if (e.target.closest(".tree-mount-panel")) return;
+    setOpen(panel.style.display === "none");
+  });
+  panel.addEventListener("click", (e) => e.stopPropagation());
+
+  const num = (sel) => { const el = panel.querySelector(sel); const v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : null; };
+  panel.querySelector(".mp-ground").addEventListener("change", (e) => {
+    pushHistory();
+    _setBoltedGround(a, e.target.value === "bolted");
+    delete state._mountProposals[a.id];
+    _mountChanged();
+  });
+  const sizeChange = () => {
+    if (!bolted) return;
+    pushHistory();
+    a.bolt_head_diameter_mm = num(".mp-head") || 0;
+    a.bolt_edge_mm = num(".mp-edge") ?? BOLT_EDGE_DEFAULT_MM;
+    _mountChanged();
+  };
+  for (const sel of [".mp-head", ".mp-edge"]) {
+    const el = panel.querySelector(sel);
+    if (el) el.addEventListener("change", sizeChange);
+  }
+  const sug = panel.querySelector(".mp-suggest");
+  if (sug) sug.addEventListener("click", async () => {
+    const form = {hole: num(".mp-hole"), head: num(".mp-head"), edge: num(".mp-edge"),
+                  count: parseInt(panel.querySelector(".mp-count").value, 10)};
+    if (!(form.head > 0)) { state._mountProposals[a.id] = {error: "Enter the bolt head or washer diameter first.", form}; renderRightPane(); return; }
+    sug.disabled = true; sug.textContent = "Checking…";
+    try { state._mountProposals[a.id] = {...await _suggestBoltHoles(a, form), form}; }
+    catch (err) { state._mountProposals[a.id] = {error: String(err.message || err), form}; }
+    renderRightPane();
+  });
+  const apply = panel.querySelector(".mp-apply");
+  if (apply) apply.addEventListener("click", () => {
+    // The explicit per-mount approval: only this click changes the assembly.
+    const p = state._mountProposals[a.id];
+    pushHistory();
+    _setBoltedGround(a, true);
+    a.bolt_holes = p.holes.map(h => ({...h}));
+    a.bolt_head_diameter_mm = p.form.head;
+    a.bolt_edge_mm = p.form.edge ?? BOLT_EDGE_DEFAULT_MM;
+    delete state._mountProposals[a.id];
+    _mountChanged();
+  });
+  panel.querySelectorAll("[data-hole]").forEach(rowEl => {
+    const i = parseInt(rowEl.getAttribute("data-hole"), 10);
+    const h = a.bolt_holes[i];
+    const set = (cls, key, min) => rowEl.querySelector(cls).addEventListener("change", (e) => {
+      const v = parseFloat(e.target.value);
+      if (!isFinite(v) || (min != null && v < min)) { e.target.value = h[key]; return; }
+      pushHistory(); h[key] = v; _mountChanged();
+    });
+    set(".mp-hx", "x_mm"); set(".mp-hy", "y_mm"); set(".mp-hd", "diameter_mm", 0.1);
+    rowEl.querySelector(".mp-hdel").addEventListener("click", () => {
+      pushHistory(); a.bolt_holes.splice(i, 1); _mountChanged();
+    });
+  });
+  const add = panel.querySelector(".mp-hadd");
+  if (add) add.addEventListener("click", () => {
+    pushHistory();
+    let n = a.bolt_holes.length + 1;
+    while (a.bolt_holes.some(h => h.id === `${a.id}_bolt_${n}`)) n++;
+    a.bolt_holes.push({id: `${a.id}_bolt_${n}`, x_mm: a.x_mm, y_mm: a.y_mm,
+                       diameter_mm: num(".mp-hole") || BOLT_HOLE_DEFAULT_MM});
+    _mountChanged();
   });
 
   wrap.appendChild(row);
