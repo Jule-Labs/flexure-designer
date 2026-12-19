@@ -8,7 +8,7 @@ const freeformProject = (() => {
   ];
   const sourceKinds = ["freeform", "stage", "studio", "interfaces", "sketch", "import", "example", "generated"];
   const checkNames = ["validation", "preview", "yield", "requirements", "drivetrain", "plateRatio",
-    "tuning", "tuningPlate", "interfaces"];
+    "tuning", "tuningPlate", "interfaces", "forceCurve"];
   let source = null;
   let history = {};
   let archived = {};

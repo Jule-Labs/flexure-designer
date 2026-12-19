@@ -108,6 +108,12 @@ See [CSV examples, checks and limitations](experiments/2026-12-14-switching-cycl
 
 [Open the legacy toggle](http://127.0.0.1:8078/builder#bistable) and toggle **2nd equilibrium**. The apex can rotate here. The default second equilibrium at 6.12 mm is unstable. To change the span or rise, open **Generate** and choose **Bistable** under **Synthesize from a goal**. See the [two-rise comparison](experiments/2026-12-14-bistable-equilibria.md) for the distinction between a peak and an unloaded position.
 
+### Trace the force against the input
+
+In Freeform, run **Validate**, then choose **Trace curve** under **FORCE · DISPLACEMENT** in the result card. The trace gives the input force at each step up to the declared stroke of the input anchor that the audit drives, or 1 mm when none is set. With several inputs, the card names the driven one; the others are left free. The output is unloaded. It uses the audit's beam model, mounts, pivots and material. An arc-length solver follows the path past a force maximum, so a snap, a flat-force band or a falling force shows up. **+** drives the input in the direction the audit uses, and **−** drives it the other way, for example towards a snap. The card shows a plot and a table and offers a CSV download. Script it with `POST /api/builder/force_curve` and `{"composition": …, "direction": 1, "n_points": 40}`.
+
+Each trace runs twice, the second time at half the step. The card warns if the peak force changes by more than 1 %, and reports the check as inconclusive if the half-step trace stops or ends before the peak. Near a force maximum the path can branch, and a coarse step can follow the other branch at both step sizes. On the [plywood switch](../examples/plywood-bistable-switch-3mm.flexure.json), driven down over 8 mm, 80 points give the 35.79 N peak and the 7.15 mm zero-force crossing that its check script reports. At 16 points both steps follow a branch with a 37.02 N peak. When the force falls, retrace with more points and compare. A zero-force point is a crossing, not a confirmed stable state. The trace models no contact, friction, hysteresis or plate effects.
+
 ## Tune an edited design
 
 [Try the slotted example with one link locked](http://127.0.0.1:8078/builder#tune-example). Click **Run tuning** to compare the original with a plate-guided proposal. Click a flexure on the map or in the list to lock or unlock it. Gold means fixed. **Apply changes** updates only the proposed thicknesses in one undoable step. Use **Save** to keep the result.
