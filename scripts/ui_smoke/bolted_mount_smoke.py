@@ -110,7 +110,7 @@ def main(base=BASE):
         assert m1["bolt_head_diameter_mm"] == 6
         expect(find.locator('#svg-canvas .bolt-hole[data-bolt-of="mount_1"]')).to_have_count(2)
         find.evaluate("runValidate()")
-        expect(card).to_contain_text("✓ manufacturable")
+        expect(card).to_contain_text("✓ manufacturing-ready")
         expect(card).to_contain_text("grounded on a bolted island")
         before = m1["bolt_holes"][0]
         find.evaluate("""() => { const a = state.composition.anchors.find(x => x.id === "mount_1");

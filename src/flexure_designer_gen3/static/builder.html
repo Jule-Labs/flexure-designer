@@ -8796,7 +8796,7 @@ async function runForceCurve() {
 
 // The manufacturing row of the card. The status word above it is the mechanical result; only a
 // design that passes both gets "manufacturing-ready" (issue #40).
-function _manufacturabilityHtml(audit, nameOf) {
+function _manufacturabilityHtml(audit, nameOf, mountIds = []) {
   const mfg = audit.manufacturability_gate;
   const failures = Array.isArray(mfg.failures) ? mfg.failures : [];
   const process = PROCESS_NAMES[mfg.process] || mfg.process || "process";
@@ -8821,6 +8821,18 @@ function _manufacturabilityHtml(audit, nameOf) {
     html += `<button type="button" class="vcard-mfg-overlay-btn" onclick="showManufacturabilityOverlay()">view overlay ▸</button>`;
   } else if (failures.length) {
     html += `<div class="vcard-mfg-note">advisory: ${Array.from(new Set(failures.map(f => f.check_id))).join(" · ")}</div>`;
+  }
+  // Issue #28: offer each interior mount the bolted-island conversion; it opens that
+  // mount's panel, where the user checks and applies it (nothing changes from here).
+  for (const f of failures) {
+    if (!f || !Array.isArray(f.offending_ids)) continue;
+    const id = f.offending_ids.find(x => mountIds.includes(x));
+    if (!id) continue;
+    if (f.check_id === "mount_tab_blocked") {
+      html += `<div class="vcard-mfg-note">${_escHtml(id)} is interior · <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">bolt it as an island? ▸</button></div>`;
+    } else if (f.check_id === "bolted_ground") {
+      html += `<div class="vcard-mfg-note">${_escHtml(f.message)} <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">mount ▸</button></div>`;
+    }
   }
   return html + `</div>`;
 }
@@ -9089,21 +9101,7 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
     html += _manufacturabilityHtml(audit, id => {
       const inst = state.composition.modules.find(m => m.instance_id === id);
       return (inst && _instDisplayName(inst)) || id;
-    });
-    const allFails = Array.isArray(mfg.failures) ? mfg.failures : [];
-    // Issue #28: offer each interior mount the bolted-island conversion; it opens that
-    // mount's panel, where the user checks and applies it (nothing changes from here).
-    const mountIds = (state.composition.anchors || []).filter(a => a.role === "mount").map(a => a.id);
-    for (const f of allFails) {
-      if (!f || !Array.isArray(f.offending_ids)) continue;
-      const id = f.offending_ids.find(x => mountIds.includes(x));
-      if (!id) continue;
-      if (f.check_id === "mount_tab_blocked") {
-        html += `<div class="vcard-mfg-note">${_escHtml(id)} is interior · <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">bolt it as an island? ▸</button></div>`;
-      } else if (f.check_id === "bolted_ground") {
-        html += `<div class="vcard-mfg-note">${_escHtml(f.message)} <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">mount ▸</button></div>`;
-      }
-    }
+    }, (state.composition.anchors || []).filter(a => a.role === "mount").map(a => a.id));
   }
 
   // === Note ===
