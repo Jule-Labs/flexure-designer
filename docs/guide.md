@@ -226,7 +226,7 @@ The indexer uses `{"family": …, "brief": {…}, "geometry": {…}}`, the same 
 
 ## Use with an AI assistant (MCP)
 
-`flexure-designer mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio. An assistant such as Claude Code can then run the Point design search, verification and export and the indexer beam check for you. The server calls the routes above inside its own process, so no `serve` process is needed and the results match the workspaces. Install the optional extra, then register the server from the project directory:
+`flexure-designer mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio. An assistant such as Claude Code can then run the Point design search, verification and export, the indexer beam check, the Moving stage search and plate cross-check, and Freeform validation for you. The server calls the routes above inside its own process, so no `serve` process is needed and the results match the workspaces. Install the optional extra, then register the server from the project directory:
 
 ```sh
 uv sync --locked --extra mcp
@@ -235,20 +235,27 @@ claude mcp add flexure -- uv run --directory "$PWD" --extra mcp flexure-designer
 
 | Tool | Route |
 |---|---|
-| `list_families`, `describe_brief` | Kinds, materials, processes and every brief field with its unit and limits |
+| `list_families`, `describe_brief` | Kinds, materials, processes and every brief and stage field with its unit and limits |
 | `search_point_design(brief)` | `/api/studio/search` |
 | `verify_point_design(brief, size)` | `/api/studio/verify`, with progress notifications |
 | `export_plate(brief, size, format, path)` | `/api/studio/export/{svg,dxf}`; writes the file |
 | `check_indexer(family, brief, geometry)` | `/api/builder/indexer` |
+| `moving_stage_plan(spec)` | `/api/stage/plan` |
+| `moving_stage_search(spec)` | `/api/stage/search`, with progress notifications |
+| `moving_stage_check(spec, id)` | `/api/stage/check`, with progress notifications |
+| `freeform_example(example_id)` | `/api/builder/examples` |
+| `validate_freeform(composition, process)` | `/api/builder/validate`, `/precision` and `/buckling`, as the builder's **Validate** |
 | `model_limits()` | The Model limits section below |
 
 The guide and its Model limits are also available as the resources `flexure://docs/guide` and `flexure://docs/model-limits`.
 
-- Each result has a `validation` entry with the tier (**Beam estimate**, **Simulation**, **Beam check** or **Reference**), the status and the workspace label, and a `caveat` that results must be confirmed before cutting.
+- Each result has a `validation` entry with the tier (**Beam estimate**, **Simulation**, **Beam check**, **Plate cross-check**, **Coupled beam audit**, **Linear precision** or **Reference**), the status and the workspace label, and a `caveat` that results must be confirmed before cutting.
 - Export follows the rule above: it succeeds only after the exact same brief and size passed verification in the same MCP server process. Otherwise the tool returns the 409 message. Use an absolute `path`. The tool will not overwrite a file unless `overwrite` is true.
 - Invalid briefs return the route's 422 message, which names the field.
 - Results omit the drawing data used by the workspaces: the outline path, composition and motion frames. Open the saved brief in Point design to inspect the geometry.
-- The indexer tool runs the beam check only. Run the plate check on both meshes in the Force & travel workspace. Moving stages and Freeform are not yet available through MCP.
+- The indexer tool runs the beam check only. Run the plate check on both meshes in the Force & travel workspace.
+- A Moving stage candidate `id` works only with the exact settings of the search that returned it, in the same MCP server process. Otherwise the check returns the 409 "Regenerate the stage" message. The slotted stock plate, its optimisation and the drawings stay in the Moving stage workspace.
+- `validate_freeform` reports the builder's Validation card word (**Verified**, **Precision**, **Placement only**, **Invalid** or **Unchecked**). The modal and coupled-drive checks, the plate ratio and the force curve stay in the builder.
 
 ## Model limits
 

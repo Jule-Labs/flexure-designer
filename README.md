@@ -37,7 +37,7 @@ Save editable projects as `.flexure.json` files. Supported workflows export nomi
 
 ## Use with an AI assistant (MCP)
 
-`flexure-designer mcp` lets an MCP client such as Claude Code search, verify and export point designs and run the indexer beam check with the local solver. Run these commands from the project directory:
+`flexure-designer mcp` lets an MCP client such as Claude Code search, verify and export point designs, run the indexer beam check, search and plate-check moving stages, and validate Freeform compositions with the local solver. Run these commands from the project directory:
 
 ```sh
 uv sync --locked --extra mcp
