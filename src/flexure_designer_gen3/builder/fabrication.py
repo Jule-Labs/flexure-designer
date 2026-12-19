@@ -1322,8 +1322,9 @@ def _check_bolt_holes(anchor, ground, moving, slot_width, frame_hole_discs) -> l
     Checks, per hole: a finite position and positive diameter; at least ``bolt_edge_mm`` of
     island material all round the hole (edge distance, and the hole stays out of the slots
     and the moving members); the head or washer disc at least one slot width from every
-    moving member at rest, the same clearance the slots give; no overlap with another bolt
-    hole or a frame hole (with the same ligament).
+    moving member at rest, the same clearance the slots give; no contact with a frame hole
+    (with the same ligament). The spacing between bolt holes is checked for the whole plate
+    piece in ``_check_bolt_hole_spacing``, because several mounts can share one piece.
     """
     import math
 
@@ -1343,7 +1344,6 @@ def _check_bolt_holes(anchor, ground, moving, slot_width, frame_hole_discs) -> l
     if ground.is_empty:
         reasons.append("there is no ground material around the mount, only moving parts")
         return reasons
-    discs = []
     for h in anchor.bolt_holes:
         if not (all(math.isfinite(v) for v in (h.x_mm, h.y_mm, h.diameter_mm))
                 and h.diameter_mm > 0):
@@ -1362,14 +1362,50 @@ def _check_bolt_holes(anchor, ground, moving, slot_width, frame_hole_discs) -> l
                 reasons.append(f"hole {h.id!r}: a Ø{head:g} mm head or washer comes "
                                f"{max(gap, 0.0):.2f} mm from a moving part; it needs the "
                                f"slot width, {slot_width:.2f} mm")
-        for other_id, other in discs:
-            if disc.distance(other) < edge - 1e-9:
-                reasons.append(f"holes {other_id!r} and {h.id!r} are closer than {edge:g} mm")
         for fd in frame_hole_discs:
-            if disc.distance(fd) < edge - 1e-9:
+            gap = disc.distance(fd)
+            if gap <= 1e-9:
+                reasons.append(f"hole {h.id!r} overlaps or touches a frame mounting hole")
+            elif gap < edge - 1e-9:
                 reasons.append(f"hole {h.id!r} is closer than {edge:g} mm to a frame mounting hole")
-        discs.append((h.id, disc))
     return reasons
+
+
+def _check_bolt_hole_spacing(items) -> None:
+    """Check every pair of bolt holes on one plate piece, also holes of different mounts.
+
+    ``items`` holds the ``(anchor, entry)`` pairs of the bolted mounts on that piece. The gap
+    is the centre distance minus both radii, so it is negative when the holes overlap. It must
+    be at least the larger ``bolt_edge_mm`` of the two mounts, and more than zero even when
+    that is zero. A failing pair is added to the reasons of both mounts. Values that are not
+    usable numbers are skipped: ``_check_bolt_holes`` has already rejected them.
+    """
+    import math
+
+    holes = [(a, e, h) for a, e in items
+             if math.isfinite(a.bolt_edge_mm) and a.bolt_edge_mm >= 0
+             for h in a.bolt_holes
+             if all(math.isfinite(v) for v in (h.x_mm, h.y_mm, h.diameter_mm))
+             and h.diameter_mm > 0]
+    for j, (a2, e2, h2) in enumerate(holes):
+        for a1, e1, h1 in holes[:j]:
+            edge = max(a1.bolt_edge_mm, a2.bolt_edge_mm)
+            gap = (math.hypot(h2.x_mm - h1.x_mm, h2.y_mm - h1.y_mm)
+                   - (h1.diameter_mm + h2.diameter_mm) / 2.0)
+            if gap > 1e-9 and gap >= edge - 1e-9:
+                continue
+            pair = f"holes {h1.id!r} ({a1.id}) and {h2.id!r} ({a2.id})"
+            if gap < -1e-9:
+                reason = f"{pair} overlap: the gap between them is {gap:.2f} mm"
+            elif gap <= 1e-9:
+                reason = f"{pair} touch: the gap between them is 0.00 mm"
+            else:
+                reason = f"{pair} are too close: the gap between them is {gap:.2f} mm"
+            need = f"at least {edge:g} mm" if edge > 0 else "more than 0 mm"
+            reason += f"; it must be {need}"
+            e1["reasons"].append(reason)
+            if e2 is not e1:
+                e2["reasons"].append(reason)
 
 
 def _bolted_ground_islands(comp, part, moving, slot_width, bolted, frame_hole_discs, all_mounts):
@@ -1378,7 +1414,7 @@ def _bolted_ground_islands(comp, part, moving, slot_width, bolted, frame_hole_di
     Returns ``(part, entries, keep_points)``: the plate with the accepted holes cut, one
     report entry per bolted mount, and a point inside each accepted island so the caller
     keeps that piece instead of dropping it. A piece holding several bolted mounts is kept
-    only when all of them pass.
+    only when all of them pass and all their holes are far enough from each other.
     """
     from shapely.geometry import Point
     from shapely.ops import unary_union
@@ -1417,6 +1453,7 @@ def _bolted_ground_islands(comp, part, moving, slot_width, bolted, frame_hole_di
     holes = []
     keep_points = []
     for idx, items in by_piece.items():
+        _check_bolt_hole_spacing(items)
         if all(not e["reasons"] for _a, e in items):
             piece_holes = [Point(h.x_mm, h.y_mm).buffer(h.diameter_mm / 2.0, quad_segs=32)
                            for a, _e in items for h in a.bolt_holes]

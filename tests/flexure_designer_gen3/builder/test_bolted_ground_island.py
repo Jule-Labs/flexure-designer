@@ -225,7 +225,7 @@ def test_overlapping_holes_are_rejected(good_holes):
     h = good_holes[0]
     twin = replace(h, id="twin", x_mm=h.x_mm + 1.0)
     reasons = _rejected(_post(m1=_bolted((h, twin))))
-    assert any("closer than" in r for r in reasons)
+    assert any("twin" in r and "overlap" in r and "-2.20 mm" in r for r in reasons)
 
 
 def test_one_failing_mount_rejects_the_shared_island(good_holes):
@@ -234,6 +234,56 @@ def test_one_failing_mount_rejects_the_shared_island(good_holes):
     assert {e["anchor_id"]: e["status"] for e in report["ground_islands"]} == {
         "mount_1": "rejected", "mount_2": "rejected"}
     assert any("another bolted mount" in r for r in _island(report)["reasons"])
+
+
+# --- holes of different mounts on one island ------------------------------------------------
+
+def _pair_reasons(reasons):
+    return [r for r in reasons if r.startswith("holes ")]
+
+
+@pytest.mark.parametrize("edge", [DEFAULT_BOLT_EDGE_MM, 0.0])
+def test_overlapping_holes_of_two_mounts_reject_the_shared_island(good_holes, edge):
+    second = [replace(h, id="second" + h.id, x_mm=h.x_mm - 0.1) for h in good_holes]
+    comp = _post(m1=_bolted(good_holes, edge=edge), m2=_bolted(second, edge=edge))
+    for anchor_id in ("mount_1", "mount_2"):
+        pairs = _pair_reasons(_rejected(comp, anchor_id))
+        for h in good_holes:
+            # Centres 0.1 mm apart, two 1.6 mm radii: the gap is 0.1 - 3.2 = -3.1 mm.
+            assert any(repr(h.id) in r and repr("second" + h.id) in r and "-3.10 mm" in r
+                       for r in pairs), pairs
+
+
+def test_well_spaced_holes_of_two_mounts_share_the_island(good_holes):
+    a, b = good_holes
+    comp = _post(m1=_bolted([a]), m2=_bolted([b]))
+    plate, report = refine_slot_plate(comp, process=PROCESS)
+    for anchor_id in ("mount_1", "mount_2"):
+        isl = _island(report, anchor_id)
+        assert isl["status"] == "bolted" and isl["reasons"] == []
+    assert plate.geom_type == "MultiPolygon" and len(plate.geoms) == 2
+    for h in (a, b):
+        assert not plate.contains(Point(h.x_mm, h.y_mm))
+    res = gate_manufacturability(comp, process=PROCESS, make_overlay=False)
+    assert res.passed, [f.to_dict() for f in res.failures]
+
+
+def test_two_mounts_use_the_larger_edge_distance(good_holes):
+    h = good_holes[0]
+    near = replace(h, id="near", y_mm=h.y_mm + (1.0 if h.y_mm < 60.0 else -1.0) * (3.2 + 1.0))
+    # 1 mm of material between the holes: enough for mount_2 (0.5 mm), not for mount_1 (2.4 mm).
+    comp = _post(m1=_bolted([h]), m2=_bolted([near], edge=0.5))
+    for anchor_id in ("mount_1", "mount_2"):
+        pairs = _pair_reasons(_rejected(comp, anchor_id))
+        assert len(pairs) == 1 and "1.00 mm" in pairs[0] and "2.4 mm" in pairs[0], pairs
+
+
+@pytest.mark.parametrize("dx, gap", [(1.0, "-2.20 mm"), (3.2, "0.00 mm")])
+def test_overlapping_or_touching_holes_fail_at_zero_edge_distance(good_holes, dx, gap):
+    h = good_holes[0]
+    twin = replace(h, id="twin", x_mm=h.x_mm + dx)
+    pairs = _pair_reasons(_rejected(_post(m1=_bolted((h, twin), edge=0.0))))
+    assert len(pairs) == 1 and gap in pairs[0], pairs
 
 
 # --- server route --------------------------------------------------------------------------

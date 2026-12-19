@@ -140,7 +140,7 @@ The slot plate keeps the island, cut as a separate piece with its holes, only wh
 
 - the edge distance you set is solid island material all round the hole, away from slots and moving parts;
 - the head or washer stays at least one slot width from every moving part at rest, the clearance the slots give;
-- holes keep the edge distance from each other and from the frame holes.
+- holes keep the edge distance from each other and from the frame holes. This includes the holes of other bolted mounts on the same island, where the larger of the two edge distances counts. Holes that overlap or touch always fail, also with an edge distance of 0.
 
 Otherwise the plate drops the piece as before. The gate keeps `dropped_piece` and adds `bolted_ground` with the failed checks. An accepted island is an advisory `bolted_ground` note. The suggestion needs ground material near the mount. Blade roots that meet at a single point leave none. Script it with `POST /api/builder/bolted_island/suggest` and `{"composition": …, "anchor_id": "mount_1", "process": "laser", "head_diameter_mm": …}`. The defaults are a 3.2 mm hole, as the frame holes, and an edge distance of 2.4 mm, the ligament of those holes in the 8 mm frame band. They are not a fastener rule. Use the values of your bolt, washer and sheet.
 
