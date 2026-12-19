@@ -156,6 +156,27 @@ The definition is saved with the project. Its id includes a hash of the values, 
 
 Put the returned `definition` in the composition's `user_materials` list and its `id` in each flexure's `parameters.material`. In Python, use `user_material` from `flexure_designer_gen3.builder.user_materials`. Point design, the linked-stage tuner and the MCP server do not accept user-supplied materials.
 
+### Plywood (experimental)
+
+**Birch plywood 4 mm, 3-ply (experimental)** in the **Material** list is a first estimate for in-plane motion, force and stress. It treats the sheet as one isotropic material with the modulus along the face grain. The values come from the *Handbook of Finnish Plywood* (Finnish Forest Industries Federation, 2002):
+
+| Property | Value | Status and source |
+|---|---|---|
+| Young's modulus, along the face grain | 10,694 MPa | Published mean, tension and compression, Table 3-2, p. 19 |
+| Stress limit, along the face grain | 31.8 MPa | Published characteristic compression strength, Table 3-2, p. 19. Not a design value |
+| Density | 680 kg/m³ | Published mean, Table 3-1, p. 18 |
+| Panel shear modulus | 620 MPa | Published mean, Table 3-7, p. 20. For reference only |
+| Poisson's ratio, fatigue | Unknown | No value is used |
+
+- **Stock.** The values belong to 3-ply sheet from 3.5 to 4.1 mm thick (Table 2-3, p. 16). Set the sheet thickness of each flexure to the measured value. The mean is 3.6 mm. With another thickness or ply count, the result warns that motion and force are extrapolated, and strength is not checked. Nothing is scaled. There are no values for 3 mm sheet.
+- **Face grain.** Every flexure is assumed to run along the face grain. The result gives the direction to cut the sheet. If the flexures run in more than one direction, as in a crossed pivot, they cannot all follow the grain, and strength is not checked.
+- **Shear and out of plane.** The beam model leaves out shear deflection, which matters more in plywood than in metal. The 3D out-of-plane, plate ratio, plate modal and coupling checks are unavailable.
+- **Life.** No fatigue life or margin is given. Creep and moisture changes are not modelled.
+
+A plywood design is never **verified**. The status stays **unchecked**, also when the stress is below the limit. No plywood part has been measured against this model.
+
+For another plywood, choose **Define…** and enter the ply count that the values belong to and the ply count of your sheet. Poisson's ratio is refused for plywood.
+
 ## Tune an edited design
 
 [Try the slotted example with one link locked](http://127.0.0.1:8078/builder#tune-example). Click **Run tuning** to compare the original with a plate-guided proposal. Click a flexure on the map or in the list to lock or unlock it. Gold means fixed. **Apply changes** updates only the proposed thicknesses in one undoable step. Use **Save** to keep the result.

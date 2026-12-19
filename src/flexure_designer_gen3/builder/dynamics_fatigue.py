@@ -35,7 +35,11 @@ from flexure_designer_gen3.builder.materials import (
     modal_density,
     uses_user_material,
 )
-from flexure_designer_gen3.builder.user_materials import used_materials
+from flexure_designer_gen3.builder.plywood import (
+    material_reports,
+    plywood_materials,
+    stock_problems,
+)
 from flexure_designer_gen3.modal import first_mode_hz
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
@@ -70,7 +74,7 @@ def _resolve_fatigue_material(
     """
     if uses_user_material(comp):
         name = dominant_material(comp)
-        return name, material_props(name).yield_mpa, None
+        return name, None if stock_problems(comp) else material_props(name).yield_mpa, None
     try:
         name = dominant_material(comp)
         mat = material_props(name)
@@ -170,8 +174,8 @@ def fatigue_life_cycles(
     sm = sp * (1.0 + cycle_ratio_R) / 2.0
     out["alt_stress_mpa"], out["mean_stress_mpa"] = sa, sm
     if endurance_mpa is None or yield_mpa is None:
-        out["note"] = ("fatigue life unavailable: no supported life model for a "
-                       "user-supplied material")
+        out["note"] = "fatigue life unavailable: no supported life model for " + (
+            "plywood" if plywood_materials(comp) else "a user-supplied material")
         return out
     # Soderberg mean-stress correction → equivalent fully-reversed alternating stress.
     # Compressive/zero mean stress gets no penalty (conventional: σ_ar = σ_a).
@@ -246,9 +250,10 @@ def dynamics_fatigue_report(
         "rated_input_stroke_mm": rated_stroke_mm,
         "checks": checks,
         # User-supplied materials with their sources (issue #45).
-        "user_materials": [m.report() for m in used_materials(comp)],
+        "user_materials": material_reports(comp),
         "fidelity": (
-            "linear modal with user-supplied material values; no fatigue-life estimate"
+            ("EXPERIMENTAL isotropic plywood approximation; " if plywood_materials(comp) else "")
+            + "linear modal with user-supplied material values; no fatigue-life estimate"
             if uses_user_material(comp) else
             "linear modal + material-registry S-N estimate (Soderberg); NOT measured"),
         "material": {

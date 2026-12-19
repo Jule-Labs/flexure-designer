@@ -212,8 +212,10 @@ def tolerance_analysis(
         strength = _stress_ceiling_mpa(comp)
         if strength is None:
             out["spec"] = spec
-            out["note"] = ("strength unavailable: the user-supplied material has no yield "
-                           "stress or strain limit")
+            from flexure_designer_gen3.builder.plywood import stock_problems  # noqa: PLC0415
+            out["note"] = "strength unavailable: " + (
+                " ".join(stock_problems(comp))
+                or "the user-supplied material has no yield stress or strain limit")
             return out
         target = spec.get("max_stress_mpa")
         spec["max_stress_mpa"] = strength if target is None else min(target, strength)

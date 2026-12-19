@@ -1,6 +1,7 @@
 "use strict";
 
-// Material choice and user-supplied materials in Freeform (issue #45, stage 1).
+// Material choice and user-supplied materials in Freeform (issue #45), and the
+// experimental plywood stocks.
 // The server checks a definition and gives it an id. The definition is then stored in
 // state.composition.user_materials, so it is saved with the design.
 const freeformMaterial = (() => {
@@ -10,8 +11,11 @@ const freeformMaterial = (() => {
     ["strength", "", "", "Needed for a verified design"],
     ["density_kg_m3", "Density", "kg/m³", "Needed for natural frequencies"],
     ["fatigue_mpa", "Fatigue stress amplitude", "MPa", "For reference only. Conditions are required"],
+    ["panel_shear_mpa", "Panel shear modulus", "MPa", "Plywood only, for reference"],
   ];
+  const plies = ["plies", "sheet_plies"];
   let registry = [];
+  let stocks = [];  // built-in plywood definitions (stage 2)
   let compliant = new Set();
 
   const usesMaterial = module => compliant.has(module.module_id) ||
@@ -54,9 +58,10 @@ const freeformMaterial = (() => {
     for (const key of ["stock", "note"]) if (values[key]?.trim()) body[key] = values[key].trim();
     const low = values.thickness_low, high = values.thickness_high;
     if (low !== "" || high !== "") body.thickness_mm = [Number(low || high), Number(high || low)];
+    for (const key of plies) if (values[key]) body[key] = Number(values[key]);
     for (const [key] of fields) {
       const p = values[key];
-      if (p.value === "") continue;
+      if (!p || p.value === "") continue;
       body[key === "strength" ? p.kind : key] = {
         value: Number(p.value), status: p.status,
         source: p.source.trim(), conditions: p.conditions.trim(),
@@ -69,20 +74,35 @@ const freeformMaterial = (() => {
     ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const labels = {E_mpa: "E (MPa)", nu: "ν", yield_mpa: "Yield (MPa)",
     strain_limit_percent: "Strain limit (%)", density_kg_m3: "Density (kg/m³)",
-    fatigue_mpa: "Fatigue (MPa), reference only"};
+    fatigue_mpa: "Fatigue (MPa), reference only",
+    panel_shear_mpa: "Panel shear modulus (MPa), reference only"};
+
+  const title = m => (m.experimental ? "Experimental plywood approximation: " : "User-supplied material: ") + m.name;
+  const suffix = m => m.plies ? " (experimental)" : " (user-supplied)";
+
+  // The part of a plywood result that must stay visible: status, mismatches and limits.
+  function plywoodHtml(materials) {
+    return (materials || []).filter(m => m.experimental).map(m =>
+      `<div class="plywood-limits" style="padding:8px 10px;font-size:11px;line-height:1.45"><strong>EXPERIMENTAL plywood approximation: ${escape(m.name)}</strong>` +
+      m.stock_problems.map(text => `<div class="vj-err">✕ ${escape(text)}</div>`).join("") +
+      (m.stock_problems.length ? `<div class="vj-err">Strength is not checked. Motion, force and frequency are extrapolated.</div>` : "") +
+      [...m.limitations, m.grain_direction].filter(Boolean).map(text => `<div>${escape(text)}</div>`).join("") +
+      "</div>").join("");
+  }
 
   // Sources and gaps of the user-supplied materials in a result, for the card and the report.
   function resultHtml(materials) {
     return (materials || []).map(m => {
-      let h = `<div class="user-material"><strong>User-supplied material: ${escape(m.name)}</strong>`;
-      const stock = [m.stock, m.thickness_mm && `${[...new Set(m.thickness_mm)].join("–")} mm sheet`]
+      let h = `<div class="user-material"><strong>${escape(title(m))}</strong>`;
+      const stock = [m.stock, m.thickness_mm && `${[...new Set(m.thickness_mm)].join("–")} mm sheet`,
+        m.plies && `values for ${m.plies} plies, sheet to be cut has ${m.sheet_plies}`]
         .filter(Boolean).join(" · ");
       if (stock) h += `<div>${escape(stock)}</div>`;
       h += "<table><tr><th>Property</th><th>Value</th><th>Status</th><th>Source and conditions</th></tr>";
       for (const [key, label] of Object.entries(labels)) {
         const p = m.properties[key];
         if (!p || p.value == null) continue;
-        h += `<tr><td>${label}</td><td>${escape(p.value)}</td><td>${escape(p.status)}</td>` +
+        h += `<tr><td>${m.experimental && key === "yield_mpa" ? "Stress limit (MPa)" : label}</td><td>${escape(p.value)}</td><td>${escape(p.status)}</td>` +
           `<td>${escape([p.source, p.conditions].filter(Boolean).join(". "))}</td></tr>`;
       }
       h += "</table>";
@@ -103,7 +123,10 @@ const freeformMaterial = (() => {
     const options = [];
     if (ids.length > 1) options.push(new Option("Mixed: " + ids.length + " materials", "", true, true));
     for (const m of registry) options.push(new Option(m.id, m.id));
-    for (const m of project()) options.push(new Option(m.name + " (user-supplied)", m.id));
+    for (const m of project()) options.push(new Option(m.name + suffix(m), m.id));
+    for (const m of stocks) {
+      if (!project().some(p => p.id === m.id)) options.push(new Option(m.name + suffix(m), m.id));
+    }
     select.replaceChildren(...options);
     if (ids.length <= 1) select.value = ids[0] ?? "spring_steel";
     select.disabled = !ids.length;
@@ -111,6 +134,8 @@ const freeformMaterial = (() => {
     const user = project().find(m => m.id === select.value);
     const known = registry.find(m => m.id === select.value);
     el("material-summary").textContent = ids.length > 1 ? "Flexures use different materials. Choose one for all." :
+      user?.plies ? `Experimental. E ${user.E_mpa.value} MPa along the face grain, for ${user.plies}-ply sheet ` +
+        `of ${[...new Set(user.thickness_mm)].join("–")} mm. Set the sheet thickness of each flexure to match.` :
       user ? `User-supplied. E ${user.E_mpa.value} MPa, ${user.E_mpa.status}. Not checked by the designer.` :
       known ? `E ${known.E_mpa} MPa · yield ${known.yield_mpa} MPa` : "";
     el("material-edit").hidden = !user;
@@ -119,6 +144,10 @@ const freeformMaterial = (() => {
   function choose(id) {
     if (!id || used(state.composition.modules).join() === id) return;
     pushHistory();
+    const stock = stocks.find(m => m.id === id);
+    if (stock && !project().some(m => m.id === id)) {
+      state.composition.user_materials = [...project(), JSON.parse(JSON.stringify(stock))];
+    }
     assign(state.composition.modules, id);
     state.editJustHappened = true;
     _afterHistoryRestore();
@@ -144,7 +173,7 @@ const freeformMaterial = (() => {
     form.reset();
     el("user-material-error").textContent = "";
     if (existing) {
-      for (const key of ["name", "stock", "note"]) form.elements[key].value = existing[key] ?? "";
+      for (const key of ["name", "stock", "note", ...plies]) form.elements[key].value = existing[key] ?? "";
       const [low, high] = existing.thickness_mm ?? ["", ""];
       form.elements.thickness_low.value = low;
       form.elements.thickness_high.value = high;
@@ -161,7 +190,7 @@ const freeformMaterial = (() => {
   }
 
   function formValues(form) {
-    const values = Object.fromEntries(["name", "stock", "note", "thickness_low", "thickness_high"]
+    const values = Object.fromEntries(["name", "stock", "note", "thickness_low", "thickness_high", ...plies]
       .map(key => [key, form.elements[key].value]));
     for (const box of form.querySelectorAll("[data-key]")) {
       values[box.dataset.key] = Object.fromEntries([...box.querySelectorAll("[data-part]")]
@@ -205,6 +234,7 @@ const freeformMaterial = (() => {
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       registry = data.materials;
+      stocks = data.plywood_stocks || [];
       compliant = new Set(data.compliant_module_ids);
     } catch (e) {
       console.warn("Failed to load materials:", e);
@@ -212,6 +242,6 @@ const freeformMaterial = (() => {
     refresh();
   }
 
-  return {init, refresh, adopt, inherit, used, assign, definition, resultHtml,
+  return {init, refresh, adopt, inherit, used, assign, definition, resultHtml, plywoodHtml,
     setCompliant: ids => { compliant = new Set(ids); }};
 })();

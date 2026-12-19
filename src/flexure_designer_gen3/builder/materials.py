@@ -186,6 +186,10 @@ def user_plate_material(comp: Composition):
         composition_sheet_thickness_mm,
     )
     props = material_props(composition_sheet_material(comp))
+    from flexure_designer_gen3.builder.plywood import plywood_materials
+    if plywood_materials(comp):
+        raise ValueError("the plate model is isotropic, and the shear stiffness of plywood does "
+                         "not fit it")
     if props.nu is None:
         raise ValueError("no Poisson's ratio was given for the user-supplied material")
     return PlaneStressMaterial(young_modulus_gpa=props.E_mpa / 1000, poisson_ratio=props.nu,
