@@ -1145,8 +1145,8 @@
   button:disabled { background: var(--border-default); color: var(--text-tertiary); cursor: not-allowed; }
 
   /* slim status strip: input group (slider) on the left, readouts on the right */
-  /* Sized by its content and wraps inside itself, so it never runs under the readouts. */
-  #slider-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 320px; flex: 0 1 auto; }
+  /* Grows up to its content width and wraps inside itself, so it never runs under the readouts. */
+  #slider-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 320px; flex: 1 1 540px; max-width: max-content; }
   #bottom-bar > .strip-vsep { display: none; } /* would sit alone on a line when the strip wraps */
   @media (min-width: 701px) { #app:has(.piezo-active) { grid-template-rows: auto minmax(0, 1fr) auto; } }
   #bottom-bar:has(.piezo-active) { padding-block: 7px; flex-wrap: wrap; }
