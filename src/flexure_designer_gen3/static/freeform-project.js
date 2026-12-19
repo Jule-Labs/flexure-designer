@@ -15,7 +15,8 @@ const freeformProject = (() => {
   const checked = new Map();
   const copy = value => JSON.parse(JSON.stringify(value));
   const object = value => !!value && typeof value === "object" && !Array.isArray(value);
-  const validId = value => typeof value === "string" && value.length > 0 && !/[^\w.:-]/.test(value) &&
+  // Keep equal to composition.ID_PATTERN.
+  const validId = value => typeof value === "string" && /^[\w.:-]{1,128}$/.test(value) &&
     !Object.hasOwn(Object.prototype, value);
   const xy = value => [value.x_mm, value.y_mm].every(Number.isFinite);
 
@@ -64,6 +65,26 @@ const freeformProject = (() => {
       optionalList("user_materials", material => object(material) && validId(material.id) &&
         typeof material.name === "string" && object(material.E_mpa));
     if (!acceptable) throw new Error("The project contains an invalid Freeform composition.");
+  }
+
+  // A design file or a transfer from another workspace. Its ids go into the page and into
+  // requests, so only plain tokens are accepted. Name the first bad one: the user can fix it.
+  function checkImport(comp) {
+    const list = value => Array.isArray(value) ? value.filter(object) : [];
+    const ids = [
+      ...list(comp?.modules).flatMap(m => [["module id", m.instance_id], ["module type", m.module_id],
+        ...list(m.extra_snap_points).map(point => ["snap point id", point.id])]),
+      ...list(comp?.anchors).flatMap(a => [["anchor id", a.id],
+        ...list(a.bolt_holes).map(hole => ["bolt hole id", hole.id])]),
+      ...list(comp?.groups).map(group => ["group id", group.id]),
+      ...list(comp?.mounting_holes).map(hole => ["mounting hole id", hole.id]),
+    ];
+    const bad = ids.find(([, id]) => !validId(id));
+    if (bad) {
+      throw new Error(`${bad[0]} ${String(JSON.stringify(bad[1])).slice(0, 60)} is not allowed. ` +
+        "Use up to 128 letters, digits and the characters _ . : -");
+    }
+    checkComposition({...comp, envelope: comp?.envelope ?? state.composition.envelope, anchors: comp?.anchors ?? []});
   }
 
   function checkReference(reference) {
@@ -343,5 +364,5 @@ const freeformProject = (() => {
     flexureWorkspace.registerProject({capture, restore, describe, forkSource, setThickness, toggleLock, drawMap});
   }
 
-  return {register, rememberSource, reset, beamBrief, record, geometryKey, updateStatus, validationPayload};
+  return {register, checkImport, rememberSource, reset, beamBrief, record, geometryKey, updateStatus, validationPayload};
 })();
