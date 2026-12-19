@@ -204,6 +204,19 @@ def tolerance_analysis(
         derived.update(spec)
         derived.pop("_auto", None)             # don't leak the internal auto-derive marker
     spec = derived
+    # Issue #45: a user-supplied material's strength caps the stress requirement, so a
+    # target meant for steel cannot pass it. Without a strength there is no batch yield.
+    from flexure_designer_gen3.builder.materials import uses_user_material  # noqa: PLC0415
+    if uses_user_material(comp):
+        from flexure_designer_gen3.builder.audit import _stress_ceiling_mpa  # noqa: PLC0415
+        strength = _stress_ceiling_mpa(comp)
+        if strength is None:
+            out["spec"] = spec
+            out["note"] = ("strength unavailable: the user-supplied material has no yield "
+                           "stress or strain limit")
+            return out
+        target = spec.get("max_stress_mpa")
+        spec["max_stress_mpa"] = strength if target is None else min(target, strength)
     out["spec"] = spec
 
     rng = np.random.default_rng(seed)

@@ -132,6 +132,30 @@ In Freeform, run **Validate**, then choose **Trace curve** under **FORCE · DISP
 
 Each trace runs twice, the second time at half the step. The card warns if the peak force changes by more than 1 %, and reports the check as inconclusive if the half-step trace stops or ends before the peak. Near a force maximum the path can branch, and a coarse step can follow the other branch at both step sizes. On the [plywood switch](../examples/plywood-bistable-switch-3mm.flexure.json), driven down over 8 mm, 80 points give the 35.79 N peak and the 7.15 mm zero-force crossing that its check script reports. At 16 points both steps follow a branch with a 37.02 N peak. When the force falls, retrace with more points and compare. A zero-force point is a crossing, not a confirmed stable state. The trace models no contact, friction, hysteresis or plate effects.
 
+## Use your own material in Freeform
+
+**Material** in the left panel sets the material of every flexure. Choose **Define…** to enter your own. Only Young's modulus is required. Give each value a status (**measured**, **published** or **estimated**) and a source. Leave a value empty if you do not know it. No value from another material replaces it.
+
+| Missing value | Result |
+|---|---|
+| Yield stress or strain limit | Motion, force and stress are solved. The design stays unchecked, and manufacturability is not run |
+| Poisson's ratio | No 3D out-of-plane, plate modal or coupling check |
+| Density | No natural frequencies |
+
+Strength is a yield stress, or a strain limit in percent. With a strain limit the stress limit is E × strain. A fatigue stress needs its conditions (cycles, stress ratio, specimen). It is shown for reference only, and no life or fatigue margin is calculated for a user-supplied material. Enter the sheet thickness that the values belong to, and the result warns when the design uses another thickness.
+
+**Validate** lists the values with their status and source under **User-supplied material**. The designer does not check them. The model is isotropic and linear elastic, so it does not cover grain, ply layup, creep or moisture.
+
+The definition is saved with the project. Its id includes a hash of the values, so **Edit…** makes a new material and leaves other designs unchanged. A file whose definition was edited by hand is refused. For a script, `POST /api/builder/materials` checks a definition and returns it with its id:
+
+```json
+{"name": "Test sheet",
+ "E_mpa": {"value": 10000, "status": "estimated", "source": "example only"},
+ "strain_limit_percent": {"value": 0.5, "status": "estimated", "source": "example only"}}
+```
+
+Put the returned `definition` in the composition's `user_materials` list and its `id` in each flexure's `parameters.material`. In Python, use `user_material` from `flexure_designer_gen3.builder.user_materials`. Point design, the linked-stage tuner and the MCP server do not accept user-supplied materials.
+
 ## Tune an edited design
 
 [Try the slotted example with one link locked](http://127.0.0.1:8078/builder#tune-example). Click **Run tuning** to compare the original with a plate-guided proposal. Click a flexure on the map or in the list to lock or unlock it. Gold means fixed. **Apply changes** updates only the proposed thicknesses in one undoable step. Use **Save** to keep the result.
