@@ -254,19 +254,21 @@ class Selection(Size):
 
 
 def fatigue_note(material_id: str) -> str | None:
-    """A result note when the material's fatigue value is missing, estimated or measured
-    only under stated conditions (issue #22). None for a published value or an older
-    entry without a per-property record. Point design does not check fatigue."""
+    """A result note when the material has no supported endurance value (issue #22), with
+    any reference data and its conditions. None for entries that have a value. Point
+    design does not check fatigue."""
     basis = MATERIALS[material_id].fatigue_basis()
-    if basis["status"] == "unavailable":
-        return "Fatigue is unavailable: there is no fatigue value for this material."
-    if basis["status"] == "estimated":
-        return (f"The material's fatigue strength, {basis['value_mpa']:g} MPa, is an estimate "
-                f"({basis['source']}; {basis['conditions']}). Fatigue is not checked.")
-    if basis["status"] == "measured":
-        return (f"The material's fatigue strength, {basis['value_mpa']:g} MPa, is test data "
-                f"({basis['conditions']}). Fatigue is not checked.")
-    return None
+    if basis["status"] != "unavailable":
+        return None
+    note = "Fatigue life is unavailable: this material has no supported endurance value."
+    reference = basis["reference"]
+    if reference is None:
+        return note
+    if reference["status"] == "estimated":
+        return (f"{note} For reference only: {reference['value_mpa']:g} MPa, an estimate "
+                f"({reference['source']}; {reference['conditions']}).")
+    return (f"{note} For reference only: {reference['value_mpa']:g} MPa, {reference['status']} "
+            f"({reference['conditions']}).")
 
 
 def _finite(value):

@@ -127,6 +127,9 @@ def fatigue_life_cycles(
     spring-steel constants — pass an explicit value to override the inferred material.
     Returns {peak_stress_mpa, alt_stress_mpa, mean_stress_mpa, equiv_reversed_mpa,
              cycles, infinite, note, material, yield_mpa, endurance_mpa}.
+    When the material has no supported endurance value and none is passed in, the stresses
+    are still returned, with ``cycles`` None, ``infinite`` False and a note. The entry's
+    reference data is in ``fatigue_basis`` and does not enter the calculation.
     """
     material_name, inferred_yield, inferred_endurance = _resolve_fatigue_material(comp)
     if yield_mpa is None:
@@ -140,9 +143,8 @@ def fatigue_life_cycles(
     if material_name in MATERIALS:
         # Issue #22: the registry's status, source and conditions for the fatigue value.
         out["fatigue_basis"] = MATERIALS[material_name].fatigue_basis()
-    if endurance_mpa is None:
-        out["note"] = f"fatigue unavailable: no fatigue value for {material_name}"
-        return out
+    no_life = (f"fatigue life unavailable: no supported endurance value for {material_name}"
+               if endurance_mpa is None else None)
     sp = peak_bending_stress_mpa(comp, rated_stroke_mm)
     if sp is None:
         out["note"] = "peak stress unavailable (no input / failed solve)"
@@ -160,11 +162,16 @@ def fatigue_life_cycles(
         denom = 1.0 - sm / yield_mpa
         if denom <= 0.0:
             out["equiv_reversed_mpa"] = float("inf")
-            out["cycles"] = 0.0
-            out["note"] = "mean stress ≥ yield — static failure regime"
+            out["cycles"] = None if no_life else 0.0
+            out["note"] = "; ".join(filter(None, (
+                no_life, "mean stress ≥ yield — static failure regime")))
             return out
         sar = sa / denom
     out["equiv_reversed_mpa"] = sar
+    if no_life:
+        # Issue #22: the stresses stand on their own; reference data gives no life.
+        out["note"] = no_life
+        return out
     if sar <= endurance_mpa:
         out["infinite"] = True
         out["note"] = "equivalent reversed stress ≤ endurance limit → effectively infinite life"

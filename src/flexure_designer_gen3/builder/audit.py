@@ -476,8 +476,9 @@ def _fatigue_ceiling_mpa(comp: Composition) -> float | None:
     carries a "material" param directly -- see _stress_ceiling_mpa.
 
     This is a reporting field only; fatigue verdict does NOT affect badge.
-    Issue #22: also None when any of those materials has no fatigue value, so
-    fatigue reads as unavailable instead of using the other materials' value.
+    Issue #22: also None when any of those materials has no supported endurance value
+    (a fatigue_reference does not count), so fatigue reads as unavailable instead of
+    using the other materials' value.
     """
     from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, MATERIALS
     fatigues: list[float] = []
