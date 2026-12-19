@@ -4,6 +4,8 @@ Flexure Designer helps you design planar compliant mechanisms, which move by ben
 
 **Version 0.1.0 · Jule Labs research preview**
 
+[Development roadmap](docs/roadmap.md) · [Open milestones](https://github.com/Jule-Labs/flexure-designer/milestones) · [How to contribute](CONTRIBUTING.md)
+
 ![The three-position indexer in the Freeform workspace](docs/images/indexer.png)
 
 ## Run locally
@@ -25,7 +27,7 @@ Open the [mechanism library](http://127.0.0.1:8078/studio#library) to preview ni
 
 To compare two guide layouts, choose **Parallel guide → Edit in Freeform → Project → Compare guide families**. Select a goal and click **Compare guides**. Open a proposal as a new copy to keep your current design intact. See [guide search limits and examples](docs/family-library.md#fixed-interface-guide-comparison).
 
-Try the [3 mm aluminum guide](examples/guide-6061-laser.flexure.json) with **Open brief** in Point design. See the [simulation results and width coupon](docs/experiments/2026-12-17-guide-stock.md) and [development roadmap](docs/roadmap-2026-12-17.md).
+Try the [3 mm aluminum guide](examples/guide-6061-laser.flexure.json) with **Open brief** in Point design. See the [simulation results and width coupon](docs/experiments/2026-12-17-guide-stock.md) and [original guide study plan](docs/roadmap-2026-12-17.md).
 
 - [Three-position indexer](http://127.0.0.1:8078/builder#indexer). Play the motion, then compare the open frame and closed S-curve to see how the frame affects the predicted rest positions.
 - [Folded 15:1 reducer](http://127.0.0.1:8078/studio?example=folded15). Explore a point design, run verification and inspect the cut outline.
