@@ -3753,7 +3753,7 @@ async function runSynthesize() {
     if (!data.synthesized || !data.composition) {
       // Honest fail-closed: no mechanism was produced (FACT-impossible / unsupported target).
       status.className = "gnr-status gnr-409";
-      status.innerHTML = "<b>No-go.</b> " + (data.headline || data.notes || "fail-closed");
+      status.innerHTML = "<b>No-go.</b> " + _escHtml(data.headline || data.notes || "fail-closed");
       return;
     }
     // Persist the result in this session's gallery (the synth-results-not-listed gap), then
@@ -3765,8 +3765,8 @@ async function runSynthesize() {
     const descEl = document.getElementById("example-description");
     if (descEl) {
       const vmark = data.method === "bistable" ? "Beam estimate" : data.verified ? "✓ verified" : "⚠ not certified";
-      descEl.innerHTML = "<span><b>" + data.headline + "</b> — " + vmark
-        + '. <span class="mono" style="opacity:.78;font-size:10px;">' + (data.method === "bistable" ? "Full snap clearance is unverified." : data.tier || "") + "</span></span>";
+      descEl.innerHTML = "<span><b>" + _escHtml(data.headline) + "</b> — " + vmark
+        + '. <span class="mono" style="opacity:.78;font-size:10px;">' + (data.method === "bistable" ? "Full snap clearance is unverified." : _escHtml(data.tier || "")) + "</span></span>";
       descEl.style.display = "block";
     }
     status.style.display = "none";
@@ -3817,8 +3817,8 @@ function _renderSynthResults() {
     const badge = res.method === "bistable" ? '<span class="src-badge">Beam model</span>' : res.verified
       ? '<span class="src-badge ok">✓ verified</span>'
       : '<span class="src-badge warn">⚠ uncertified</span>';
-    card.innerHTML = '<div class="src-head"><b>' + res.label + "</b>" + badge + "</div>"
-      + '<div class="src-tier">' + (res.tier || res.headline) + "</div>";
+    card.innerHTML = '<div class="src-head"><b>' + _escHtml(res.label) + "</b>" + badge + "</div>"
+      + '<div class="src-tier">' + _escHtml(res.tier || res.headline) + "</div>";
     card.addEventListener("click", () => {
       _loadCompositionIntoState(res.composition);
       freeformProject.rememberSource("generated", {generated: res});
@@ -3826,7 +3826,7 @@ function _renderSynthResults() {
       const descEl = document.getElementById("example-description");
       if (descEl) {
         const vmark = res.method === "bistable" ? "Beam model" : res.verified ? "✓ verified" : "⚠ not certified";
-        descEl.innerHTML = "<span><b>" + res.headline + "</b> — " + vmark + "</span>";
+        descEl.innerHTML = "<span><b>" + _escHtml(res.headline) + "</b> — " + vmark + "</span>";
         descEl.style.display = "block";
       }
     });
@@ -4737,6 +4737,7 @@ function _autoSeedAnchorsFromPorts(portPositions) {
  */
 function _buildParamRow(inst, p, val) {
   const instId = inst.instance_id;
+  const idAttr = _escAttr(instId);  // for the markup below
   const paramName = p.name;
   const pMin = Math.min(p.min, val), pMax = Math.max(p.max, val);
   const range = pMax - pMin;
@@ -4768,32 +4769,60 @@ function _buildParamRow(inst, p, val) {
   wrap.innerHTML = `
     <div class="param-header">
       <span class="param-label">${p.label || p.name}</span>
-      <span class="${valChipClass}" id="param-val-${instId}-${paramName}">${val.toFixed(2)} ${p.units}</span>
+      <span class="${valChipClass}" id="param-val-${idAttr}-${paramName}">${val.toFixed(2)} ${p.units}</span>
     </div>
     <div class="slider-num-row">
-      <div class="param-track-wrap" id="param-track-${instId}-${paramName}">
+      <div class="param-track-wrap" id="param-track-${idAttr}-${paramName}">
         <div class="pt-rail"></div>
-        <div class="pt-band" id="param-band-${instId}-${paramName}" style="left:${bandLeft}%;width:${bandWidth}%"></div>
+        <div class="pt-band" id="param-band-${idAttr}-${paramName}" style="left:${bandLeft}%;width:${bandWidth}%"></div>
         ${seedHtml}
-        <div class="pt-fill" id="param-fill-${instId}-${paramName}" style="width:${fillPct}%"></div>
-        <div class="pt-thumb" id="param-thumb-${instId}-${paramName}" style="left:${fillPct}%"></div>
-        <input type="range" id="param-range-${instId}-${paramName}"
+        <div class="pt-fill" id="param-fill-${idAttr}-${paramName}" style="width:${fillPct}%"></div>
+        <div class="pt-thumb" id="param-thumb-${idAttr}-${paramName}" style="left:${fillPct}%"></div>
+        <input type="range" id="param-range-${idAttr}-${paramName}"
                min="${pMin}" max="${pMax}" step="${step}" value="${val}"
-               aria-label="${p.label || p.name}"
-               oninput="updateParam('${instId}', '${paramName}', this.value)">
+               aria-label="${p.label || p.name}">
       </div>
-      <div class="${numboxClass}" id="param-numbox-${instId}-${paramName}">
-        <input class="num-input" type="number" id="param-num-${instId}-${paramName}"
+      <div class="${numboxClass}" id="param-numbox-${idAttr}-${paramName}">
+        <input class="num-input" type="number" id="param-num-${idAttr}-${paramName}"
                min="${pMin}" max="${pMax}" step="any" value="${val.toFixed(3)}"
-               aria-label="${p.label || p.name}"
-               oninput="updateParamFromInput('${instId}', '${paramName}', this.value)">
+               aria-label="${p.label || p.name}">
         <span class="num-unit">${p.units}</span>
-        <span class="num-badge" id="param-badge-${instId}-${paramName}">${bandChip}</span>
+        <span class="num-badge" id="param-badge-${idAttr}-${paramName}">${bandChip}</span>
       </div>
     </div>
     <div class="band-legend"><span class="sw"></span>${bandText}</div>
   `;
+  wrap.querySelector('input[type="range"]').addEventListener("input", e => updateParam(instId, paramName, e.target.value));
+  wrap.querySelector('input[type="number"]').addEventListener("input", e => updateParamFromInput(instId, paramName, e.target.value));
   return wrap;
+}
+
+/** Connect a rotation row (slider, number field, preset buttons) to one module. */
+function _bindRotationRow(row, instId) {
+  row.querySelector('input[type="range"]').addEventListener("input", e => updateRotation(instId, e.target.value));
+  row.querySelector('input[type="number"]').addEventListener("input", e => updateRotationFromInput(instId, e.target.value));
+  row.querySelectorAll("[data-rotate]").forEach(btn =>
+    btn.addEventListener("click", () => setRotation(instId, Number(btn.dataset.rotate))));
+}
+
+/** One editable extra snap point of a module, as a list item. */
+function _buildSnapPointItem(instId, sp) {
+  const li = document.createElement("li");
+  // Editable local coords: clicking by eye cannot make blade pairs
+  // parallel — typing exact values can (user request).
+  li.innerHTML = `
+    <span class="sp-id">${_escHtml(sp.id)}:</span>
+    <input class="sp-coord" type="number" step="0.5" value="${_escAttr(sp.local_x_mm)}" data-axis="local_x_mm"
+           aria-label="${_escAttr(sp.id)} local x mm" title="Local x (mm) in the module frame">
+    <input class="sp-coord" type="number" step="0.5" value="${_escAttr(sp.local_y_mm)}" data-axis="local_y_mm"
+           aria-label="${_escAttr(sp.id)} local y mm" title="Local y (mm) in the module frame">
+    <span class="sp-unit">mm</span>
+    <span class="remove-sp" title="Remove">✕</span>
+  `;
+  li.querySelectorAll("[data-axis]").forEach(input =>
+    input.addEventListener("change", () => updateExtraSnapPoint(instId, sp.id, input.dataset.axis, input.value)));
+  li.querySelector(".remove-sp").addEventListener("click", () => removeExtraSnapPoint(instId, sp.id));
+  return li;
 }
 
 function updateParam(instId, paramName, value) {
@@ -4927,7 +4956,7 @@ function _renderPlacedList() {
 
     const grpSummary = document.createElement("summary");
     grpSummary.style.cssText = `cursor:pointer;padding:5px 8px;list-style:none;display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:600;color:var(--text-primary);user-select:none;${isGrpSelected ? 'background:var(--surface-hover);border-radius:3px;' : ''}`;
-    grpSummary.innerHTML = `<span>&#9656; ${_escHtml(grp.label || grp.id)} (${grp.instance_ids.length})</span><span style="color:var(--error);cursor:pointer;font-size:11px;padding:0 4px;" data-ungroup="${grp.id}" title="Ungroup">&#x2715;</span>`;
+    grpSummary.innerHTML = `<span>&#9656; ${_escHtml(grp.label || grp.id)} (${grp.instance_ids.length})</span><span style="color:var(--error);cursor:pointer;font-size:11px;padding:0 4px;" data-ungroup="${_escAttr(grp.id)}" title="Ungroup">&#x2715;</span>`;
     grpSummary.addEventListener("click", (e) => {
       const ungroupTarget = e.target.closest("[data-ungroup]");
       if (ungroupTarget) { e.preventDefault(); e.stopPropagation(); ungroupGroup(ungroupTarget.dataset.ungroup); return; }
@@ -4946,7 +4975,7 @@ function _renderPlacedList() {
       li.style.cssText = "padding:4px 8px 4px 16px;border:none;border-bottom:1px solid var(--border-subtle);margin:0;font-size:11px;";
       if (mid === state.selectedInstanceId) li.style.background = "var(--surface-hover)";
       const displayName = _instDisplayName(m);
-      li.innerHTML = `<span>${_escHtml(displayName)}</span><span class="remove" data-id="${mid}">&#x2715;</span>`;
+      li.innerHTML = `<span>${_escHtml(displayName)}</span><span class="remove" data-id="${_escAttr(mid)}">&#x2715;</span>`;
       li.addEventListener("click", (e) => {
         if (e.target.classList.contains("remove")) { removeModule(mid); return; }
         state.selectedAnchorId = null;
@@ -4970,7 +4999,7 @@ function _renderPlacedList() {
     if (isSelected) li.className = "selected";
     const displayName = _instDisplayName(inst);
     li.innerHTML = `<span>${_escHtml(displayName)}</span>
-                    <span class="remove" data-id="${inst.instance_id}">&#x2715;</span>`;
+                    <span class="remove" data-id="${_escAttr(inst.instance_id)}">&#x2715;</span>`;
     li.addEventListener("click", (e) => {
       if (e.target.classList.contains("remove")) {
         removeModule(inst.instance_id);
@@ -4997,7 +5026,7 @@ function _renderPlacedList() {
     list.appendChild(anchorH);
     for (const a of state.composition.anchors) {
       const li = document.createElement("li");
-      li.innerHTML = `<span>${a.id} (${a.role})</span><span class="remove" data-id="${a.id}">&#x2715;</span>`;
+      li.innerHTML = `<span>${_escHtml(a.id)} (${_escHtml(a.role)})</span><span class="remove" data-id="${_escAttr(a.id)}">&#x2715;</span>`;
       li.querySelector(".remove").addEventListener("click", () => {
         pushHistory();
         state.composition.anchors = state.composition.anchors.filter(x => x.id !== a.id);
@@ -6037,7 +6066,7 @@ function startAnchorDrag(evt, anchor) {
   const svgRoot = document.getElementById("svg-canvas");
   svgRoot.querySelectorAll(".anchor.selected").forEach(el => el.classList.remove("selected"));
   svgRoot.querySelectorAll(".module-body.selected").forEach(el => el.classList.remove("selected"));
-  const cEl0 = svgRoot.querySelector(`[data-anchor-id="${anchor.id}"]`);
+  const cEl0 = svgRoot.querySelector(`[data-anchor-id="${CSS.escape(anchor.id)}"]`);
   if (cEl0) cEl0.classList.add("selected");
   renderRightPane();
   // History: snapshot pre-drag state; commit on end iff the anchor moved.
@@ -6048,7 +6077,7 @@ function startAnchorDrag(evt, anchor) {
     anchor,
     startCursor: cursor,
     startPos: { x_mm: anchor.x_mm, y_mm: anchor.y_mm },
-    cEl: svg.querySelector(`[data-anchor-id="${anchor.id}"]`),
+    cEl: svg.querySelector(`[data-anchor-id="${CSS.escape(anchor.id)}"]`),
   };
   window.addEventListener("mousemove", onAnchorDrag);
   window.addEventListener("mouseup", endAnchorDrag);
@@ -6854,7 +6883,7 @@ function startDrag(evt, inst) {
     memberInfo[mid] = {
       inst: m,
       startPos: { x_mm: m.x_mm, y_mm: m.y_mm },
-      gEl: svg.querySelector(`[data-instance-id="${mid}"]`),
+      gEl: svg.querySelector(`[data-instance-id="${CSS.escape(mid)}"]`),
     };
   }
 
@@ -6865,7 +6894,7 @@ function startDrag(evt, inst) {
     for (const aid of state.selectedAnchorIds) {
       const a = state.composition.anchors.find(x => x.id === aid);
       if (a) anchorInfo[aid] = { a, startPos: { x_mm: a.x_mm, y_mm: a.y_mm },
-                                 cEl: svg.querySelector(`[data-anchor-id="${aid}"]`) };
+                                 cEl: svg.querySelector(`[data-anchor-id="${CSS.escape(aid)}"]`) };
     }
   }
   dragState = {
@@ -6874,7 +6903,7 @@ function startDrag(evt, inst) {
     startCursor: cursor,
     startInst: { x_mm: inst.x_mm, y_mm: inst.y_mm },
     transformOffset: { dx: 0, dy: 0 },
-    gEl: svg.querySelector(`[data-instance-id="${inst.instance_id}"]`),
+    gEl: svg.querySelector(`[data-instance-id="${CSS.escape(inst.instance_id)}"]`),
     groupMemberIds,
     memberInfo,
   };
@@ -7476,13 +7505,14 @@ function renderRightPane() {
       grpDiv.innerHTML = `
         <div class="group-label-row" style="margin-bottom:6px;">
           <label style="font-size:var(--text-sm);color:var(--text-secondary);display:block;margin-bottom:3px;">Group name</label>
-          <input type="text" value="${_escAttr(selGrp.label || selGrp.id)}" style="width:100%;padding:4px 6px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);font-size:12px;background:var(--surface-sunken);color:var(--text-primary);"
-                 oninput="updateGroupLabel('${selGrp.id}', this.value)">
+          <input type="text" value="${_escAttr(selGrp.label || selGrp.id)}" style="width:100%;padding:4px 6px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);font-size:12px;background:var(--surface-sunken);color:var(--text-primary);">
         </div>
-        <button onclick="ungroupGroup('${selGrp.id}')" style="width:100%;background:var(--surface-2);color:var(--text-primary);border:1px solid var(--border-strong);padding:5px 10px;border-radius:var(--radius-sm);font-size:11px;cursor:pointer;">
+        <button type="button" style="width:100%;background:var(--surface-2);color:var(--text-primary);border:1px solid var(--border-strong);padding:5px 10px;border-radius:var(--radius-sm);font-size:11px;cursor:pointer;">
           Ungroup
         </button>
       `;
+      grpDiv.querySelector("input").addEventListener("input", e => updateGroupLabel(selGrp.id, e.target.value));
+      grpDiv.querySelector("button").addEventListener("click", () => ungroupGroup(selGrp.id));
       params.appendChild(grpDiv);
       // Show hint when no multi-select is active.
       if (multiIds.length === 0 || (multiIds.length === 1 && multiIds[0] === state.selectedInstanceId)) {
@@ -7548,9 +7578,9 @@ function renderRightPane() {
     const placeholderLabel = inst.instance_id;
     labelRow.innerHTML = `
       <label>Name</label>
-      <input type="text" placeholder="${placeholderLabel}" value="${_escAttr(inst.label || '')}"
-             oninput="updateLabel('${inst.instance_id}', this.value)">
+      <input type="text" placeholder="${_escAttr(placeholderLabel)}" value="${_escAttr(inst.label || '')}">
     `;
+    labelRow.querySelector("input").addEventListener("input", e => updateLabel(inst.instance_id, e.target.value));
     body.appendChild(labelRow);
 
     // Rotation control — Items 2+3: chip id + number input.
@@ -7558,24 +7588,19 @@ function renderRightPane() {
     rotRow.className = "param-row";
     const rotVal = inst.rotation_deg || 0;
     rotRow.innerHTML = `
-      <label>Rotation <span class="val" id="rot-val-${inst.instance_id}">${rotVal.toFixed(0)}°</span></label>
+      <label>Rotation <span class="val" id="rot-val-${_escAttr(inst.instance_id)}">${rotVal.toFixed(0)}°</span></label>
       <div class="slider-with-input">
-        <input type="range" id="rot-range-${inst.instance_id}" min="-180" max="180" step="1" value="${rotVal}"
-               oninput="updateRotation('${inst.instance_id}', this.value)">
-        <input type="number" id="rot-num-${inst.instance_id}" min="-180" max="180" step="1" value="${rotVal}"
-               oninput="updateRotationFromInput('${inst.instance_id}', this.value)">
+        <input type="range" id="rot-range-${_escAttr(inst.instance_id)}" min="-180" max="180" step="1" value="${rotVal}">
+        <input type="number" id="rot-num-${_escAttr(inst.instance_id)}" min="-180" max="180" step="1" value="${rotVal}">
       </div>
       <div style="display:flex;gap:4px;margin-top:3px;">
-        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;"
-                onclick="setRotation('${inst.instance_id}', 0)">0°</button>
-        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;"
-                onclick="setRotation('${inst.instance_id}', 90)">90°</button>
-        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;"
-                onclick="setRotation('${inst.instance_id}', 180)">180°</button>
-        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;"
-                onclick="setRotation('${inst.instance_id}', -90)">-90°</button>
+        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" data-rotate="0">0°</button>
+        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" data-rotate="90">90°</button>
+        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" data-rotate="180">180°</button>
+        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" data-rotate="-90">-90°</button>
       </div>
     `;
+    _bindRotationRow(rotRow, inst.instance_id);
     body.appendChild(rotRow);
 
     // Per-parameter rows — new custom track with validated-band zone + seed ticks + numbox.
@@ -7598,21 +7623,7 @@ function renderRightPane() {
       const spList = document.createElement("ul");
       spList.className = "snap-point-list";
       for (const sp of (inst.extra_snap_points || [])) {
-        const li = document.createElement("li");
-        // Editable local coords: clicking by eye cannot make blade pairs
-        // parallel — typing exact values can (user request).
-        li.innerHTML = `
-          <span class="sp-id">${sp.id}:</span>
-          <input class="sp-coord" type="number" step="0.5" value="${sp.local_x_mm}"
-                 aria-label="${sp.id} local x mm" title="Local x (mm) in the module frame"
-                 onchange="updateExtraSnapPoint('${inst.instance_id}', '${sp.id}', 'local_x_mm', this.value)">
-          <input class="sp-coord" type="number" step="0.5" value="${sp.local_y_mm}"
-                 aria-label="${sp.id} local y mm" title="Local y (mm) in the module frame"
-                 onchange="updateExtraSnapPoint('${inst.instance_id}', '${sp.id}', 'local_y_mm', this.value)">
-          <span class="sp-unit">mm</span>
-          <span class="remove-sp" title="Remove" onclick="removeExtraSnapPoint('${inst.instance_id}', '${sp.id}')">✕</span>
-        `;
-        spList.appendChild(li);
+        spList.appendChild(_buildSnapPointItem(inst.instance_id, sp));
       }
       if (!inst.extra_snap_points || inst.extra_snap_points.length === 0) {
         const empty = document.createElement("li");
@@ -7684,7 +7695,7 @@ async function runRobustness() {
     if (myEpoch !== _robustnessEpoch) return;   // a newer design was loaded/edited — discard
     freeformProject.record("yield", inputs, d, inputs.composition);
     if (!r.ok || !d.ok) {
-      out.innerHTML = '<span class="rb-note">' + ((d && d.note) ? d.note : "robustness unavailable") + "</span>";
+      out.innerHTML = '<span class="rb-note">' + _escHtml((d && d.note) ? d.note : "robustness unavailable") + "</span>";
       return;
     }
     const y = d.yield_frac * 100;
@@ -7711,7 +7722,7 @@ async function runRobustness() {
       + "</div>"
       + '<div class="rb-note">' + d.n_samples + " samples · " + d.fidelity + "</div>";
   } catch (e) {
-    out.innerHTML = '<span class="rb-note">error: ' + e + "</span>";
+    out.innerHTML = '<span class="rb-note">error: ' + _escHtml(e) + "</span>";
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -7818,7 +7829,7 @@ async function runRequirements() {
         const m = r.pass === null ? "na" : (r.pass ? "ok" : "bad");
         const mark = r.pass === null ? "·" : (r.pass ? "✓" : "✗");
         return '<div class="rq-row"><span class="rq-mark ' + m + '">' + mark + '</span>'
-          + '<span class="rq-name">' + r.name + '</span><span class="rq-val">' + r.val + "</span></div>";
+          + '<span class="rq-name">' + _escHtml(r.name) + '</span><span class="rq-val">' + _escHtml(r.val) + "</span></div>";
       }).join("")
       + '<div class="rq-export"><button class="rq-mini" onclick="exportRequirementsReport()">Export report ↗</button></div>'
       + freeformMaterial.plywoodHtml(dynR?.user_materials)
@@ -7826,7 +7837,7 @@ async function runRequirements() {
         ? '<div class="rb-note">linear-regime estimates with user-supplied material values. No fatigue-life estimate. Not a validated sign-off</div>'
         : '<div class="rb-note">linear-regime + standard-steel S-N estimates — not a validated sign-off</div>');
   } catch (e) {
-    if (myEpoch === _requirementsEpoch) out.innerHTML = '<span class="rb-note">error: ' + e + "</span>";
+    if (myEpoch === _requirementsEpoch) out.innerHTML = '<span class="rb-note">error: ' + _escHtml(e) + "</span>";
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -7951,12 +7962,12 @@ async function runDrivetrain() {
     if (myEpoch !== _drivetrainEpoch) return;     // superseded by a newer design/check
     freeformProject.record("drivetrain", body, r, body.composition);
     if (!r || !r.ok) {
-      out.innerHTML = '<span class="rb-note">' + ((r && r.note) ? String(r.note) : "drive-train check unavailable") + "</span>";
+      out.innerHTML = '<span class="rb-note">' + _escHtml((r && r.note) ? r.note : "drive-train check unavailable") + "</span>";
       return;
     }
     out.innerHTML = _renderDrivetrain(r);
   } catch (e) {
-    if (myEpoch === _drivetrainEpoch) out.innerHTML = '<span class="rb-note">error: ' + e + "</span>";
+    if (myEpoch === _drivetrainEpoch) out.innerHTML = '<span class="rb-note">error: ' + _escHtml(e) + "</span>";
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -8642,7 +8653,7 @@ function _plateSectionHtml() {
   } else {
     const r = _plate.res;
     if (_plate.status === "error" || !r) {
-      h += `<div class="vcard-plate-fail">plate FEA request failed: ${_plate.err || "unknown error"}</div>`;
+      h += `<div class="vcard-plate-fail">plate FEA request failed: ${_escHtml(_plate.err || "unknown error")}</div>`;
     } else {
       const bs = r.beam_ratio, ps = r.plate_ratio;
       h += `<div class="vcard-plate-grid">`;
@@ -8655,8 +8666,8 @@ function _plateSectionHtml() {
       } else if (r.ok) {
         h += `<div class="vcard-plate-diff">no beam ratio to compare (the coupled beam audit did not converge)</div>`;
       }
-      if (!r.ok) h += `<div class="vcard-plate-fail">plate FEA gave no ratio: ${r.reason || "unknown"}</div>`;
-      if (r.ok && r.gate_warning) h += `<div class="vcard-plate-diff pl-warn">plate verdict gate: ${r.gate_warning} (ratio shown is the solved value)</div>`;
+      if (!r.ok) h += `<div class="vcard-plate-fail">plate FEA gave no ratio: ${_escHtml(r.reason || "unknown")}</div>`;
+      if (r.ok && r.gate_warning) h += `<div class="vcard-plate-diff pl-warn">plate verdict gate: ${_escHtml(r.gate_warning)} (ratio shown is the solved value)</div>`;
       for (const miss of _limitMisses(r.limit_failures)) h += `<div class="vcard-plate-diff pl-warn">△ below the ${PROCESS_NAMES[r.process] || r.process} limits: ${_escHtml(miss)}${r.ok ? " (solved as drawn)" : ""}</div>`;
     }
     if (stale) h += `<div class="vcard-plate-stale">STALE — the design, process or limits changed after this solve. Re-run.</div>`;
@@ -8750,16 +8761,16 @@ function _fcurveSectionHtml() {
   } else {
     const r = _fcurve.res;
     if (_fcurve.status === "error" || !r) {
-      h += `<div class="vcard-plate-fail">force curve request failed: ${_fcurve.err || "unknown error"}</div>`;
+      h += `<div class="vcard-plate-fail">force curve request failed: ${_escHtml(_fcurve.err || "unknown error")}</div>`;
     } else if (!r.ok) {
-      h += `<div class="vcard-plate-fail">no curve: ${r.reason || "unknown"}</div>`;
+      h += `<div class="vcard-plate-fail">no curve: ${_escHtml(r.reason || "unknown")}</div>`;
     } else {
       h += _fcurveSvg(r.points);
       const sc = r.step_check || {};
       h += `<div class="vcard-plate-diff">peak ${_plateFmt(r.peak_force_n)} N · min ${_plateFmt(r.min_force_n)} N · ${r.reached_stroke ? "reached " + r.stroke_mm + " mm" : "stopped early (" + r.ended + ")"}</div>`;
       if (sc.status === "inconclusive") h += `<div class="vcard-plate-diff pl-warn">△ step check inconclusive: the peak is not verified</div>`;
       else if (sc.ok === false) h += `<div class="vcard-plate-diff pl-warn">△ step check: halving the step changes the peak by ${(100 * sc.relative_difference).toFixed(1)} %</div>`;
-      for (const n of r.notes || []) h += `<div class="vcard-plate-hint">${n}</div>`;
+      for (const n of r.notes || []) h += `<div class="vcard-plate-hint">${_escHtml(n)}</div>`;
       const csv = encodeURIComponent(_fcurveCsv(r));
       h += `<details><summary>${r.points.length} points</summary><table class="fc-table"><tr><th>input mm</th><th>force N</th><th>output mm</th></tr>`;
       for (const p of r.points) h += `<tr><td>${p.input_mm.toFixed(4)}</td><td>${p.force_n.toFixed(4)}</td><td>${p.output_mm == null ? "—" : p.output_mm.toFixed(4)}</td></tr>`;
@@ -8829,9 +8840,9 @@ function _manufacturabilityHtml(audit, nameOf, mountIds = []) {
     const id = f.offending_ids.find(x => mountIds.includes(x));
     if (!id) continue;
     if (f.check_id === "mount_tab_blocked") {
-      html += `<div class="vcard-mfg-note">${_escHtml(id)} is interior · <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">bolt it as an island? ▸</button></div>`;
+      html += `<div class="vcard-mfg-note">${_escHtml(id)} is interior · <button type="button" class="vcard-mfg-overlay-btn" data-mount-panel="${_escAttr(id)}">bolt it as an island? ▸</button></div>`;
     } else if (f.check_id === "bolted_ground") {
-      html += `<div class="vcard-mfg-note">${_escHtml(f.message)} <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">mount ▸</button></div>`;
+      html += `<div class="vcard-mfg-note">${_escHtml(f.message)} <button type="button" class="vcard-mfg-overlay-btn" data-mount-panel="${_escAttr(id)}">mount ▸</button></div>`;
     }
   }
   return html + `</div>`;
@@ -9164,10 +9175,10 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
         const displayName = inst ? _instDisplayName(inst) : m.instance_id;
         html += `<div><b>${_escHtml(displayName)}</b> (${_escHtml(m.module_id)}) — <i>${_escHtml(m.status)}</i></div>`;
         if (m.evidence && m.evidence.candidate_id) {
-          html += `<div class="small">seed=${m.evidence.candidate_id} · ratio=<span class="mono">${m.evidence.refined_signed_ratio}</span> · bending=<span class="mono">${m.evidence.refined_max_bending_mpa} MPa</span> @ n_seg=${m.evidence.refined_n_seg}</div>`;
+          html += `<div class="small">seed=${_escHtml(m.evidence.candidate_id)} · ratio=<span class="mono">${m.evidence.refined_signed_ratio}</span> · bending=<span class="mono">${m.evidence.refined_max_bending_mpa} MPa</span> @ n_seg=${m.evidence.refined_n_seg}</div>`;
         }
         if (m.evidence && m.evidence.note) {
-          html += `<div class="small" style="color:var(--text-secondary);">${m.evidence.note}</div>`;
+          html += `<div class="small" style="color:var(--text-secondary);">${_escHtml(m.evidence.note)}</div>`;
         }
         if (m.issues && m.issues.length) {
           for (const i of m.issues) html += `<div class="issue">  ⛔ ${_humanize(i)}</div>`;
@@ -9181,7 +9192,7 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
         // warn = advisory (does not fail the gate); error = non-blocking issue; fail = blocking.
         const sev = (f.severity === "warn" || f.severity === "error") ? "warning" : "issue";
         const glyph = f.severity === "warn" ? "ⓘ" : (f.severity === "error" ? "⚠" : "⛔");
-        html += `<div class="${sev}">${glyph} <b>${f.check_id}</b>${ids ? " ("+ids+")" : ""}: ${_humanize(f.message || "")}</div>`;
+        html += `<div class="${sev}">${glyph} <b>${_escHtml(f.check_id)}</b>${ids ? " ("+ids+")" : ""}: ${_humanize(f.message || "")}</div>`;
       }
     }
     if (audit.notes && audit.notes.length) {
@@ -9200,6 +9211,8 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
   }
 
   card.innerHTML = html;
+  card.querySelectorAll("[data-mount-panel]").forEach(btn =>
+    btn.addEventListener("click", () => openMountPanel(btn.dataset.mountPanel)));
 }
 
 // ============================================================================
@@ -10028,7 +10041,7 @@ function updateDeformedPolygons(factor) {
     if (!structOk) continue;
 
     // Find all <polygon> elements for this instance inside the SVG.
-    const g = svg.querySelector(`g[data-instance-id="${instId}"]`);
+    const g = svg.querySelector(`g[data-instance-id="${CSS.escape(instId)}"]`);
     if (!g) continue;
     const polygons = g.querySelectorAll("polygon.module-body, polygon.module-body.deformed");
 
@@ -10324,6 +10337,8 @@ function saveCompositionJson() {
 
 /** Load a composition JSON file picked by the user onto the canvas. */
 function loadFreeformDocument(comp) {
+  // The page draws the design before the server sees it, so check it here first.
+  freeformProject.checkImport(comp);
   _loadCompositionIntoState(comp);
   interfaceEditor.restore(comp.interface_brief);
   const tuning = comp.flexure_tuning;
@@ -10550,9 +10565,9 @@ function hookSlider() {
     const firstIn = !piezoSlider.source() && state.composition.anchors.find(a => a.role === "input");
     if (firstIn) {
       state.inputStrokes[firstIn.id] = state.inputStroke;
-      const sl = document.querySelector(`.input-anchor-slider[data-id="${firstIn.id}"]`);
+      const sl = document.querySelector(`.input-anchor-slider[data-id="${CSS.escape(firstIn.id)}"]`);
       if (sl) sl.value = String(state.inputStroke);
-      const nm = document.querySelector(`.input-anchor-num[data-id="${firstIn.id}"]`);
+      const nm = document.querySelector(`.input-anchor-num[data-id="${CSS.escape(firstIn.id)}"]`);
       if (nm && document.activeElement !== nm) nm.value = state.inputStroke.toFixed(2);
       const vEl = document.getElementById("inslider-val-" + firstIn.id);
       if (vEl) vEl.textContent = (state.inputStroke >= 0 ? "+" : "") + state.inputStroke.toFixed(2);
@@ -10931,7 +10946,7 @@ function _buildTreeSection(title, items) {
   header.className = "tree-section-header";
   header.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
   header.innerHTML = `
-    <span class="tsh-label">${title}</span>
+    <span class="tsh-label">${_escHtml(title)}</span>
     <span class="tsh-chevron">▾</span>
   `;
   container.appendChild(header);
@@ -10970,7 +10985,7 @@ function _buildTreeRow(item) {
   // Glyph or anchor dot
   let glyphHtml;
   if (item.isAnchor) {
-    glyphHtml = `<span class="tr-anchor-dot a-${item.anchorRole}"></span>`;
+    glyphHtml = `<span class="tr-anchor-dot a-${_escAttr(item.anchorRole)}"></span>`;
   } else {
     glyphHtml = `<span class="tr-glyph">${item.glyph || "◈"}</span>`;
   }
@@ -11054,7 +11069,7 @@ function _wrapInputAnchorRow(row, a) {
   const meta = document.createElement("span");
   meta.style.cssText = "margin-left:auto;display:flex;align-items:center;gap:6px;";
   meta.innerHTML =
-    `<span class="mono" style="font-size:9px;color:var(--text-secondary);" id="inslider-val-${a.id}">${s >= 0 ? "+" : ""}${s.toFixed(2)}</span>
+    `<span class="mono" style="font-size:9px;color:var(--text-secondary);" id="inslider-val-${_escAttr(a.id)}">${s >= 0 ? "+" : ""}${s.toFixed(2)}</span>
      <span class="tr-input-chev" style="font-size:9px;color:var(--text-muted);transition:transform .12s;">&#9656;</span>`;
   row.appendChild(meta);
   row.style.cursor = "pointer";
@@ -11065,15 +11080,15 @@ function _wrapInputAnchorRow(row, a) {
   panel.innerHTML =
     `<div style="display:flex;align-items:center;gap:5px;">
        <span style="font-size:9px;color:var(--text-muted);width:34px;">Stroke</span>
-       <input type="range" class="input-anchor-slider" data-id="${a.id}" min="${-lim}" max="${lim}" step="0.01" value="${s}" style="flex:1;height:3px;">
-       <input type="number" class="input-anchor-num" data-id="${a.id}" min="${-lim}" max="${lim}" step="0.01" value="${s.toFixed(2)}" style="width:54px;font-size:10px;">
+       <input type="range" class="input-anchor-slider" data-id="${_escAttr(a.id)}" min="${-lim}" max="${lim}" step="0.01" value="${s}" style="flex:1;height:3px;">
+       <input type="number" class="input-anchor-num" data-id="${_escAttr(a.id)}" min="${-lim}" max="${lim}" step="0.01" value="${s.toFixed(2)}" style="width:54px;font-size:10px;">
      </div>
      ${isFirst ? "" : `<div style="font-size:9px;color:var(--text-muted);">Drives the <b>Realized FEA</b> view (the beam preview follows the bottom slider).</div>`}
      <div style="display:flex;align-items:center;gap:5px;">
        <span style="font-size:9px;color:var(--text-muted);width:34px;">Limit</span>
        <span style="font-size:9px;color:var(--text-muted);">&plusmn;</span>
-       <input type="number" class="input-anchor-limit" data-id="${a.id}" min="0.1" step="0.1" value="${lim}" style="width:54px;font-size:10px;">
-       <span style="font-size:9px;color:var(--text-muted);">mm &middot; axis ${a.force_axis || "?"}</span>
+       <input type="number" class="input-anchor-limit" data-id="${_escAttr(a.id)}" min="0.1" step="0.1" value="${lim}" style="width:54px;font-size:10px;">
+       <span style="font-size:9px;color:var(--text-muted);">mm &middot; axis ${_escHtml(a.force_axis || "?")}</span>
      </div>`;
 
   const chev = meta.querySelector(".tr-input-chev");
@@ -11249,9 +11264,9 @@ function _wrapMountAnchorRow(row, a) {
   }
   if (bolted || g.blocked) {
     html +=
-      `<div class="mp-row"><span class="mp-k">Hole Ø</span><input type="number" class="mp-hole" min="0.1" step="0.1" value="${holeD}">
-         <span class="mp-k">Head/washer Ø</span><input type="number" class="mp-head" min="0.1" step="0.1" value="${head}" placeholder="required"></div>
-       <div class="mp-row"><span class="mp-k">Edge</span><input type="number" class="mp-edge" min="0" step="0.1" value="${edge}">
+      `<div class="mp-row"><span class="mp-k">Hole Ø</span><input type="number" class="mp-hole" min="0.1" step="0.1" value="${_escAttr(holeD)}">
+         <span class="mp-k">Head/washer Ø</span><input type="number" class="mp-head" min="0.1" step="0.1" value="${_escAttr(head)}" placeholder="required"></div>
+       <div class="mp-row"><span class="mp-k">Edge</span><input type="number" class="mp-edge" min="0" step="0.1" value="${_escAttr(edge)}">
          <span class="mp-k">mm material round each hole</span>
          <select class="mp-count" aria-label="Number of holes"><option value="2">2 holes</option><option value="1"${typed.count === 1 ? " selected" : ""}>1 hole</option></select></div>
        <div class="mp-row"><button type="button" class="mp-suggest">Suggest holes</button></div>`;
@@ -11272,9 +11287,9 @@ function _wrapMountAnchorRow(row, a) {
     html += `<div class="mp-k">Holes (x, y, Ø mm)</div>`;
     holes.forEach((h, i) => {
       html += `<div class="mp-row" data-hole="${i}">
-        <input type="number" class="mp-hx" step="0.1" value="${h.x_mm}" aria-label="hole ${i + 1} x">
-        <input type="number" class="mp-hy" step="0.1" value="${h.y_mm}" aria-label="hole ${i + 1} y">
-        <input type="number" class="mp-hd" min="0.1" step="0.1" value="${h.diameter_mm}" aria-label="hole ${i + 1} diameter">
+        <input type="number" class="mp-hx" step="0.1" value="${_escAttr(h.x_mm)}" aria-label="hole ${i + 1} x">
+        <input type="number" class="mp-hy" step="0.1" value="${_escAttr(h.y_mm)}" aria-label="hole ${i + 1} y">
+        <input type="number" class="mp-hd" min="0.1" step="0.1" value="${_escAttr(h.diameter_mm)}" aria-label="hole ${i + 1} diameter">
         <button type="button" class="mp-hdel" title="Remove hole" aria-label="Remove hole ${i + 1}">✕</button></div>`;
     });
     html += `<div class="mp-row"><button type="button" class="mp-hadd">+ hole at mount</button></div>`;
@@ -11465,6 +11480,7 @@ function _bringDialogToFront(instId) {
 function _renderDialogBody(body, inst, cat) {
   body.innerHTML = "";
   const iid = inst.instance_id;
+  const idAttr = _escAttr(iid);  // for the markup below
 
   // --- Label ---
   const labelHead = document.createElement("div");
@@ -11475,10 +11491,13 @@ function _renderDialogBody(body, inst, cat) {
   const labelRow = document.createElement("div");
   labelRow.className = "label-row";
   labelRow.innerHTML = `
-    <input type="text" placeholder="${iid}" value="${_escAttr(inst.label || '')}"
-           style="width:100%;padding:4px 6px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);font-size:12px;background:var(--surface-sunken);color:var(--text-primary);"
-           oninput="updateLabel('${iid}', this.value); _refreshDialogTitle('${iid}')">
+    <input type="text" placeholder="${idAttr}" value="${_escAttr(inst.label || '')}"
+           style="width:100%;padding:4px 6px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);font-size:12px;background:var(--surface-sunken);color:var(--text-primary);">
   `;
+  labelRow.querySelector("input").addEventListener("input", e => {
+    updateLabel(iid, e.target.value);
+    _refreshDialogTitle(iid);
+  });
   body.appendChild(labelRow);
 
   // --- Parameters ---
@@ -11495,21 +11514,20 @@ function _renderDialogBody(body, inst, cat) {
     rotRow.innerHTML = `
       <div class="param-header">
         <span class="param-label">Rotation</span>
-        <span class="val" id="rot-val-${iid}">${rotVal.toFixed(0)}°</span>
+        <span class="val" id="rot-val-${idAttr}">${rotVal.toFixed(0)}°</span>
       </div>
       <div class="slider-with-input">
-        <input type="range" id="rot-range-${iid}" min="-180" max="180" step="1" value="${rotVal}"
-               oninput="updateRotation('${iid}', this.value)">
-        <input type="number" id="rot-num-${iid}" min="-180" max="180" step="1" value="${rotVal}"
-               oninput="updateRotationFromInput('${iid}', this.value)">
+        <input type="range" id="rot-range-${idAttr}" min="-180" max="180" step="1" value="${rotVal}">
+        <input type="number" id="rot-num-${idAttr}" min="-180" max="180" step="1" value="${rotVal}">
       </div>
       <div style="display:flex;gap:4px;margin-top:3px;">
-        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" onclick="setRotation('${iid}', 0)">0°</button>
-        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" onclick="setRotation('${iid}', 90)">90°</button>
-        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" onclick="setRotation('${iid}', 180)">180°</button>
-        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" onclick="setRotation('${iid}', -90)">-90°</button>
+        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" data-rotate="0">0°</button>
+        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" data-rotate="90">90°</button>
+        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" data-rotate="180">180°</button>
+        <button class="secondary" style="padding:3px 8px;font-size:11px;flex:1;" data-rotate="-90">-90°</button>
       </div>
     `;
+    _bindRotationRow(rotRow, iid);
     body.appendChild(rotRow);
 
     // Per-parameter rows
@@ -11529,19 +11547,7 @@ function _renderDialogBody(body, inst, cat) {
     const spList = document.createElement("ul");
     spList.className = "snap-point-list";
     for (const sp of (inst.extra_snap_points || [])) {
-      const li = document.createElement("li");
-      li.innerHTML = `
-        <span class="sp-id">${sp.id}:</span>
-        <input class="sp-coord" type="number" step="0.5" value="${sp.local_x_mm}"
-               aria-label="${sp.id} local x mm"
-               onchange="updateExtraSnapPoint('${iid}', '${sp.id}', 'local_x_mm', this.value)">
-        <input class="sp-coord" type="number" step="0.5" value="${sp.local_y_mm}"
-               aria-label="${sp.id} local y mm"
-               onchange="updateExtraSnapPoint('${iid}', '${sp.id}', 'local_y_mm', this.value)">
-        <span class="sp-unit">mm</span>
-        <span class="remove-sp" title="Remove" onclick="removeExtraSnapPoint('${iid}', '${sp.id}')">✕</span>
-      `;
-      spList.appendChild(li);
+      spList.appendChild(_buildSnapPointItem(iid, sp));
     }
     if (!inst.extra_snap_points || inst.extra_snap_points.length === 0) {
       const empty = document.createElement("li");
@@ -11567,8 +11573,9 @@ function _renderDialogBody(body, inst, cat) {
   const actionsDiv = document.createElement("div");
   actionsDiv.className = "mod-dialog-actions";
   actionsDiv.innerHTML = `
-    <button class="dlg-remove-btn" onclick="_confirmRemoveModule('${iid}')" aria-label="Remove ${_escAttr(inst.label || iid)}">Remove</button>
+    <button class="dlg-remove-btn" aria-label="Remove ${_escAttr(inst.label || iid)}">Remove</button>
   `;
+  actionsDiv.querySelector("button").addEventListener("click", () => _confirmRemoveModule(iid));
   body.appendChild(actionsDiv);
 }
 
@@ -11583,7 +11590,7 @@ function _refreshDialogTitle(instId) {
   const titleEl = entry.headerEl.querySelector(".mdh-title");
   if (titleEl) titleEl.textContent = _instDisplayName(inst);
   // Also refresh the tree row name
-  const treeRow = document.querySelector(`[data-tree-id="${instId}"] .tr-name`);
+  const treeRow = document.querySelector(`[data-tree-id="${CSS.escape(instId)}"] .tr-name`);
   if (treeRow) treeRow.textContent = _instDisplayName(inst);
 }
 
@@ -11815,7 +11822,7 @@ function _makeRunRow(run) {
   // clickable galleries.
   const state = run.state || "done";
   const logBtn = (state === "failed" || state === "running")
-    ? `<button type="button" class="grr-log-btn" onclick="event.stopPropagation(); showGenerateLog('${run.run_id}')">view log ▸</button>`
+    ? `<button type="button" class="grr-log-btn">view log ▸</button>`
     : "";
   const stateChip = state === "running"
     ? `<span class="grr-running">● running…</span>${logBtn}`
@@ -11832,6 +11839,10 @@ function _makeRunRow(run) {
       </div>
     </div>
   `;
+  row.querySelector(".grr-log-btn")?.addEventListener("click", e => {
+    e.stopPropagation();
+    showGenerateLog(run.run_id);
+  });
 
   if (state === "done") {
     const activate = () => selectGenerateRun(run, row);
@@ -12001,12 +12012,11 @@ function _makeGenCard(runId, idx, cand) {
      </div>`
   ).join("");
 
-  const warnId   = `gen-warn-${runId}-${idx}`;
   const warnHtml = warnings.length > 0
-    ? `<div class="gc-warnings-row" onclick="event.stopPropagation(); _toggleGenWarnings('${_escAttr(warnId)}')" title="Click to expand warnings">
+    ? `<div class="gc-warnings-row" title="Click to expand warnings">
          &#9888; ${warnings.length} warning${warnings.length > 1 ? "s" : ""}
        </div>
-       <div class="gc-warnings-detail" id="${warnId}" hidden onclick="event.stopPropagation()">
+       <div class="gc-warnings-detail" hidden>
          ${warnings.map(w => `<div>&#x2022; ${_escHtml(String(w))}</div>`).join("")}
        </div>`
     : "";
@@ -12014,8 +12024,7 @@ function _makeGenCard(runId, idx, cand) {
   card.innerHTML = `
     <div class="gc-thumb">
       <img src="/api/generate/runs/${encodeURIComponent(runId)}/candidates/${idx}/preview.svg"
-           alt="Candidate ${idx} preview" loading="lazy"
-           onerror="this.replaceWith(_genThumbPlaceholder())">
+           alt="Candidate ${idx} preview" loading="lazy">
     </div>
     <div class="gc-body">
       <div class="gc-header">
@@ -12024,12 +12033,24 @@ function _makeGenCard(runId, idx, cand) {
       </div>
       <div class="gc-metrics">${metricsHtml}</div>
       ${warnHtml}
-      <button class="gc-load-btn" onclick="event.stopPropagation(); _loadGenCandidate(${JSON.stringify(runId)}, ${idx})">Load to canvas</button>
+      <button class="gc-load-btn">Load to canvas</button>
     </div>
   `;
 
+  const thumb = card.querySelector("img");
+  thumb.addEventListener("error", () => thumb.replaceWith(_genThumbPlaceholder()));
+  const warnDetail = card.querySelector(".gc-warnings-detail");
+  if (warnDetail) {
+    warnDetail.addEventListener("click", e => e.stopPropagation());
+    card.querySelector(".gc-warnings-row").addEventListener("click", e => {
+      e.stopPropagation();
+      warnDetail.hidden = !warnDetail.hidden;
+    });
+  }
+
   // Whole card is clickable — same action as the "Load to canvas" button.
   const _doLoad = () => _loadGenCandidate(runId, idx);
+  card.querySelector(".gc-load-btn").addEventListener("click", e => { e.stopPropagation(); _doLoad(); });
   card.addEventListener("click", _doLoad);
   card.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); _doLoad(); }
@@ -12045,12 +12066,6 @@ function _genThumbPlaceholder() {
   s.classList.add("gc-thumb-placeholder");
   s.innerHTML = `<rect x="5" y="10" width="70" height="30" rx="3" fill="var(--geo-module-stroke)"/>`;
   return s;
-}
-
-/** Toggle the expanded warnings detail for a candidate card. */
-function _toggleGenWarnings(elemId) {
-  const el = document.getElementById(elemId);
-  if (el) el.hidden = !el.hidden;
 }
 
 // ============================================================================
@@ -12229,10 +12244,12 @@ function _escHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-/** Escape a string for use in an HTML attribute value (double-quoted). */
+/** Escape a string for use in an HTML attribute value (double-quoted). Not for inline handlers. */
 function _escAttr(s) {
   return String(s)
     .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }

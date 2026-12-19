@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -18,6 +19,18 @@ from flexure_designer_gen3.builder.user_materials import load_definitions, used_
 logger = logging.getLogger(__name__)
 
 AnchorRole = Literal["mount", "input", "output"]
+
+# Ids come from design files that other people write, and they go into pages, file names and
+# messages. Accept only a short plain token (issue #94). Labels stay free text. Keep equal to
+# validId in static/freeform-project.js.
+ID_PATTERN = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+
+
+def _id(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not ID_PATTERN.fullmatch(value):
+        raise ValueError(f"{what} {str(value)[:60]!r} is not allowed. Use up to 128 letters, "
+                         "digits and the characters _ . : -")
+    return value
 
 
 @dataclass(frozen=True)
@@ -179,8 +192,8 @@ def _anchor_from_dict(d: dict[str, Any]) -> Anchor:
         raise ValueError(
             f"anchor {d.get('id')!r}: ground must be 'frame' or 'bolted', not {ground!r}")
     return Anchor(
-        id=d["id"],
-        role=d["role"],
+        id=_id(d["id"], "anchor id"),
+        role=_id(d["role"], "anchor role id"),
         x_mm=float(d["x_mm"]),
         y_mm=float(d["y_mm"]),
         force_n=float(d.get("force_n", 0.0)),
@@ -214,8 +227,8 @@ def _module_to_dict(m: ModuleInstance) -> dict[str, Any]:
 def _module_from_dict(d: dict[str, Any]) -> ModuleInstance:
     raw_esp = d.get("extra_snap_points", [])
     return ModuleInstance(
-        instance_id=d["instance_id"],
-        module_id=d["module_id"],
+        instance_id=_id(d["instance_id"], "module id"),
+        module_id=_id(d["module_id"], "module type id"),
         x_mm=float(d["x_mm"]),
         y_mm=float(d["y_mm"]),
         rotation_deg=float(d.get("rotation_deg", 0.0)),
@@ -229,10 +242,10 @@ def _module_from_dict(d: dict[str, Any]) -> ModuleInstance:
         label=d.get("label", None),
         extra_snap_points=tuple(
             (
-                {"id": sp["id"],
+                {"id": _id(sp["id"], "snap point id"),
                  "local_x_mm": float(sp["local_x_mm"]),
                  "local_y_mm": float(sp["local_y_mm"]),
-                 **({"region_id": sp["region_id"]} if sp.get("region_id") is not None else {})}
+                 **({"region_id": _id(sp["region_id"], "region id")} if sp.get("region_id") is not None else {})}
             )
             for sp in raw_esp
         ),
@@ -248,10 +261,11 @@ def _connection_to_dict(c: Connection) -> dict[str, Any]:
 
 
 def _connection_from_dict(d: dict[str, Any]) -> Connection:
+    via = d.get("via_connector_instance")
     return Connection(
-        from_endpoint=d["from_endpoint"],
-        to_endpoint=d["to_endpoint"],
-        via_connector_instance=d.get("via_connector_instance"),
+        from_endpoint=_id(d["from_endpoint"], "connection endpoint id"),
+        to_endpoint=_id(d["to_endpoint"], "connection endpoint id"),
+        via_connector_instance=None if via is None else _id(via, "connector module id"),
     )
 
 
@@ -286,7 +300,7 @@ def _group_from_dict(d: dict[str, Any], known_instance_ids: set[str]) -> Group |
         logger.warning("Group %r has no valid instance_ids after filtering; dropping group.", d.get("id"))
         return None
     return Group(
-        id=d["id"],
+        id=_id(d["id"], "group id"),
         label=d.get("label", d["id"]),
         instance_ids=tuple(valid_ids),
     )
@@ -298,7 +312,7 @@ def _mounting_hole_to_dict(m: MountingHole) -> dict[str, Any]:
 
 def _mounting_hole_from_dict(d: dict[str, Any]) -> MountingHole:
     return MountingHole(
-        id=d["id"],
+        id=_id(d["id"], "hole id"),
         x_mm=float(d["x_mm"]),
         y_mm=float(d["y_mm"]),
         diameter_mm=float(d.get("diameter_mm", 3.2)),
