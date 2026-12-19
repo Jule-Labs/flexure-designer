@@ -37,6 +37,15 @@ class MountingHole:
     diameter_mm: float = 3.2
 
 
+MountGround = Literal["frame", "bolted"]
+
+# Default ligament (mm) between a bolt hole on a ground island and the island's edge. It is
+# the ligament of the generated corner frame holes, a 3.2 mm hole centred in the 8 mm frame
+# band (fabrication.default_mounting_holes): (8.0 - 3.2) / 2. A geometry default, not a
+# fastener edge-distance rule; the user sets it per mount.
+DEFAULT_BOLT_EDGE_MM = 2.4
+
+
 @dataclass(frozen=True)
 class Anchor:
     """A problem-spec anchor placed on the canvas.
@@ -59,6 +68,17 @@ class Anchor:
     parasitic_budget_mm: float = 0.0
     # role=mount only:
     pin_dofs: tuple[Literal["x", "y", "rz"], ...] = ("x", "y", "rz")
+    # role=mount only, slot plates (issue #28). "frame": the mount is grounded through the
+    # plate frame (the historical behaviour). "bolted": the user chose to bolt the plate piece
+    # around the mount to the base. Its holes are ``bolt_holes`` (world mm). The slot plate
+    # keeps that piece only when every hole passes the geometry checks in
+    # fabrication.refine_slot_plate; ``bolt_head_diameter_mm`` is the head or washer diameter
+    # used for the clearance check (0 = not set, the island is then rejected) and
+    # ``bolt_edge_mm`` the minimum ligament from a hole to the island edge.
+    ground: MountGround = "frame"
+    bolt_holes: tuple[MountingHole, ...] = ()
+    bolt_head_diameter_mm: float = 0.0
+    bolt_edge_mm: float = DEFAULT_BOLT_EDGE_MM
 
 
 @dataclass(frozen=True)
@@ -131,7 +151,7 @@ class Composition:
 # ---------------------------------------------------------------------------
 
 def _anchor_to_dict(a: Anchor) -> dict[str, Any]:
-    return {
+    d = {
         "id": a.id,
         "role": a.role,
         "x_mm": a.x_mm,
@@ -143,9 +163,20 @@ def _anchor_to_dict(a: Anchor) -> dict[str, Any]:
         "parasitic_budget_mm": a.parasitic_budget_mm,
         "pin_dofs": list(a.pin_dofs),
     }
+    # Written only for a non-default mount ground, so frame-grounded files stay byte-identical.
+    if a.ground != "frame" or a.bolt_holes:
+        d["ground"] = a.ground
+        d["bolt_holes"] = [_mounting_hole_to_dict(h) for h in a.bolt_holes]
+        d["bolt_head_diameter_mm"] = a.bolt_head_diameter_mm
+        d["bolt_edge_mm"] = a.bolt_edge_mm
+    return d
 
 
 def _anchor_from_dict(d: dict[str, Any]) -> Anchor:
+    ground = d.get("ground", "frame")
+    if ground not in ("frame", "bolted"):
+        raise ValueError(
+            f"anchor {d.get('id')!r}: ground must be 'frame' or 'bolted', not {ground!r}")
     return Anchor(
         id=d["id"],
         role=d["role"],
@@ -157,6 +188,10 @@ def _anchor_from_dict(d: dict[str, Any]) -> Anchor:
         motion_axis=d.get("motion_axis", "y"),
         parasitic_budget_mm=float(d.get("parasitic_budget_mm", 0.0)),
         pin_dofs=tuple(d.get("pin_dofs", ["x", "y", "rz"])),
+        ground=ground,
+        bolt_holes=tuple(_mounting_hole_from_dict(h) for h in d.get("bolt_holes", [])),
+        bolt_head_diameter_mm=float(d.get("bolt_head_diameter_mm", 0.0)),
+        bolt_edge_mm=float(d.get("bolt_edge_mm", DEFAULT_BOLT_EDGE_MM)),
     )
 
 

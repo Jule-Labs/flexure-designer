@@ -615,12 +615,56 @@ def _check_mount_tab_blocked(ctx: _GateContext) -> list[GateFailure]:
             check_id="mount_tab_blocked", severity="warn",
             message=f"could not evaluate mount-tab routing: {exc}",
             offending_ids=(), bbox_mm=None)]
+    # Issue #28: a mount on a bolted ground island the slot plate accepted is grounded by
+    # its bolts; ``bolted_ground`` reports it instead.
+    bolted = _bolted_mount_ids(ctx)
     return [GateFailure(
         check_id="mount_tab_blocked", severity="warn",
         message=(f"mount anchor {mid!r} is interior — the auto-synthesized frame "
                  f"cannot route a tab to it (wire-EDM note). Ground it directly "
-                 f"(bolt/boss to the base); it is otherwise valid."),
-        offending_ids=(mid,), bbox_mm=None) for mid in blocked]
+                 f"(bolt/boss to the base); it is otherwise valid. On a slot plate you can "
+                 f"convert it to a bolted ground island in the mount's settings."),
+        offending_ids=(mid,), bbox_mm=None) for mid in blocked if mid not in bolted]
+
+
+def _bolted_mount_ids(ctx: _GateContext) -> set[str]:
+    """Ids of the mounts that sit on a bolted ground island the slot plate kept."""
+    out: set[str] = set()
+    for e in _plate_get(ctx.plate_report, "ground_islands", default=None) or ():
+        if e.get("status") == "bolted":
+            out.add(e["anchor_id"])
+            out.update(e.get("mount_ids_on_island") or ())
+    return out
+
+
+def _check_bolted_ground(ctx: _GateContext) -> list[GateFailure]:
+    """Mounts the user set to a bolted ground island (issue #28).
+
+    An accepted island is a ``warn`` (advisory, does not fail the gate): the plate piece
+    around the mount is kept and must be bolted to the base. A rejected one is a ``fail``
+    naming every geometry check it missed; the slot plate then drops that piece as before,
+    so ``dropped_piece`` and ``mount_tab_blocked`` stay in the report too.
+    """
+    out: list[GateFailure] = []
+    for e in _plate_get(ctx.plate_report, "ground_islands", default=None) or ():
+        bbox = e.get("island_bounds_mm")
+        bbox = tuple(bbox) if bbox and len(bbox) == 4 else None
+        holes = e.get("holes") or []
+        if e.get("status") == "bolted":
+            sizes = ", ".join(f"Ø{h['diameter_mm']:g}" for h in holes)
+            out.append(GateFailure(
+                check_id="bolted_ground", severity="warn",
+                message=(f"mount anchor {e['anchor_id']!r} is grounded on a bolted island "
+                         f"({len(holes)} hole(s): {sizes} mm). Bolt that piece to the base; "
+                         f"it is a separate part of the plate."),
+                offending_ids=(e["anchor_id"],), bbox_mm=bbox))
+        else:
+            out.append(GateFailure(
+                check_id="bolted_ground", severity="fail",
+                message=(f"mount anchor {e['anchor_id']!r} is set to a bolted ground island "
+                         f"but it does not pass: " + "; ".join(e.get("reasons") or ["unknown"])),
+                offending_ids=(e["anchor_id"],), bbox_mm=bbox))
+    return out
 
 
 # Ground-contact gate (Q-COUPON-3, 2026-11-10). A contact shorter than this (mm) is a corner
@@ -751,9 +795,10 @@ def _check_ground_contact(ctx: _GateContext) -> list[GateFailure]:
 # lost functional structure) — a real check now, listed in checks_run.
 # _check_grounding_topo is the augmented-graph floating-island sanity check.
 # _check_mount_tab_blocked hard-fails a mount with no legal tab route to ground.
+# _check_bolted_ground reports the mounts set to a bolted ground island (issue #28).
 _REST_CHECKS = (_check_crossing, _check_overlap, _check_min_gap, _check_min_feature_thickness,
                 _check_dropped_piece, _check_grounding_topo, _check_mount_tab_blocked,
-                _check_ground_contact)
+                _check_bolted_ground, _check_ground_contact)
 _DEFERRED_CHECKS: tuple[str, ...] = ()
 
 

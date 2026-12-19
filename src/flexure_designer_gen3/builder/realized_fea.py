@@ -51,6 +51,10 @@ REASON_MESH_UNDER_RESOLVED = "realized_mesh_under_resolved"
 # arms sit within one slot width of the root plane). The plate then has no such mechanism, so any
 # number read from it would describe frame nodes, not the design: fail closed, no ratio.
 REASON_MECHANISM_DROPPED = "mechanism_dropped_from_plate"
+# The slot plate kept a bolted ground island (issue #28): the mechanism hangs off a separate
+# plate piece held by bolts, which this solve does not model (it meshes one polygon and clamps
+# the mount patches). Fail closed rather than solve the frame piece alone.
+REASON_BOLTED_ISLAND = "bolted_ground_island_not_modelled"
 # The realized solid's frame outer boundary fell back from the declared envelope
 # to the mechanism bbox + margin — only a failure when the caller asserts a
 # fixed-area / fixed-footprint claim (verify_realized(..., fixed_area=True)).
@@ -229,6 +233,7 @@ def _acquire_manufacturable_geometry(comp, process: str):
       return ``(polygon, None)``.
     * If the plate dropped part of the mechanism (``report["dropped_mechanism_ids"]``
       non-empty) → ``(None, REASON_MECHANISM_DROPPED)`` (review 2026-11-10 finding 3).
+    * If the plate kept a bolted ground island → ``(None, REASON_BOLTED_ISLAND)`` (issue #28).
     """
     try:
         geometry, report = refine_slot_plate(comp, process=process)
@@ -242,6 +247,8 @@ def _acquire_manufacturable_geometry(comp, process: str):
         return None, REASON_GEOMETRY_UNREALIZABLE
     if report.get("dropped_mechanism_ids"):
         return None, REASON_MECHANISM_DROPPED
+    if any(e.get("status") == "bolted" for e in report.get("ground_islands") or ()):
+        return None, REASON_BOLTED_ISLAND
 
     if geometry is None or getattr(geometry, "is_empty", True):
         return None, REASON_GEOMETRY_FAILED

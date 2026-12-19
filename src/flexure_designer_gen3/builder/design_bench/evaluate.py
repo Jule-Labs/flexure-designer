@@ -63,6 +63,7 @@ _GATE_HINTS = {
     "dropped_piece": "a plate piece with structure was dropped; widen spacing or add a connection",
     "grounding_topo": "a member is not grounded to a mount; connect it or add a mount anchor",
     "mount_tab_blocked": "a mount has no tab route to the frame; clear its path",
+    "bolted_ground": "a mount set to a bolted ground island fails its hole checks; move or resize its holes or give the island more room",
     "ground_contact": "a moving member is welded to ground outside its root features (it bypasses its flexures); each message names the member, the mount pad that fused it and the fused length - move that mount or its ground link away, or put the mount on the member's own clamped end",
     "motion_clearance": "members collide at rated stroke; increase clearance or reduce stroke",
     "envelope": "geometry exceeds the declared envelope; shrink the design or enlarge the envelope",
@@ -77,6 +78,7 @@ _REASON_HINTS = {
     "anchor_patch_unresolved": "an anchor does not resolve on the realized mesh; move it onto the geometry",
     "solve_diverged": "realized FE solve diverged; geometry is degenerate or near-singular",
     "mechanism_dropped_from_plate": "the process slot-plate dropped part of the mechanism (arms/hinge closer to the root than one slot width); lengthen the hinge, reduce the stroke or widen the arm-root spacing - no realized number is trustworthy",
+    "bolted_ground_island_not_modelled": "the mechanism hangs off a bolted ground island, which the realized solve does not model yet",
     "frame_fallback_fixed_area": "frame had to grow beyond the declared envelope; shrink the mechanism or enlarge the envelope",
 }
 
