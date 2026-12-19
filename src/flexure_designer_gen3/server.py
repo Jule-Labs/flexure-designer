@@ -190,10 +190,37 @@ def _load_json(path: Path) -> Any:
         return None
 
 
+def _path_inside(root: Path, *parts: str) -> Path | None:
+    """Join request-supplied ``parts`` onto ``root``; None if the result leaves it.
+
+    The joined path is fully resolved (``..``, absolute parts, symlinks) and
+    must stay inside the resolved ``root``. The unresolved joined path is
+    returned so callers keep their usual path strings.
+    """
+    joined = root.joinpath(*parts)
+    try:
+        inside = joined.resolve().is_relative_to(root.resolve())
+    except (OSError, ValueError):  # e.g. embedded NUL byte
+        return None
+    return joined if inside else None
+
+
+def _is_plain_name(name: object) -> bool:
+    """True for a single, visible path component such as ``parallel_guide_1``."""
+    return (
+        isinstance(name, str)
+        and bool(name)
+        and not name.startswith(".")
+        and "/" not in name
+        and "\\" not in name
+        and "\x00" not in name
+    )
+
+
 def _run_dir(spec: str, timestamp: str) -> Path:
     """Resolve the run directory and 404 if missing."""
-    p = _GEN3_BASE / spec / timestamp
-    if not p.is_dir():
+    p = _path_inside(_GEN3_BASE, spec, timestamp)
+    if p is None or not p.is_dir():
         raise HTTPException(status_code=404, detail=f"Run not found: {spec}/{timestamp}")
     return p
 
@@ -201,8 +228,8 @@ def _run_dir(spec: str, timestamp: str) -> Path:
 def _candidate_dir(run_path: Path, cand_id: str) -> Path:
     """Resolve candidate directory inside a run and 404 if missing."""
     # Candidates live in run_path/candidates/<cand_id>
-    p = run_path / "candidates" / cand_id
-    if not p.is_dir():
+    p = _path_inside(run_path / "candidates", cand_id)
+    if p is None or not p.is_dir():
         raise HTTPException(
             status_code=404, detail=f"Candidate not found: {cand_id}"
         )
@@ -276,6 +303,21 @@ def _spec_hash(spec_dict: dict) -> str:
     canonical = json.dumps(spec_dict, sort_keys=True, separators=(",", ":"))
     digest = hashlib.blake2b(canonical.encode("utf-8"), digest_size=6).hexdigest()
     return digest  # 12 hex chars
+
+
+def _spec_path(spec_hash: object) -> Path:
+    """Return ``.specs/<hash>.json``; 400 if the hash is not a plain file name."""
+    path = (
+        _path_inside(_SPECS_DIR, f"{spec_hash}.json")
+        if _is_plain_name(spec_hash) else None
+    )
+    if path is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid spec_hash {spec_hash!r}: use the hash returned by "
+                   f"POST /api/specs/synthesize (no '/', '\\' or leading '.').",
+        )
+    return path
 
 
 def _load_index() -> dict:
@@ -776,8 +818,8 @@ def get_legacy_viewer() -> HTMLResponse:
 
 @app.get("/static/{path:path}")
 def get_static(path: str) -> FileResponse:
-    full = _STATIC_DIR / path
-    if not full.exists() or not full.is_file():
+    full = _path_inside(_STATIC_DIR, path)
+    if full is None or not full.is_file():
         raise HTTPException(status_code=404, detail=f"Static file not found: {path}")
     return FileResponse(str(full))
 
@@ -1060,7 +1102,7 @@ def list_specs() -> dict[str, Any]:
 @app.get("/api/specs/{hash}")
 def get_spec(hash: str) -> dict[str, Any]:
     """Return the full spec dict for a given hash. 404 if missing."""
-    spec_path = _SPECS_DIR / f"{hash}.json"
+    spec_path = _spec_path(hash)
     if not spec_path.exists():
         raise HTTPException(status_code=404, detail=f"Spec not found: {hash}")
     data = _load_json(spec_path)
@@ -1150,7 +1192,7 @@ def start_run(body: dict) -> dict[str, str]:
     if not spec_hash:
         raise HTTPException(status_code=422, detail="spec_hash is required")
 
-    spec_path = _SPECS_DIR / f"{spec_hash}.json"
+    spec_path = _spec_path(spec_hash)
     if not spec_path.exists():
         raise HTTPException(status_code=404, detail=f"Spec not found: {spec_hash}")
 
@@ -1169,7 +1211,21 @@ def start_run(body: dict) -> dict[str, str]:
     # honour a wall-time limit, so we record it but don't wire it.
 
     timestamp = dt.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
-    run_dir = _GEN3_BASE / spec_name / timestamp
+    # The spec name becomes a folder under runs_gen3/: it must be one visible
+    # path component, and the run folder must resolve inside runs_gen3/.
+    run_dir = (
+        _path_inside(_GEN3_BASE, spec_name, timestamp)
+        if _is_plain_name(spec_name) else None
+    )
+    if run_dir is None:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Spec name {spec_name!r} cannot be used as a run folder name: "
+                f"use a single name without '/', '\\' or a leading '.', "
+                f"e.g. 'parallel_guide_1'."
+            ),
+        )
     run_dir.mkdir(parents=True, exist_ok=True)
 
     progress_path = run_dir / "progress.json"
@@ -1261,7 +1317,10 @@ def get_run_progress(spec: str, timestamp: str) -> Any:
     else:
         # Fall back to the filesystem path (run may have completed before the
         # registry entry was cleaned, or server was restarted).
-        progress_path = _GEN3_BASE / spec / timestamp / "progress.json"
+        run_path = _path_inside(_GEN3_BASE, spec, timestamp)
+        if run_path is None:
+            raise HTTPException(status_code=404, detail=f"Run not found: {spec}/{timestamp}")
+        progress_path = run_path / "progress.json"
 
     if not progress_path.exists():
         raise HTTPException(
@@ -1590,7 +1649,7 @@ def spec_family_applicability(hash: str, body: dict | None = None) -> dict[str, 
 
     # Check index.json first.
     index = _load_index()
-    spec_path = _SPECS_DIR / f"{hash}.json"
+    spec_path = _spec_path(hash)
     if hash not in index and not spec_path.exists():
         raise HTTPException(status_code=404, detail=f"Spec not found: {hash}")
 
