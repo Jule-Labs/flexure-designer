@@ -4023,6 +4023,36 @@ def builder_default_holes(body: dict) -> dict:
     ]}
 
 
+@app.post("/api/builder/bolted_island/suggest")
+def builder_bolted_island_suggest(body: dict) -> dict:
+    """Propose bolt holes that turn one mount into a bolted ground island (issue #28).
+
+    Body: {"composition": <Composition>, "anchor_id": str, "process": "wire_edm"|"fdm"|"laser",
+    "hole_diameter_mm": float?, "head_diameter_mm": float, "edge_mm": float?, "count": 1|2?}.
+    Changes nothing: the builder shows the proposal and applies it only when the user
+    approves it for that mount. Returns ``fabrication.suggest_bolt_holes``.
+    """
+    from flexure_designer_gen3.builder.fabrication import suggest_bolt_holes
+    try:
+        comp = _builder_comp_from_dict(body.get("composition") or {})
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"invalid composition: {e}") from e
+    process = str(body.get("process", "wire_edm"))
+    if process not in ("wire_edm", "fdm", "laser"):
+        raise HTTPException(status_code=400, detail=f"unknown process {process!r}")
+    try:
+        edge = body.get("edge_mm")
+        return suggest_bolt_holes(
+            comp, str(body.get("anchor_id", "")), process=process,
+            hole_diameter_mm=float(body.get("hole_diameter_mm", 3.2)),
+            head_diameter_mm=float(body.get("head_diameter_mm") or 0.0),
+            edge_mm=None if edge is None else float(edge),
+            count=int(body.get("count", 2)),
+        )
+    except (TypeError, ValueError) as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
 # ---------------------------------------------------------------------------
 # Generate gallery endpoints — backed by runs_gen3/.compositions/*/run_report.json
 # ---------------------------------------------------------------------------

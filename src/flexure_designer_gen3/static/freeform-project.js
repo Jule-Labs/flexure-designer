@@ -49,7 +49,11 @@ const freeformProject = (() => {
       Array.isArray(value.anchors) && value.anchors.every(anchor => object(anchor) && validId(anchor.id) &&
         ["mount", "input", "output"].includes(anchor.role) && xy(anchor) &&
         ["force_axis", "motion_axis"].every(key => anchor[key] == null || ["x", "y"].includes(anchor[key])) &&
-        ["max_stroke_mm", "force_n", "parasitic_budget_mm"].every(key => anchor[key] == null || Number.isFinite(anchor[key]))) &&
+        ["max_stroke_mm", "force_n", "parasitic_budget_mm", "bolt_head_diameter_mm", "bolt_edge_mm"]
+          .every(key => anchor[key] == null || Number.isFinite(anchor[key])) &&
+        (anchor.ground == null || ["frame", "bolted"].includes(anchor.ground)) &&
+        (anchor.bolt_holes == null || (Array.isArray(anchor.bolt_holes) && anchor.bolt_holes.every(hole =>
+          object(hole) && validId(hole.id) && xy(hole) && (hole.diameter_mm == null || Number.isFinite(hole.diameter_mm)))))) &&
       optionalList("groups", group => object(group) && validId(group.id) &&
         (group.label == null || typeof group.label === "string") &&
         Array.isArray(group.instance_ids) && group.instance_ids.every(validId)) &&
