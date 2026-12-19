@@ -35,6 +35,7 @@ jobs:
             tests/flexure_designer_gen3/test_{generate_backend,server_generate,modal}.py \
             tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py \
             tests/flexure_designer_gen3/test_verify_on_demand_endpoint.py \
+            tests/flexure_designer_gen3/test_server_path_containment.py \
             tests/flexure_designer_gen3/test_mcp_server.py
       - run: node --test scripts/ui_smoke/indexer_measure_test.js scripts/ui_smoke/gain_direction_test.js scripts/ui_smoke/force_curve_test.js scripts/ui_smoke/user_material_test.js scripts/ui_smoke/indexer_check_message_test.js scripts/ui_smoke/process_limits_test.js
       - name: Build and verify the installed wheel
