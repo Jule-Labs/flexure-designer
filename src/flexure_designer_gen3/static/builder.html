@@ -2439,6 +2439,10 @@
             <div class="mi-name">Download 3MF (3D print)</div>
             <div class="mi-sub">The same outline extruded to the sheet thickness, in mm. No print settings.</div>
           </button>
+          <button class="menu-item" role="menuitem" onclick="exportSolid('print'); closeExportMenu();">
+            <div class="mi-name">Download 3MF + print notes (ZIP)</div>
+            <div class="mi-sub">The same 3MF with a PRINT.md: orientation, walls, material, settings and warnings.</div>
+          </button>
           <button class="menu-item" role="menuitem" onclick="exportSolid('stl'); closeExportMenu();">
             <div class="mi-name">Download STL</div>
             <div class="mi-sub">Same solid; STL has no units or material, so the file name carries them.</div>
@@ -8129,7 +8133,7 @@ async function exportSvg() {
 }
 
 async function exportSolid(fmt) {
-  // POST the composition to /api/builder/export/{3mf,stl}: the selected technique's
+  // POST the composition to /api/builder/export/{3mf,print,stl}: the selected technique's
   // outline extruded to the sheet thickness. The server refuses (422) mixed
   // thicknesses or materials; the file name comes from Content-Disposition.
   const technique = document.getElementById("fab-technique").value;
