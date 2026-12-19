@@ -41,6 +41,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 
 from flexure_designer_gen3 import __version__
+from flexure_designer_gen3 import size_limits as _size_limits
 from flexure_designer_gen3.studio_routes import router as studio_router
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,72 @@ MEASUREMENTS_BASE_DIR: Path = Path(
 
 app = FastAPI(title="Flexure Designer", version=__version__)
 app.include_router(studio_router)
+
+
+class _RequestSizeLimit:
+    """Refuse a request body larger than FLEXURE_MAX_REQUEST_BYTES with 413 (issue #96).
+
+    A declared Content-Length is checked before the body is read. A body without one
+    (chunked) is read up to the limit and then handed on, so the route never sees
+    more than the limit either way."""
+
+    def __init__(self, asgi_app):
+        self.app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = _size_limits.current().max_request_bytes
+        declared = dict(scope.get("headers") or ()).get(b"content-length")
+        if declared is not None:
+            try:
+                size = int(declared)
+            except ValueError:
+                size = -1
+            if size > limit:
+                await self._refuse(send, f"{size} bytes", limit)
+                return
+            await self.app(scope, receive, send)
+            return
+        if scope.get("method") in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        chunks, size = [], 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                break
+            chunks.append(message.get("body", b""))
+            size += len(chunks[-1])
+            if size > limit:
+                await self._refuse(send, f"more than {limit} bytes", limit)
+                return
+            if not message.get("more_body", False):
+                break
+        body, delivered = b"".join(chunks), False
+
+        async def replay():
+            nonlocal delivered
+            if delivered:
+                return await receive()
+            delivered = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)
+
+    @staticmethod
+    async def _refuse(send, size: str, limit: int) -> None:
+        detail = (f"request body of {size} is larger than the limit of {limit} bytes"
+                  f" ({_size_limits.ENVIRONMENT['max_request_bytes']})")
+        payload = json.dumps({"detail": detail}).encode()
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"content-length", str(len(payload)).encode())]})
+        await send({"type": "http.response.body", "body": payload})
+
+
+app.add_middleware(_RequestSizeLimit)
 
 # ---------------------------------------------------------------------------
 # Server-version probe — captured once at import time so the value is stable
@@ -1155,6 +1222,25 @@ def _build_driver_argv(
     return cmd
 
 
+def _search_size(config: dict) -> tuple[int, int]:
+    """``pop_size`` and ``n_gen`` of a run config, refused with 422 outside the limits (#96)."""
+    limits = _size_limits.current()
+    values = []
+    for key, default, low, high in (
+        ("pop_size", 12, _size_limits.MIN_POP_SIZE, limits.max_pop_size),
+        ("n_gen", 8, _size_limits.MIN_N_GEN, limits.max_n_gen),
+    ):
+        value = config.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise HTTPException(
+                status_code=422,
+                detail=(f"{key} must be a whole number from {low} to {high}, not {value!r}"
+                        f" ({_size_limits.ENVIRONMENT['max_' + key]} sets the upper limit)"),
+            )
+        values.append(value)
+    return values[0], values[1]
+
+
 @app.post("/api/runs")
 def start_run(body: dict) -> dict[str, str]:
     """Spawn a driver subprocess for a given spec_hash.
@@ -1188,6 +1274,9 @@ def start_run(body: dict) -> dict[str, str]:
             ),
         )
 
+    config = body.get("config") or {}
+    pop_size, n_gen = _search_size(config)
+
     spec_hash = body.get("spec_hash")
     if not spec_hash:
         raise HTTPException(status_code=422, detail="spec_hash is required")
@@ -1202,9 +1291,6 @@ def start_run(body: dict) -> dict[str, str]:
         raise HTTPException(status_code=500, detail="Spec file unreadable")
     spec_name = spec_data.get("name", spec_hash)
 
-    config = body.get("config") or {}
-    pop_size = int(config.get("pop_size", 12))
-    n_gen = int(config.get("n_gen", 8))
     seed = int(config.get("seed", 42))
     family_filter: list[str] | None = config.get("family_filter") or None
     # max_wall_seconds is reserved for future use — the driver doesn't yet
