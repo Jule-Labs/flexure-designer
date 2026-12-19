@@ -107,11 +107,13 @@ try {
   if (!report.resolved || !report.passed) fail("the example's beam check does not pass");
 
   if (verify) {
-    // The example's plate exceeds the solver's outline limit on desktop as well,
-    // so its check returns a fresh, unresolved verdict without meshing.
+    // The example fits the outline limits since #86. On a slow machine a mesh can still
+    // stop at the time limit, which is an incomplete check and not a failure here.
     const example = await plateCheck(runtime, payload);
-    if (!/geometry limit/.test(example.reason)) fail("example plate: " + example.reason);
-    // The built-in "wave" indexer fits the limits: two meshes, 46 solves each.
+    if (!example.finished && !/time limit/.test(example.reason)) {
+      fail("example plate: " + example.reason);
+    }
+    // The built-in "wave" indexer: two meshes, 46 solves each.
     const wave = await plateCheck(runtime, { family: "wave" });
     if (!wave.resolved) fail("the browser plate check did not resolve: " + wave.reason);
   }

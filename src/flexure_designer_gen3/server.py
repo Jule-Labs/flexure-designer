@@ -2638,6 +2638,37 @@ def builder_catalog() -> dict:
     }
 
 
+@app.get("/api/builder/materials")
+def builder_materials() -> dict:
+    """Materials a Freeform design can use, and the modules that take one (issue #45)."""
+    from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, MATERIALS
+    return {
+        "materials": [
+            {"id": m.name, "E_mpa": m.E_mpa, "nu": m.nu, "yield_mpa": m.yield_mpa,
+             "density_kg_m3": m.density_kg_m3, "note": m.source}
+            for m in MATERIALS.values()
+        ],
+        "compliant_module_ids": sorted(COMPLIANT_MODULE_IDS),
+    }
+
+
+@app.post("/api/builder/materials")
+def builder_user_material(body: dict) -> dict:
+    """Check a user-supplied material and give it an id (issue #45).
+
+    Body: a definition as described in ``builder/user_materials.py``. Returns the
+    ``definition`` to store in the composition's ``user_materials`` and a ``report`` with
+    the stress limit and the results it cannot support. Nothing is saved: the definition
+    travels with the design. 422 for an invalid definition.
+    """
+    from flexure_designer_gen3.builder.user_materials import user_material
+    try:
+        material = user_material(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"definition": material.definition(), "report": material.report()}
+
+
 @app.get("/api/builder/examples")
 def builder_examples() -> dict:
     """Return summary list of all registered working example compositions.
@@ -3251,11 +3282,17 @@ async def builder_modal(body: dict) -> dict:
 
     On any exception returns {ok: false, note: "<error>"} — never 500s the UI.
     """
+    from flexure_designer_gen3.builder.materials import modal_density, user_plate_material
     from flexure_designer_gen3.builder.modal_realized import verify_modal
     try:
         payload_kg = float(body.pop("payload_kg", 0.5))
         comp = _builder_comp_from_dict(body)
-        verdict = verify_modal(comp, payload_kg)
+        # Issue #45: a user-supplied material replaces the solver's steel default.
+        density = modal_density(comp)
+        if density is None:
+            return {"ok": False, "note": "no density was given for the user-supplied material"}
+        verdict = verify_modal(comp, payload_kg, density_kg_m3=density,
+                               material=user_plate_material(comp))
         result = verdict.to_dict()
         return result
     except Exception as exc:  # noqa: BLE001
@@ -3287,6 +3324,7 @@ async def builder_coupling(body: dict) -> dict:
     having "out_x" and "out_y" (mm per N).  Returns {ok: false, note: ...}
     on any error or when <2 input anchors exist.
     """
+    from flexure_designer_gen3.builder.materials import user_plate_material
     from flexure_designer_gen3.builder.realized_fea import verify_coupling
     try:
         comp = _builder_comp_from_dict(body)
@@ -3309,7 +3347,8 @@ async def builder_coupling(body: dict) -> dict:
             (a.id, a.force_axis if a.force_axis else "x")
             for a in input_anchors
         ]
-        result = verify_coupling(comp, drives=drives, output_id=output_id)
+        result = verify_coupling(comp, drives=drives, output_id=output_id,
+                                 material=user_plate_material(comp))
         if "error" in result:
             return {"ok": False, "note": result["error"]}
         result["ok"] = True
@@ -3980,12 +4019,37 @@ def builder_export_3mf(body: dict, technique: str = "raw") -> Response:
     """
     from flexure_designer_gen3.builder.export_3mf import geometry_to_3mf_bytes
 
+    from flexure_designer_gen3.builder.user_materials import find_user_material
+
     geom, thickness, material = _builder_solid_export(body, technique)
+    user = find_user_material(material)
+    if user:
+        material = f"{user.name} (user-supplied)"
     data = geometry_to_3mf_bytes(geom, thickness, material, technique=technique)
     return Response(
         content=data,
         media_type="model/3mf",
         headers={"Content-Disposition": 'attachment; filename="flexure.3mf"'},
+    )
+
+
+@app.post("/api/builder/export/print")
+def builder_export_print(body: dict, technique: str = "raw") -> Response:
+    """Export a ZIP for 3D printing: the 3MF of ``/export/3mf`` plus ``PRINT.md``.
+
+    PRINT.md gives the orientation, wall construction, material assumptions,
+    suggested settings and warnings for this design. The 3MF inside is the
+    standard one, without slicer settings. Same refusals as the 3MF route.
+    See ``builder/print_package.py``.
+    """
+    from flexure_designer_gen3.builder.print_package import print_package_bytes
+
+    geom, thickness, material = _builder_solid_export(body, technique)
+    data = print_package_bytes(_builder_comp_from_dict(body), geom, thickness, material, technique)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="flexure-print.zip"'},
     )
 
 

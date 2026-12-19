@@ -59,7 +59,7 @@ Below the ratios, a check mark means a row met its limit. **no budget set** mean
 
 ## Force & travel studies
 
-The [indexer](http://127.0.0.1:8078/builder#indexer) in Force & travel runs a beam check, then a plate check at two mesh resolutions. The workshop ZIP is only available after the beam check and both plate meshes pass for the same dimensions. Reopened designs need a fresh check. See the [indexer walkthrough](../guide.md#a-first-design-in-a-few-minutes) and [What a passing design means](../validation.md#follow-one-result) for a worked case: with the open frame, the plate check loses a rest position that the beam model, with its rigid rails, still shows.
+The [indexer](http://127.0.0.1:8078/builder#indexer) in Force & travel runs a beam check, then a plate check at two mesh resolutions. The workshop ZIP is only available after the beam check and both plate meshes pass for the same dimensions. Reopened designs need a fresh check. See the [indexer quick start](indexer.md) and [What a passing design means](../validation.md#follow-one-result) for a worked case: with the open frame, the plate check loses a rest position that the beam model, with its rigid rails, still shows.
 
 ## When to trust the number
 

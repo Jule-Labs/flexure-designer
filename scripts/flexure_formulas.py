@@ -499,6 +499,16 @@ def _prb3r_fixed_guided(length: float, t: float) -> Callable[[], float]:
     return measure
 
 
+def _prb2r_fixed_guided(length: float, t: float, force: float) -> Callable[[], float]:
+    def measure() -> float:
+        from flexure_designer.prbm import prbm_2r_fixed_guided
+
+        ei = _E_MPA * 3.0 * t**3 / 12
+        return 1e3 * force / prbm_2r_fixed_guided(length, ei, force).transverse_mm
+
+    return measure
+
+
 def _bcm_axial(length: float, t: float) -> Callable[[], float]:
     def measure() -> float:
         from flexure_designer.bcm import BcmBeam
@@ -592,7 +602,7 @@ def _lever(r_in: float, r_out: float) -> Callable[[], float]:
     )
 
 
-# Disagreements in the legacy ``flexure_designer`` helpers, reported upstream.
+# The legacy PRB-3R helper keeps its 11 % small-deflection offset for reproducibility.
 LEGACY_ISSUE_PRBM = "2"
 
 
@@ -749,6 +759,16 @@ def checks() -> list[Check]:
         )
         out.append(
             Check(
+                "fixed_guided_beam_stiffness",
+                f"fixed-guided PRB-2R L={length} t={t}",
+                k_in,
+                _prb2r_fixed_guided(length, t, 0.01),
+                1e-4,
+                "the model's small-deflection limit is the formula; force 0.01 N",
+            )
+        )
+        out.append(
+            Check(
                 "leaf_hinge_axial_compliance",
                 f"legacy BCM matrix axial entry L={length}",
                 {"E": _E, "w": 3e-3, "t": t * 1e-3, "l": length * 1e-3},
@@ -760,7 +780,7 @@ def checks() -> list[Check]:
         out.append(
             Check(
                 "prbm_cantilever_stiffness",
-                f"legacy PRB-1R spring L={length}",
+                f"PRB-1R spring L={length}",
                 {
                     "E": _E,
                     "w": 3e-3,
@@ -772,7 +792,6 @@ def checks() -> list[Check]:
                 _prb1r_spring(length, t),
                 1e-4,
                 "same published constants (Table 5.1)",
-                issue=LEGACY_ISSUE_PRBM,
             )
         )
     for stroke in (0.025, 0.1):

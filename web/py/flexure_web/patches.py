@@ -45,6 +45,13 @@ PACK_REFUSAL = (
     "result comes from the browser mesher and is provisional."
 )
 
+# The unverified outline is for a check that was skipped or did not finish (#8, #86).
+# A provisional pass is neither, and the desktop refusal would point to the workshop ZIP.
+OUTLINE_REFUSAL = (
+    "This plate check passed on the browser mesher, so it is provisional. Verify the design "
+    "in the desktop app to get workshop files. The unverified outline is only for a plate "
+    "check that was not run or did not finish."
+)
 
 # For the other plate checks (Point design, stage, Freeform). The mesher comparison in
 # web/README.md does not cover those designs, so this note gives no error figure.
@@ -116,17 +123,20 @@ def _indexer_plate() -> None:
     * Metadata: every plate result says which mesher produced it (``mesher``,
       ``evidence``, ``label``) and whether it is ``provisional``.
     * Workshop files: ``indexer_pack.pack`` refuses a provisional plate result.
+    * Unverified outline: the desktop rule, and a provisional pass is refused with
+      its own reason (``OUTLINE_REFUSAL``).
     """
     from fastapi import HTTPException
 
     from flexure_designer_gen3 import indexer_routes
-    from flexure_designer_gen3.builder import indexer_pack, indexer_plate
+    from flexure_designer_gen3.builder import indexer, indexer_pack, indexer_plate
 
     desktop_inputs = indexer_plate.inputs
     compute = indexer_plate.compute
     assess = indexer_plate.assess
     plate = indexer_routes._plate
     pack = indexer_pack.pack
+    outline = indexer_routes.unverified_outline
 
     def inputs_in_browser(req):
         plate_, options, signature = desktop_inputs(req)
@@ -180,6 +190,16 @@ def _indexer_plate() -> None:
             raise HTTPException(409, PACK_REFUSAL)
         return pack(report, plate_check)
 
+    def outline_in_browser(request):
+        report = indexer_routes._cached(request)
+        check = indexer_routes._plate(request, report) if report["passed"] else None
+        if check and check["passed"] and check["provisional"]:
+            raise HTTPException(409, OUTLINE_REFUSAL)
+        return outline(request)
+
+    # FastAPI reads the request model from here; a string annotation would not resolve.
+    outline_in_browser.__annotations__["request"] = indexer.Request
+
     async def run_level(request, resolution):
         try:
             return indexer_plate.compute(request, resolution)
@@ -194,6 +214,12 @@ def _indexer_plate() -> None:
     indexer_routes._plate = plate_in_browser
     indexer_routes._run_level = run_level
     indexer_pack.pack = pack_in_browser
+    # The router holds the endpoint function itself, so replace the route. The server
+    # module is imported after the patches and then includes this one.
+    router = indexer_routes.router
+    path = router.prefix + "/unverified"
+    router.routes[:] = [route for route in router.routes if route.path != path]
+    router.add_api_route("/unverified", outline_in_browser, methods=["POST"])
 
 
 def _stage_check() -> None:

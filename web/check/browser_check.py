@@ -119,7 +119,7 @@ def main() -> int:
         page.screenshot(path=str(dist.parent / "check-indexer.png"), full_page=False)
 
         if "--example-only" not in sys.argv:
-            # The default indexer fits the plate limits, so this check meshes and solves.
+            # The default indexer, opened without a project.
             page.close()
             page = browser.new_page(viewport={"width": 1480, "height": 1100})
             page.on("pageerror", lambda exc: errors.append(str(exc)))

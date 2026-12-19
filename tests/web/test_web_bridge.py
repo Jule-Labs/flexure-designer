@@ -7,6 +7,7 @@ pools, child-process solves), so each check runs in a fresh interpreter.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -63,6 +64,9 @@ def test_bridge_serves_the_app_with_the_browser_patches():
         [sys.executable, "-c", SCRIPT, str(ROOT / "web" / "py"),
          str(ROOT / "examples" / "indexer-2-3mm-6061.flexure.json")],
         capture_output=True, text=True, timeout=600, check=False,
+        # The example (3253 mm) fits the default limit since #86. The earlier limit stops
+        # its check before meshing, which keeps this test short.
+        env={**os.environ, "FLEXURE_PLATE_MAX_PERIMETER_MM": "2200"},
     )
     assert proc.returncode == 0, proc.stderr[-3000:]
     results = json.loads(proc.stdout.strip().splitlines()[-1])
@@ -74,8 +78,7 @@ def test_bridge_serves_the_app_with_the_browser_patches():
     lines = [json.loads(line) for line in body.splitlines()]
     assert status == 200 and lines[0]["status"].startswith("Waiting")
     plate = lines[-1]["plate"]
-    # Same verdict as the desktop server: the example exceeds the plate outline limit.
-    assert plate["source"] == "fresh" and not plate["resolved"]
+    assert plate["source"] == "fresh" and not plate["resolved"] and not plate["finished"]
     assert "geometry limit" in plate["reason"] and "Browser mesh" in plate["reason"]
     status, body = results["runs"]
     assert status == 501 and "desktop" in json.loads(body)["detail"]

@@ -129,6 +129,7 @@ const forceIndexer = (() => {
               <h3>Review before machining</h3>
               <p class="fd-quiet" id="fi-pack-note"></p>
               <button id="fi-pack" type="button">Download workshop ZIP</button>
+              <button id="fi-unverified" type="button" hidden>Download unverified outline</button>
               <p id="fi-download-status" role="status"></p>
             </section>
             <section id="fi-measured"></section>
@@ -202,7 +203,8 @@ const forceIndexer = (() => {
     query("force").onclick=()=>{energy=false;plot();};
     query("energy").onclick=()=>{energy=true;plot();};
     query("verify").onclick=verify;
-    query("pack").onclick=download;
+    query("pack").onclick=()=>download("/pack","review","Open the workshop drawing and checklist first.");
+    query("unverified").onclick=()=>download("/unverified","unverified","Read UNVERIFIED.txt first. The plate check has not verified this outline.");
     query("vary").onclick=vary;
     query("error").oninput=()=>{if(busy?.kind==="vary") stop();query("variations").replaceChildren();};
   }
@@ -221,6 +223,7 @@ const forceIndexer = (() => {
     query("stop").hidden=query("cancel").hidden=true;
     for (const id of ["run","recheck","vary","apply","verify"]) query(id).disabled=false;
     query("pack").disabled=!(active?.passed && active?.plate?.passed && !active?.plate?.provisional);
+    query("unverified").disabled=!unverifiable(active);
     if(query("next")) query("next").disabled=false;
   }
   function startJob(kind) {
@@ -228,7 +231,7 @@ const forceIndexer = (() => {
     busy={controller:new AbortController(),kind};
     query("stop").hidden=false;
     query("cancel").hidden=kind!=="verify";
-    for (const id of ["run","recheck","vary","apply","verify","pack"]) query(id).disabled=true;
+    for (const id of ["run","recheck","vary","apply","verify","pack","unverified"]) query(id).disabled=true;
     if(query("next")) query("next").disabled=true;
     return busy;
   }
@@ -307,6 +310,10 @@ const forceIndexer = (() => {
     return response;
   }
   const last = r=>r.plate?.levels?.at(-1);
+  // Mirrors plate_missed in indexer_routes.py. A solved miss gets no outline at all.
+  // A provisional (browser) pass gets none either: its next step is the desktop check.
+  const missed = p=>p?.width_cases?p.width_cases.some(c=>c.plate?.finished&&!c.plate.passed):!!(p?.finished&&!p.passed);
+  const unverifiable = r=>!!r?.passed && !r.plate?.passed && !missed(r.plate);
   function verdict(r) {
     if(!r.resolved) return "Unresolved";
     if(!r.passed) return r.width_check?"Width miss":"Beam miss";
@@ -437,6 +444,7 @@ const forceIndexer = (() => {
         text.push(label+" (↑ / ↓) · step "+range("pitch_mm")+" mm · push "+range("effort_n")+" N · return "+range("hold_n")+" N.");
       }
     }
+    for (const warning of p?.warnings||[]) text.push(warning);
     if (p && !p.resolved && !r.geometry.closed) text.push("The open rails can spread under load. Compare the S-curve with its lower tie fitted.");
     const more=make("details");
     more.append(make("summary","Mesh comparison and assumptions"),
@@ -447,11 +455,15 @@ const forceIndexer = (() => {
     more.append(make("p","In-plane plane stress with Poisson ratio 0.3. Plate stops and force peaks are interpolated between solved points. Both meshes must meet the limits. This is a static path, with no simulation of snap speed or capture."));
     query("evidence").replaceChildren(...text.map(t=>make("p",t)),more);
     query("pack").disabled=!!busy||rank(r)!==0;
+    query("unverified").hidden=!unverifiable(r);
+    query("unverified").disabled=!!busy||!unverifiable(r);
     query("pack-note").textContent=(rank(r)===0?
       "Includes a nominal DXF, annotated drawing, force data, design recipe and measurement template. Check corner radii, wire access, fixturing and clearances before cutting. "+
       (brief.width_error_mm?"Beam and plate checks include ±"+n(brief.width_error_mm,5)+" mm width error.":"Nominal widths only. Review cut sensitivity above."):
-      (p?.provisional?"Workshop files need a plate check from the desktop app. Browser plate results are provisional.":
-      "Workshop files require passing beam and plate checks for the same design."));
+      (p?.provisional?"Workshop files need a plate check from the desktop app. Browser plate results are provisional."+
+        (p.passed?" Open this project in the desktop app to check it and download the files.":""):
+      "Workshop files require passing beam and plate checks for the same design.")+
+      (unverifiable(r)?" The plate check has not run or did not finish, so only an unverified nominal outline is available.":""));
     const current=r;
     query("measured").replaceChildren();
     if (typeof indexerMeasure!=="undefined") indexerMeasure.mount(query("measured"),r,points=>{
@@ -631,19 +643,19 @@ const forceIndexer = (() => {
       target.append(make("p",(required?"Included in selection. ":"Preview only. Choose Compare with this error to make it a requirement. ")+
         "16 beam elements per leaf. The plate results above include frame bending. Local width variations remain untested.","fd-quiet"));
   }
-  async function download() {
+  async function download(path,suffix,done) {
     const job=startJob("download");
     const note=query("download-status");
-    note.textContent="Preparing the reviewed outline and force data…";
+    note.textContent=suffix==="review"?"Preparing the reviewed outline and force data…":"Preparing the unverified outline…";
     try {
-      const res=await send("/pack",reportSource,job);
+      const res=await send(path,reportSource,job);
       const file=await res.blob();
       if(busy!==job) return;
       const link=make("a");
-      link.download="indexer-"+family+"-"+brief.depth_mm+"mm-review.zip";
+      link.download="indexer-"+family+"-"+brief.depth_mm+"mm-"+suffix+".zip";
       link.href=URL.createObjectURL(file);link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),2000);
-      note.textContent="Open the workshop drawing and checklist first.";
+      note.textContent=done;
     } catch(e) {if(busy===job) note.textContent=e.message;}
     finally {if(busy===job) stop();}
   }

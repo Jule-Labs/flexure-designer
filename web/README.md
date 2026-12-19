@@ -183,6 +183,14 @@ The indexer plate check keeps the two kinds of evidence apart (`patches._indexer
   and every width case come from a desktop (gmsh) result. A design with a recorded
   desktop proof keeps its workshop files until a browser solve of the same cut
   replaces that result in the session.
+* **Unverified outline.** `/api/builder/indexer/unverified` and its button follow the
+  desktop rule (#86), with one addition for a provisional pass:
+
+  | Plate check in the browser | Workshop ZIP | Unverified outline |
+  |---|---|---|
+  | Provisional pass | Locked | Not offered (409); the page points to the desktop app |
+  | Not run, or did not finish | Locked | Available, labelled unverified |
+  | Finished and missed the brief | Locked | Not offered (409) |
 
 The other workspaces follow the same rule. No recorded desktop proof exists for them,
 so nothing in the browser releases their verified files:
@@ -200,20 +208,23 @@ Nominal outline exports, which never claimed a plate check, stay available.
 `tests/web/test_web_provisional.py` runs the Point design sequence (verify a passing
 design, then export it) through the bridge and checks these labels.
 `tests/web/test_web_plate_evidence.py` switches between a recorded desktop design and a
-fresh browser solve and checks the labels, the signatures and the workshop lock.
+fresh browser solve and checks the labels, the signatures, the workshop lock and the
+unverified outline. `scripts/ui_smoke/indexer_downloads_test.js` checks the two download
+buttons on the page for the same cases.
 
 ## Checks
 
 ```sh
 uv run pytest -q tests/web                      # mesher vs gmsh and theory; the bridge and plate evidence on CPython
+node --test scripts/ui_smoke/indexer_downloads_test.js  # which indexer downloads the page offers
 npm ci --prefix web/check && node web/check/smoke.mjs web/dist
 uv run --no-project --with playwright python web/check/browser_check.py web/dist
 ```
 
 `smoke.mjs` runs the worker's runtime in Node (no browser). It loads the indexer
-example, runs its beam check and plate check (the example's outline exceeds the
-plate solver's 2200 mm perimeter limit, on the desktop too), then runs the full
-two-mesh plate check on the built-in "wave" indexer. `browser_check.py` does the same
+example, runs its beam check and plate check (since #86 its outline fits the plate
+limits, so both meshes are solved), then runs the full two-mesh plate check on the
+built-in "wave" indexer. `browser_check.py` does the same
 through the pages in headless Chromium, and also opens the studio and stage.
 
 ## Licence

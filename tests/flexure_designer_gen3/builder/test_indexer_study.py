@@ -163,25 +163,3 @@ def test_missing_width_evidence_keeps_nominal_plate_but_locks_zip(client):
     assert result["passed"] and result["plate"]["pending"]
     assert not result["plate"]["passed"]
     assert client.post(BASE + "/pack", json=req).status_code == 409
-
-
-def test_geometry_limit_names_the_limit_and_the_value():
-    # The wide layout resized to 0.6 mm leaves for aluminium: its outline is
-    # longer than the plate solver accepts. trace_plate stops before meshing.
-    req = Request(
-        family="wide",
-        brief=Brief(pitch_mm=3.3, effort_n=3.5, depth_mm=3, hold_n=0.5, width_mm=200,
-                    height_mm=140, width_error_mm=0, tolerance_mm=0.15, tolerance_n=0.7,
-                    min_leaf_mm=0.5, clearance_mm=0.5, young_gpa=69, stress_mpa=138),
-        geometry={"closed": True, "span_mm": 126, "rise_mm": 1.86, "blade_t_mm": 0.6,
-                  "shuttle_mm": 8, "spacing_mm": 14, "gap_mm": 6, "rail_mm": 14,
-                  "frame_mm": 5, "camber": 0.015, "shoulder": 0.9},
-    )
-    raw = plate.compute(req, 1)
-    assert not raw["resolved"] and raw["reason"] == "geometry_limit"
-    result = plate.assess(req, [raw], "fresh")
-    assert not result["resolved"] and not result["passed"]
-    assert "geometry limit (outline perimeter 3253 mm exceeds 2200 mm)" in result["reason"]
-    assert "extent" not in result["reason"] and "vertices" not in result["reason"]
-    # The shipped wide example is inside every limit.
-    assert plate.geometry_limit_detail(plate.inputs(Request(family="wide"))[0]) == ""

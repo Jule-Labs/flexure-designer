@@ -98,7 +98,7 @@ ENTRIES = (
         "Laser",
         "Unresolved",
         "Step a shuttle between three positions.",
-        "Beam study only. Plate perimeter exceeds 2200 mm.",
+        "Plate check: 3 mm passes, 2 mm misses the up return force.",
         19,
     ),
 )
