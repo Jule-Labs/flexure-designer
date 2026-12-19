@@ -21,6 +21,16 @@ Parameters:
   rest_angle_deg            default 0.0  [-90, 90]
   out_of_plane_thickness_mm default 3.0  [0.5, 20.0]
   fillet_radius_mm          default 0.3  [0.0, 2.0]  (geometry hint, not yet used in FE)
+
+Internal (Python API only, not a catalog ParameterSpec yet; issue #23):
+  profile    "rectangular" (default, unchanged) | "circular"
+             "circular": right-circular notch of radius r = notch_length_mm / 2 with minimum
+             thickness notch_thickness_mm at mid-length. The notch outline is the true cut
+             (t + 2 r wide at its ends); lugs, ports and regions are unchanged. Modelled
+             as a stepped variable-section beam (``variable_section``) with n_seg
+             segments (default 16), refined where the thickness changes fast. Against
+             plate FEA it is within 5 % for 10 <= r/t <= 20 and too stiff below that range
+             (CIRCULAR_VALIDATED_R_OVER_T; docs/experiments/2026-12-19-circular-notch.md).
 """
 from __future__ import annotations
 
@@ -47,6 +57,11 @@ from flexure_designer_gen3.nonlinear import (
     NonlinearNode,
 )
 from flexure_designer_gen3.builder.materials import material_E_mpa
+from flexure_designer_gen3.builder.variable_section import (
+    CircularNotchProfile,
+    stepped_chain,
+    stepped_segments,
+)
 
 # ---------------------------------------------------------------------------
 # Geometry constants.
@@ -57,6 +72,14 @@ _RIGID_STIFFNESS_RATIO = 1000.0
 #: Stress gate ceiling for the isolation audit (in-plane bending proxy, MPa).
 #: The audit's `ok` field is True only when BOTH converged AND below this ceiling.
 STRESS_CEILING_MPA = 1500.0
+
+#: Notch profiles the analysis model accepts (``params["profile"]``).
+PROFILES = ("rectangular", "circular")
+#: Radius / minimum-thickness range in which the stepped circular-notch beam model agreed with plate
+#: FEA within 5 % (moment and transverse-force compliance; docs/experiments/2026-12-19-circular-notch.md).
+CIRCULAR_VALIDATED_R_OVER_T = (10.0, 20.0)
+#: Default stepped-segment count for the circular profile (discretisation error < 0.5 % for r/t <= 20).
+CIRCULAR_DEFAULT_N_SEG = 16
 
 
 # ---------------------------------------------------------------------------
@@ -80,6 +103,34 @@ def _key_points(
     n2 = (La + Ln * cx, Ln * sx)
     n3 = (n2[0] + La * cx, n2[1] + La * sx)
     return n0, n1, n2, n3
+
+
+def _profile_name(params: dict[str, Any]) -> str:
+    name = str(params.get("profile") or "rectangular")
+    if name not in PROFILES:
+        raise ValueError(f"notch_hinge profile {name!r} is not one of {PROFILES}")
+    return name
+
+
+def _circular_profile(params: dict[str, Any]) -> CircularNotchProfile:
+    """Right-circular notch spanning the notch length: r = notch_length_mm / 2."""
+    return CircularNotchProfile(
+        radius=0.5 * float(params.get("notch_length_mm", 3.0)),
+        min_thickness=float(params.get("notch_thickness_mm", 0.4)),
+    )
+
+
+def _circular_notch_ring(params: dict[str, Any], n1: tuple[float, float], th: float):
+    """Closed ring of the true circular-notch outline (local coordinates), starting at n1 along the axis."""
+    half = _circular_profile(params).outline_half_widths(64)
+    d = (math.cos(th), math.sin(th))
+    nrm = (-math.sin(th), math.cos(th))
+
+    def at(s: float, h: float) -> tuple[float, float]:
+        return (n1[0] + s * d[0] + h * nrm[0], n1[1] + s * d[1] + h * nrm[1])
+
+    ring = [at(s, -h) for s, h in half] + [at(s, h) for s, h in reversed(half)]
+    return ring + [ring[0]]
 
 
 # ---------------------------------------------------------------------------
@@ -149,10 +200,14 @@ def _geometry(
             for (x, y) in pts
         ]
 
+    if _profile_name(params) == "circular":
+        notch_ring = _circular_notch_ring(params, n1, th)
+    else:
+        notch_ring = rect(n1, n2, nNotch)
     return {
         "outline": [
             _to_world(rect(n0, n1, nA)),       # lug A
-            _to_world(rect(n1, n2, nNotch)),   # compliant notch
+            _to_world(notch_ring),             # compliant notch
             _to_world(rect(n2, n3, dperp)),    # lug B
         ],
         "holes": [],
@@ -244,7 +299,9 @@ def _analysis(
     """
     E = material_E_mpa(params.get("material", "spring_steel"))
     n0, n1, n2, n3 = _key_points(params)
-    n_seg = int(params.get("n_seg", 8))  # intentionally fixed/internal — not a UI ParameterSpec
+    profile = _profile_name(params)
+    default_n_seg = CIRCULAR_DEFAULT_N_SEG if profile == "circular" else 8
+    n_seg = int(params.get("n_seg", default_n_seg))  # intentionally fixed/internal — not a UI ParameterSpec
     if n_seg < 1:
         n_seg = 1
     t = float(params.get("notch_thickness_mm", 0.4))
@@ -281,7 +338,16 @@ def _analysis(
     dy = (n2[1] - n1[1]) / n_seg
     seg_len = math.hypot(dx, dy)
     notch_nodes: list[NonlinearNode] = []
-    for i in range(n_seg + 1):
+    if profile == "circular":
+        # Stepped variable-section neck (issue #23): each segment has the local thickness of the cut.
+        # Same node / element names and roles as the uniform neck below.
+        chain = stepped_chain(
+            stepped_segments(_circular_profile(params), n_seg),
+            tw(*n1), tw(*n2), E_mpa=E, depth_mm=oop, instance_id=instance_id)
+        notch_nodes = list(chain.nodes)
+        nodes.extend(chain.nodes)
+        elems.extend(chain.elements)
+    for i in range(n_seg + 1 if profile == "rectangular" else 0):
         wx, wy = tw(n1[0] + i * dx, n1[1] + i * dy)
         role = ("notch_start" if i == 0 else
                 "notch_end" if i == n_seg else
@@ -294,7 +360,7 @@ def _analysis(
         nodes.append(nn)
 
     # Notch beam elements (compliant blade)
-    for i in range(n_seg):
+    for i in range(n_seg if profile == "rectangular" else 0):
         elems.append(CorotationalBeamElement(
             name=namespace(instance_id, f"ke{i}"),
             node_a=notch_nodes[i].name,
@@ -477,12 +543,28 @@ def _audit(
             "params_used": dict(params),
         }
 
+    profile = _profile_name(params)
+    profile_fields: dict[str, Any] = {"profile": profile}
+    if profile == "circular":
+        prof = _circular_profile(params)
+        rt = prof.radius / prof.min_thickness
+        lo, hi = CIRCULAR_VALIDATED_R_OVER_T
+        profile_fields.update({
+            "notch_radius_mm": prof.radius,
+            "radius_to_thickness": rt,
+            "profile_in_validated_range": lo <= rt <= hi,
+            "profile_note": (
+                f"Circular notch, stepped beam model: within 5 % of plate FEA for {lo:g} <= r/t <= {hi:g}; "
+                "below that range the beam model is too stiff (about 19 % at r/t = 1). The stress proxy "
+                "uses the neck thickness without a stress-concentration factor."),
+        })
     return {
         "available": True,
         "tier": "live FE (V1)",
         "ok": bool(result.converged) and result.bending_stress_proxy_in_plane_mpa < STRESS_CEILING_MPA,
         "converged": bool(result.converged),
-        "n_seg": int(params.get("n_seg", 8)),
+        **profile_fields,
+        "n_seg": int(params.get("n_seg", CIRCULAR_DEFAULT_N_SEG if profile == "circular" else 8)),
         "target_output_stroke_mm": float(target_output_stroke_mm),
         "actual_output_stroke_mm": float(result.final_output_stroke_mm),
         "max_abs_element_rotation_rad": float(result.max_abs_element_rotation_rad),
