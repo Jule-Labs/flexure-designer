@@ -209,7 +209,7 @@ def test_bad_body_limits_are_refused():
         )
 
 
-@pytest.mark.parametrize("fmt", ["dxf", "svg", "3mf", "stl"])
+@pytest.mark.parametrize("fmt", ["dxf", "svg", "3mf", "print", "stl"])
 def test_export_below_the_limits_succeeds_with_a_warning(fmt):
     r = post(f"export/{fmt}", guide(0.5), technique="slot_plate_fdm")
     assert r.status_code == 200 and r.content
