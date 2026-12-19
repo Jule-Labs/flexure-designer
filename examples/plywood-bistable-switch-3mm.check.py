@@ -16,16 +16,15 @@ What this checks, and what each result means:
 2. With max_arc_steps=600 the same trace reaches a second zero-load crossing near 7.15 mm.
    A zero-load crossing is a point where the traced drive force is zero. It is not by itself a
    stable rest position: stability needs the refined unloaded equilibrium to have a positive
-   free tangent. For this design the refinement does not converge, so the verifier reports the
-   stability as "unresolved". Do not rely on the switch staying in its second position until
-   the solver or a measurement establishes it.
+   free tangent. For this design it has one, so the verifier reports "stable". That holds for
+   the in-plane beam model, without yielding, friction, creep or out-of-plane motion. Test a
+   cut part before you rely on the second position.
 3. The ordinary Freeform audit (audit_composition) drives the input the other way, +y, away
    from the snap. The blades stretch instead of snapping, the stress exceeds the stand-in limit
    and the audit reports audit-failed. That failure is expected and says nothing about the snap.
 
 The script exits with status 1 if a result changes, so the file can serve as a regression
-benchmark: if the solver one day resolves the second state, update the README entry and this
-script together.
+benchmark: if a result changes, update the README entry and this script together.
 """
 
 from __future__ import annotations
@@ -71,9 +70,9 @@ def main() -> int:
            and abs(abs(crossing) - SECOND_CROSSING_MM) <= CROSSING_TOL_MM,
            f"second zero-load crossing at u_y = {crossing if crossing is None else round(crossing, 2)} mm, "
            f"i.e. about {SECOND_CROSSING_MM} mm down")
-    expect(full.second_state_stability == "unresolved",
-           f"stability of that crossing: {full.second_state_stability} "
-           "(a zero-load crossing, not a confirmed stable state)")
+    expect(short.bistable_result == "not_found_within_limits" and full.bistable_result == "bistable",
+           f"stability of that crossing: {full.second_state_stability} in the beam model "
+           f"(240 steps: {short.bistable_result}, 600 steps: {full.bistable_result})")
 
     print("3. Generic Freeform audit, which drives +y, away from the snap")
     audit = audit_composition(comp)
@@ -84,7 +83,7 @@ def main() -> int:
     if failures:
         print(f"\n{len(failures)} result(s) changed. Update the README entry and this script together.")
         return 1
-    print("\nAll results as recorded. The second state remains unresolved.")
+    print("\nAll results as recorded. The second state is stable in the beam model.")
     return 0
 
 
