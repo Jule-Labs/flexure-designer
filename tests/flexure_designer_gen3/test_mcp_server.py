@@ -36,6 +36,13 @@ TOOLS = {
     "moving_stage_search",
     "moving_stage_check",
     "freeform_example",
+    "freeform_new",
+    "freeform_get",
+    "freeform_add_module",
+    "freeform_update_module",
+    "freeform_remove_module",
+    "freeform_connect",
+    "freeform_disconnect",
     "validate_freeform",
     "model_limits",
 }

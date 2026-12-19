@@ -13,6 +13,7 @@ Requires the optional `mcp` extra: `uv sync --extra mcp`.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 import re
 import time
@@ -481,9 +482,157 @@ def _schema_fields(model: Any, units: dict[str, str] | None) -> list[dict[str, A
     return fields
 
 
+DesignIdArg = Annotated[str, Field(description="Design id from freeform_new.")]
+RevisionArg = Annotated[
+    int | None,
+    Field(
+        description=(
+            "Optional. Refuse the edit unless the design is still at this revision "
+            "(from the last result)."
+        )
+    ),
+]
+# Builder wording for the state of the last validation (describe() in freeform-project.js).
+_VALIDATION_STATES = {
+    "current": "Current geometry",
+    "historical": "Historical · rerun validation",
+    "none": "Awaiting validation",
+}
+
+
+class FreeformDesigns:
+    """Freeform designs created over MCP in this session, with their validation.
+
+    A validation belongs to the geometry it checked, as in the builder: it stays
+    current while geometry_key() is unchanged (a new name or group keeps it) and
+    becomes historical with any edit of the geometry."""
+
+    def __init__(self) -> None:
+        self._designs: dict[str, dict[str, Any]] = {}
+        self._serial = itertools.count(1)
+
+    def new(self, composition: dict[str, Any], source: str) -> dict[str, Any]:
+        design_id = f"freeform-{next(self._serial)}"
+        design = {
+            "id": design_id,
+            "source": source,
+            "revision": 1,
+            "composition": composition,
+            "validation": None,
+        }
+        self._designs[design_id] = design
+        return design
+
+    def get(self, design_id: str, revision: int | None = None) -> dict[str, Any]:
+        design = self._designs.get(design_id)
+        if design is None:
+            known = ", ".join(self._designs) or "none yet"
+            raise ToolError(f"No design {design_id!r} in this session. Designs: {known}.")
+        if revision is not None and revision != design["revision"]:
+            raise ToolError(
+                f"{design_id} is at revision {design['revision']}, not {revision}. "
+                "Read it again with freeform_get before editing."
+            )
+        return design
+
+    def commit(self, design: dict[str, Any], composition: dict[str, Any]) -> None:
+        if composition == design["composition"]:
+            raise ToolError("The edit changes nothing.")
+        design["composition"] = composition
+        design["revision"] += 1
+
+    def summary(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "design_id": d["id"],
+                "revision": d["revision"],
+                "label": d["composition"]["label"],
+                "modules": len(d["composition"]["modules"]),
+                "builder_validation": _validation_state(d)["state"],
+            }
+            for d in self._designs.values()
+        ]
+
+
+def _validation_state(design: dict[str, Any]) -> dict[str, Any]:
+    from flexure_designer_gen3.freeform_edit import geometry_key
+
+    record = design["validation"]
+    if record is None:
+        return {
+            "state": _VALIDATION_STATES["none"],
+            "current": False,
+            "verified": False,
+            "last": None,
+        }
+    current = record["geometry_key"] == geometry_key(design["composition"])
+    return {
+        "state": _VALIDATION_STATES["current" if current else "historical"],
+        "current": current,
+        # Only a Verified result of the current geometry counts. Precision is never
+        # a pass, and an edit of the geometry withdraws it.
+        "verified": current and record["status"] == "pass",
+        # The last result, which may describe an earlier geometry.
+        "last": {k: record[k] for k in ("revision", "process", "label", "status")},
+    }
+
+
+def _design_result(design: dict[str, Any], **payload: Any) -> dict[str, Any]:
+    """A design with its current Validation card, as the builder would show it."""
+    state = _validation_state(design)
+    record = design["validation"]
+    if state["current"]:
+        tier, status, label, detail = (
+            record["tier"],
+            record["status"],
+            record["label"],
+            record["detail"],
+        )
+    else:
+        status, label = _FREEFORM_WORDS["unchecked"]
+        tier = "Coupled beam audit"
+        detail = (
+            f"{state['state']}. Run validate_freeform with design_id={design['id']} "
+            "to check this geometry."
+        )
+    return _envelope(
+        tier,
+        status,
+        label,
+        detail,
+        design_id=design["id"],
+        revision=design["revision"],
+        builder_validation=state,
+        **payload,
+        composition=design["composition"],
+    )
+
+
+def _freeform_modules(catalog: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The builder catalog (GET /api/builder/catalog), without the evidence text."""
+    return [
+        {
+            "module_id": e["id"],
+            "name": e["display_name"],
+            "connector": e["is_connector"],
+            "parameters": [
+                {k: p[k] for k in ("name", "units", "default", "min", "max", "validated_band")}
+                for p in e["parameters"]
+            ],
+            "ports": [
+                {"id": p["id"], "role": p["role"], "groundable": p["groundable"]}
+                for p in e["ports"]
+            ],
+            "caveat": e["caveat_message"],
+        }
+        for e in catalog
+    ]
+
+
 def build_server(studio: Studio | None = None) -> MCPServer:
     """Create the MCP server. Tests pass a Studio bound to their own app."""
     local = studio or Studio()
+    designs = FreeformDesigns()
     server = MCPServer(
         name="flexure-designer",
         title="Flexure Designer",
@@ -497,7 +646,13 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             "verification in this session. Moving stage: moving_stage_plan, "
             "moving_stage_search, then moving_stage_check with the same settings and a "
             "candidate id. Freeform: validate_freeform on a composition (freeform_example "
-            "gives working ones). Report the validation tier and the caveat with "
+            "gives working ones). To build or change a Freeform design, freeform_new starts "
+            "one (from an example, a composition or an empty plate), then "
+            "freeform_add_module, freeform_update_module, freeform_remove_module, "
+            "freeform_connect and freeform_disconnect edit it, and validate_freeform with "
+            "its design_id checks it. Any geometry edit makes an earlier validation "
+            "historical. Each result holds the composition in the builder's file format. "
+            "Report the validation tier and the caveat with "
             "every result, and read model_limits before recommending a design. " + CAVEAT
         ),
     )
@@ -554,14 +709,24 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             },
             freeform={
                 "processes": list(_FREEFORM_PROCESSES),
-                "tools": ["freeform_example", "validate_freeform"],
+                "tools": [
+                    "freeform_example",
+                    "freeform_new",
+                    "freeform_get",
+                    "freeform_add_module",
+                    "freeform_update_module",
+                    "freeform_remove_module",
+                    "freeform_connect",
+                    "freeform_disconnect",
+                    "validate_freeform",
+                ],
             },
         )
 
     @server.tool(title="Describe the brief fields")
     async def describe_brief() -> dict[str, Any]:
-        """Fields, units, limits and defaults of the Point design brief, size, indexer and
-        Moving stage settings."""
+        """Fields, units, limits and defaults of the Point design brief, size, indexer,
+        Moving stage settings and Freeform modules."""
         from flexure_designer_gen3.builder import indexer
         from flexure_designer_gen3.builder.stage_layout import StageSpec
         from flexure_designer_gen3.builder.studio import Brief, Size
@@ -597,6 +762,22 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                     "the stage (409).",
                     "Piezo fields (stack_*, preload, max_seat_*) apply with drive piezo.",
                     'Numbers are strict: send 3 or 3.0, not "3".',
+                ],
+            },
+            freeform={
+                "modules": _freeform_modules(
+                    (await local.get("/api/builder/catalog")).json()["modules"]
+                ),
+                "rules": [
+                    "Lengths in mm, angles in degrees, positions from the plate's lower-left "
+                    "corner. rotation_deg turns a module counterclockwise about its origin.",
+                    "Ports are '<instance_id>.<port_id>'. Anchors are named by their id.",
+                    "Two ends are joined when they meet within 0.05 mm, as in the builder. "
+                    "freeform_connect moves one module so that they meet exactly.",
+                    "A value outside a parameter's range is accepted, as in the builder, "
+                    "and reported in notes. validated_band is the range with module evidence.",
+                    "Add anchors (mount, input, output) through the composition given to "
+                    "freeform_new. Validation needs all anchors connected.",
                 ],
             },
             json_schema={
@@ -827,18 +1008,48 @@ def build_server(studio: Studio | None = None) -> MCPServer:
     @server.tool(title="Validate a Freeform composition")
     async def validate_freeform(
         composition: Annotated[
-            dict[str, Any],
+            dict[str, Any] | None,
             Field(description="Freeform composition, the builder's saved composition JSON."),
-        ],
+        ] = None,
         process: Annotated[
             Literal["wire_edm", "fdm", "laser"],
             Field(description="Manufacturing process for the manufacturability gate."),
         ] = "wire_edm",
+        design_id: Annotated[
+            str | None,
+            Field(description="Validate a design from freeform_new instead of a composition."),
+        ] = None,
     ) -> dict[str, Any]:
         """The builder's Validate step: coupled beam audit, linear precision solve and
         buckling margin (POST /api/builder/validate, /precision, /buckling).
 
-        The status word is the builder's Validation card word."""
+        The status word is the builder's Validation card word. With design_id the
+        result is kept with that design until its geometry changes."""
+        from flexure_designer_gen3.freeform_edit import geometry_key
+
+        if (composition is None) == (design_id is None):
+            raise ToolError("Give either a composition or a design_id.")
+        design = None
+        if design_id is not None:
+            design = designs.get(design_id)
+            composition = design["composition"]
+            key, revision = geometry_key(composition), design["revision"]
+        result = await _validate(composition, process)
+        if design is None:
+            return result
+        v = result["validation"]
+        # Keep the result only if the geometry it checked is still the design's.
+        if geometry_key(design["composition"]) == key:
+            design["validation"] = {"geometry_key": key, "revision": revision, "process": process}
+            design["validation"].update(v)
+        return {
+            **result,
+            "design_id": design["id"],
+            "revision": revision,
+            "builder_validation": _validation_state(design),
+        }
+
+    async def _validate(composition: dict[str, Any], process: str) -> dict[str, Any]:
         audit = (await local.post(f"/api/builder/validate?process={process}", composition)).json()
         # runValidate() in the builder treats a failed precision or buckling request
         # as absent. Both routes return {ok: false, note} on a solver error.
@@ -858,6 +1069,279 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             audit=audit,
             precision=precision,
             buckling=buckling,
+        )
+
+    def _edit(
+        design_id: str, revision: int | None, edit: Any, focus: str | None = None
+    ) -> dict[str, Any]:
+        """Apply edit(composition) -> (composition, info) to a design."""
+        from flexure_designer_gen3 import freeform_edit as ff
+
+        design = designs.get(design_id, revision)
+        before = ff.joins(design["composition"])
+        try:
+            composition, info = edit(design["composition"])
+        except ff.EditError as exc:
+            raise ToolError(str(exc)) from None
+        except Exception as exc:
+            logger.exception("Freeform edit failed")
+            raise ToolError(
+                f"The edit failed ({type(exc).__name__}). Details are in the server log on stderr."
+            ) from exc
+        designs.commit(design, composition)
+        after = ff.joins(composition)
+        focus = info.pop("focus", focus)
+        if focus is not None:
+            info["ports"] = ff.module_ports(composition, focus)
+        return _design_result(
+            design,
+            joins_added=sorted(map(list, after - before)),
+            joins_removed=sorted(map(list, before - after)),
+            **info,
+        )
+
+    @server.tool(title="Start a Freeform design")
+    async def freeform_new(
+        example_id: Annotated[
+            str | None, Field(description="Start from this example (see freeform_example).")
+        ] = None,
+        composition: Annotated[
+            dict[str, Any] | None,
+            Field(
+                description=(
+                    "Start from this composition, for example a builder JSON file. "
+                    "Use it to set anchors."
+                )
+            ),
+        ] = None,
+        width_mm: Annotated[
+            float | None, Field(description="Empty plate width (mm).", gt=0)
+        ] = None,
+        height_mm: Annotated[
+            float | None, Field(description="Empty plate height (mm).", gt=0)
+        ] = None,
+        label: Annotated[str | None, Field(description="Design name.")] = None,
+    ) -> dict[str, Any]:
+        """Start an editable Freeform design in this session.
+
+        Give one of example_id, composition, or width_mm and height_mm for an empty
+        plate. Returns its design_id and the composition in the builder's file format.
+        Not yet validated."""
+        from flexure_designer_gen3 import freeform_edit as ff
+
+        sources = [example_id is not None, composition is not None, width_mm is not None]
+        if sum(sources) != 1 or (width_mm is None) != (height_mm is None):
+            raise ToolError("Give one of example_id, composition, or width_mm with height_mm.")
+        if example_id is not None:
+            path = "/api/builder/examples/" + quote(example_id, safe="")
+            data, source = (await local.get(path)).json(), f"example {example_id}"
+        elif composition is not None:
+            data, source = composition, "composition"
+        else:
+            data = {"envelope": {"width_mm": width_mm, "height_mm": height_mm}}
+            source = "empty plate"
+        if label is not None:
+            data = {**data, "label": label}
+        try:
+            data = ff.canonical(data)
+        except ff.EditError as exc:
+            raise ToolError(str(exc)) from None
+        return _design_result(designs.new(data, source), source=source)
+
+    @server.tool(title="Read a Freeform design")
+    async def freeform_get(
+        design_id: Annotated[
+            str | None, Field(description="Design id. Omit to list this session's designs.")
+        ] = None,
+    ) -> dict[str, Any]:
+        """A design's composition (builder file format), revision, port positions and
+        validation state. Without an id, lists the designs."""
+        from flexure_designer_gen3 import freeform_edit as ff
+
+        if design_id is None:
+            return _reference(designs=designs.summary())
+        design = designs.get(design_id)
+        composition = design["composition"]
+        return _design_result(
+            design,
+            source=design["source"],
+            ports={
+                m["instance_id"]: ff.module_ports(composition, m["instance_id"])
+                for m in composition["modules"]
+            },
+            anchors={a["id"]: [a["x_mm"], a["y_mm"]] for a in composition["anchors"]},
+            joins=sorted(map(list, ff.joins(composition))),
+        )
+
+    @server.tool(title="Add a Freeform module")
+    async def freeform_add_module(
+        design_id: DesignIdArg,
+        module_id: Annotated[str, Field(description="Catalog module, see describe_brief.")],
+        x_mm: Annotated[float, Field(description="Module origin x (mm).")],
+        y_mm: Annotated[float, Field(description="Module origin y (mm).")],
+        rotation_deg: Annotated[float, Field(description="Counterclockwise (°).")] = 0.0,
+        parameters: Annotated[
+            dict[str, Any] | None,
+            Field(description="Parameters to change from the catalog defaults."),
+        ] = None,
+        instance_id: Annotated[
+            str | None, Field(description="New instance id. Defaults to <module_id>_<n>.")
+        ] = None,
+        mirror_x: bool = False,
+        sign_flip: bool = False,
+        label: str | None = None,
+        revision: RevisionArg = None,
+    ) -> dict[str, Any]:
+        """Place a catalog module with its default parameters, as the builder palette
+        does. Returns its ports with world positions (mm)."""
+        from flexure_designer_gen3 import freeform_edit as ff
+
+        def edit(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+            out, new_id, notes = ff.add_module(
+                data,
+                module_id,
+                x_mm,
+                y_mm,
+                rotation_deg=rotation_deg,
+                parameters=parameters,
+                instance_id=instance_id,
+                mirror_x=mirror_x,
+                sign_flip=sign_flip,
+                label=label,
+            )
+            return out, {"instance_id": new_id, "notes": notes, "focus": new_id}
+
+        return _edit(design_id, revision, edit)
+
+    @server.tool(title="Change a Freeform module")
+    async def freeform_update_module(
+        design_id: DesignIdArg,
+        instance_id: Annotated[str, Field(description="Module instance id.")],
+        x_mm: Annotated[float | None, Field(description="New origin x (mm).")] = None,
+        y_mm: Annotated[float | None, Field(description="New origin y (mm).")] = None,
+        rotation_deg: Annotated[float | None, Field(description="New rotation (°).")] = None,
+        parameters: Annotated[
+            dict[str, Any] | None,
+            Field(description="Parameters to change. Others keep their values."),
+        ] = None,
+        mirror_x: bool | None = None,
+        sign_flip: bool | None = None,
+        label: Annotated[
+            str | None, Field(description="New name. An empty string clears it.")
+        ] = None,
+        revision: RevisionArg = None,
+    ) -> dict[str, Any]:
+        """Move, rotate, mirror, rename or change parameters of one module.
+
+        Moving a module can break joins; the result lists joins_removed."""
+        from flexure_designer_gen3 import freeform_edit as ff
+
+        changes: dict[str, Any] = {
+            k: v
+            for k, v in {
+                "x_mm": x_mm,
+                "y_mm": y_mm,
+                "rotation_deg": rotation_deg,
+                "parameters": parameters,
+                "mirror_x": mirror_x,
+                "sign_flip": sign_flip,
+            }.items()
+            if v is not None
+        }
+        if label is not None:
+            changes["label"] = label or None
+        if not changes:
+            raise ToolError("Give at least one field to change.")
+
+        def edit(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+            out, notes = ff.update_module(data, instance_id, changes)
+            return out, {"notes": notes}
+
+        return _edit(design_id, revision, edit, focus=instance_id)
+
+    @server.tool(title="Remove a Freeform module")
+    async def freeform_remove_module(
+        design_id: DesignIdArg,
+        instance_id: Annotated[str, Field(description="Module instance id.")],
+        revision: RevisionArg = None,
+    ) -> dict[str, Any]:
+        """Remove a module with its connection records and group memberships, as the
+        builder does."""
+        from flexure_designer_gen3 import freeform_edit as ff
+
+        return _edit(
+            design_id,
+            revision,
+            lambda data: (ff.remove_module(data, instance_id), {"removed": instance_id}),
+        )
+
+    @server.tool(title="Connect Freeform ends")
+    async def freeform_connect(
+        design_id: DesignIdArg,
+        from_endpoint: Annotated[
+            str, Field(description="A port '<instance_id>.<port_id>' or an anchor id.")
+        ],
+        to_endpoint: Annotated[
+            str, Field(description="A port '<instance_id>.<port_id>' or an anchor id.")
+        ],
+        move: Annotated[
+            Literal["to", "from", "none"],
+            Field(
+                description=(
+                    "to: move the module of to_endpoint onto from_endpoint. from: the "
+                    "reverse. none: move nothing; the ends must already meet."
+                )
+            ),
+        ] = "to",
+        record: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Also store a connection record. The audit follows records from "
+                    "from_endpoint's module to to_endpoint's module."
+                )
+            ),
+        ] = False,
+        via_connector_instance: Annotated[
+            str | None, Field(description="Connector module that bridges the two ends.")
+        ] = None,
+        revision: RevisionArg = None,
+    ) -> dict[str, Any]:
+        """Join two ends so that they meet exactly, as the builder's snap does.
+
+        Translates one module; its rotation is kept. Anchors never move."""
+        from flexure_designer_gen3 import freeform_edit as ff
+
+        def edit(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+            out, info = ff.connect(
+                data,
+                from_endpoint,
+                to_endpoint,
+                move=move,
+                record=record,
+                via_connector_instance=via_connector_instance,
+            )
+            if info["moved"]:
+                info["focus"] = info["moved"]["instance_id"]
+            return out, info
+
+        return _edit(design_id, revision, edit)
+
+    @server.tool(title="Disconnect Freeform ends")
+    async def freeform_disconnect(
+        design_id: DesignIdArg,
+        from_endpoint: Annotated[str, Field(description="One end of the record.")],
+        to_endpoint: Annotated[str, Field(description="The other end.")],
+        revision: RevisionArg = None,
+    ) -> dict[str, Any]:
+        """Remove the connection record between two ends. Ends that meet stay joined
+        until a module moves."""
+        from flexure_designer_gen3 import freeform_edit as ff
+
+        return _edit(
+            design_id,
+            revision,
+            lambda data: (ff.disconnect(data, from_endpoint, to_endpoint), {}),
         )
 
     @server.tool(title="Model limits")

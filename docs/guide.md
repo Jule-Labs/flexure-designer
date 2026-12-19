@@ -268,7 +268,7 @@ The indexer uses `{"family": …, "brief": {…}, "geometry": {…}}`, the same 
 
 ## Use with an AI assistant (MCP)
 
-`flexure-designer mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio. An assistant such as Claude Code can then run the Point design search, verification and export, the indexer beam check, the Moving stage search and plate cross-check, and Freeform validation for you. The server calls the routes above inside its own process, so no `serve` process is needed and the results match the workspaces. Install the optional extra, then register the server from the project directory:
+`flexure-designer mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio. An assistant such as Claude Code can then run the Point design search, verification and export, the indexer beam check, the Moving stage search and plate cross-check, and build, edit and validate Freeform designs for you. The server calls the routes above inside its own process, so no `serve` process is needed and the results match the workspaces. Install the optional extra, then register the server from the project directory:
 
 ```sh
 uv sync --locked --extra mcp
@@ -286,7 +286,11 @@ claude mcp add flexure -- uv run --directory "$PWD" --extra mcp flexure-designer
 | `moving_stage_search(spec)` | `/api/stage/search`, with progress notifications |
 | `moving_stage_check(spec, id)` | `/api/stage/check`, with progress notifications |
 | `freeform_example(example_id)` | `/api/builder/examples` |
-| `validate_freeform(composition, process)` | `/api/builder/validate`, `/precision` and `/buckling`, as the builder's **Validate** |
+| `freeform_new(example_id \| composition \| width_mm, height_mm)` | Starts an editable Freeform design and returns its `design_id` |
+| `freeform_get(design_id)` | The composition, port positions, joins and validation state |
+| `freeform_add_module`, `freeform_update_module`, `freeform_remove_module` | Place a catalog module with its defaults; move, rotate or change its parameters; remove it with its connection records |
+| `freeform_connect`, `freeform_disconnect` | Move one module so that a port meets another port or an anchor exactly; add or remove a connection record |
+| `validate_freeform(composition \| design_id, process)` | `/api/builder/validate`, `/precision` and `/buckling`, as the builder's **Validate** |
 | `model_limits()` | The Model limits section below |
 
 The guide and its Model limits are also available as the resources `flexure://docs/guide` and `flexure://docs/model-limits`.
@@ -298,6 +302,10 @@ The guide and its Model limits are also available as the resources `flexure://do
 - The indexer tool runs the beam check only. Run the plate check on both meshes in the Force & travel workspace.
 - A Moving stage candidate `id` works only with the exact settings of the search that returned it, in the same MCP server process. Otherwise the check returns the 409 "Regenerate the stage" message. The slotted stock plate, its optimisation and the drawings stay in the Moving stage workspace.
 - `validate_freeform` reports the builder's Validation card word (**Verified**, **Precision**, **Placement only**, **Invalid** or **Unchecked**). The modal and coupled-drive checks, the plate ratio and the force curve stay in the builder.
+- Every Freeform edit returns the whole composition in the builder's file format. Save it as JSON and open it with **Load JSON** in the builder. An edit is refused, with a message naming the module, port or parameter, if the builder could not load the result. A parameter outside its range is accepted, as in the builder, and reported in `notes`.
+- Two ends are joined when they meet within 0.05 mm, as in the builder's audit. `freeform_connect` moves one module (never an anchor) so that they meet exactly. Moving a module can break other joins; each edit lists `joins_added` and `joins_removed`.
+- A validation through `design_id` stays with the geometry it checked, as in the builder. A new name or group keeps it current. Any change of position, rotation, parameters, anchors or connections makes it historical: `builder_validation.verified` becomes false until `validate_freeform` runs again. Pass `revision` to refuse an edit when the design changed since you read it.
+- Designs live in the MCP server process. Add or change anchors through the composition given to `freeform_new`.
 
 ## Model limits
 
