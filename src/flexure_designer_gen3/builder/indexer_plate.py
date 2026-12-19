@@ -14,6 +14,7 @@ import shapely
 from scipy.interpolate import CubicHermiteSpline
 
 from .indexer import Request, profile, size
+from .plate_limits import PlateLimits
 
 EXAMPLES = Path(__file__).with_name("indexer_examples")
 FAMILIES = ("wave", "soft", "arch", "open", "wide")
@@ -112,31 +113,18 @@ def inputs(req):
     return plate, options, key.hexdigest()
 
 
-def geometry_limit_detail(plate) -> str:
-    """Name the outline limits of `plane_motion.trace_plate` that `plate` exceeds.
-
-    The thresholds repeat the ones in `trace_plate`. They are not imported because
-    the plate signature hashes plane_motion.py, and editing it would invalidate the
-    recorded plate traces.
-    """
-    xmin, ymin, xmax, ymax = plate.bounds
-    extent = max(xmax - xmin, ymax - ymin)
-    vertices = len(plate.exterior.coords) + sum(len(ring.coords) for ring in plate.interiors)
-    exceeded = []
-    if extent > 250:
-        exceeded.append(f"largest extent {extent:.1f} mm exceeds 250 mm")
-    if vertices > 3000:
-        exceeded.append(f"outline has {vertices} vertices, more than 3000")
-    if plate.length > 2200:
-        exceeded.append(f"outline perimeter {plate.length:.0f} mm exceeds 2200 mm")
-    return "; ".join(exceeded)
+def geometry_limit_detail(plate, limits: PlateLimits | None = None) -> str:
+    """Name the outline limits of `plane_motion.trace_plate` that `plate` exceeds."""
+    return "; ".join((limits or PlateLimits.from_env()).outline_excess(plate))
 
 
-def compute(req, level):
+def compute(req, level, limits: PlateLimits | None = None):
+    """One mesh level. The limits come from the environment unless given."""
     from .plane_motion import trace_plate
 
     plate, options, signature = inputs(req)
-    raw = trace_plate(plate, **options, resolution=level)
+    limits = limits or PlateLimits.from_env()
+    raw = trace_plate(plate, **options, resolution=level, limits=limits)
     return {"signature": signature, "resolution": level, **raw}
 
 
@@ -173,14 +161,23 @@ def direction(samples, sign):
 def assess(req, records, source: Literal["recorded", "fresh"]):
     plate, options, signature = inputs(req)
     brief = req.brief
+    limits = PlateLimits.from_env()
     issues = []
     levels = []
+    # Cost notes only. They never change `resolved` or `passed`.
+    warnings = [
+        w for i, raw in enumerate(records, 1) for w in limits.usage_warnings(raw, f"Mesh {i}")
+    ]
     result = {
         "source": source,
         "signature": signature,
         "levels": levels,
         "resolved": False,
         "passed": False,
+        # Both meshes ran to the end. A finished check that is not `passed` is a miss,
+        # even when `resolved` is False because the sweep found no outer rest.
+        "finished": len(records) == 2 and all(raw["resolved"] for raw in records),
+        "warnings": warnings,
     }
     if not records or len(records) > 2 or (len(records) < 2 and records[-1]["resolved"]):
         raise ValueError("Both plate meshes are required.")
@@ -189,7 +186,10 @@ def assess(req, records, source: Literal["recorded", "fresh"]):
         if raw["signature"] != signature or raw["resolution"] != i:
             raise ValueError("The simulation does not match this outline and load.")
         if not raw["resolved"]:
-            detail = geometry_limit_detail(plate) if raw["reason"] == "geometry_limit" else ""
+            if raw["reason"] == "geometry_limit":
+                detail = geometry_limit_detail(plate, limits)
+            else:
+                detail = limits.stop_detail(raw)
             detail = f" ({detail})" if detail else ""
             result["reason"] = (
                 f"Mesh {i} stopped. {raw['reason'].replace('_', ' ')}{detail}. "

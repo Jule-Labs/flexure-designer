@@ -56,7 +56,9 @@ const freeformProject = (() => {
       optionalList("connections", connection => object(connection) && validId(connection.from_endpoint) &&
         validId(connection.to_endpoint) && (connection.via_connector_instance == null || validId(connection.via_connector_instance))) &&
       optionalList("mounting_holes", hole => object(hole) && validId(hole.id) && xy(hole) &&
-        (hole.diameter_mm == null || Number.isFinite(hole.diameter_mm)));
+        (hole.diameter_mm == null || Number.isFinite(hole.diameter_mm))) &&
+      optionalList("user_materials", material => object(material) && validId(material.id) &&
+        typeof material.name === "string" && object(material.E_mpa));
     if (!acceptable) throw new Error("The project contains an invalid Freeform composition.");
   }
 
@@ -71,7 +73,8 @@ const freeformProject = (() => {
   }
 
   function geometryKey(composition = state.composition) {
-    const {label, groups, modules, schema_version, kind, ...geometry} = composition;
+    // A user material's id fixes its values, so the module parameters already cover it.
+    const {label, groups, modules, schema_version, kind, user_materials, ...geometry} = composition;
     return JSON.stringify({...geometry, modules: modules.map(({label, ...module}) => module)}, (_, value) =>
       object(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
   }

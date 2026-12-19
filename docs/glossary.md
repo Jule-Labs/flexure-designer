@@ -66,7 +66,7 @@ One line for each term the app uses. Terms in *italics* have their own line. See
 - **Keep-out.** An area the mechanism must not use.
 - **Interface: fixed, bounded, free.** How far the search may move a mount, input or output: not at all, within ±X and ±Y, or anywhere.
 - **Sheet thickness, depth.** The thickness of the plate, which is the blade depth.
-- **Material.** Spring steel or 6061-T6 aluminum in Point design, more in Freeform.
+- **Material.** Spring steel or 6061-T6 aluminum in Point design, more in Freeform. Freeform also takes [your own values](guide.md#use-your-own-material-in-freeform) with their sources.
 - **Cutting process.** Wire EDM or laser cutting. It sets the assumed minimum web and slot.
 - **Process limits, min feature, min slot.** Freeform: the narrowest material and the narrowest cut your process can make. You can edit them.
 - **Kerf.** The width of material the cutter removes. Exported outlines have no kerf compensation.

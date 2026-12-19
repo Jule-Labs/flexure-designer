@@ -63,7 +63,7 @@ Lobontiu's Appendix A3 has two equations that do not match the book's own integr
 
 ## Agreement with Flexure Designer
 
-The test compares 53 cases. Each case is allowed the error the source states, or a stated discretisation allowance for exact beam results. A positive difference means Flexure Designer is more compliant (or stiffer, for stiffness and load quantities) than the formula. The plate cases use the builder's thickness-graded quadratic (T6) plane-stress mesh with 8 elements across. They change by less than 1 % between 4 and 16 elements across.
+The test compares 55 cases. Each case is allowed the error the source states, or a stated discretisation allowance for exact beam results. A positive difference means Flexure Designer is more compliant (or stiffer, for stiffness and load quantities) than the formula. The plate cases use the builder's thickness-graded quadratic (T6) plane-stress mesh with 8 elements across. They change by less than 1 % between 4 and 16 elements across.
 
 | Formula | Flexure Designer model | Difference | Allowed |
 |---|---|---|---|
@@ -83,9 +83,37 @@ The test compares 53 cases. Each case is allowed the error the source states, or
 | Euler buckling, fixed-guided and fixed-fixed | linearised buckling, 16 segments | +0.3, +1.3 % | 2 % |
 | Lever ratio | `lever` module, linear frame | 0.0 % | 2 % |
 | Leaf axial compliance | legacy `BcmBeam` axial entry, given `EA_n` (fixed in #3) | 0.0 % | 1 % |
-| Fixed-guided stiffness | legacy PRB-3R `prbm_fixed_guided_compliance` | −10 % | 5 %, expected failure, #2 |
-| PRBM cantilever spring | legacy `PrbModel.prb_1r` | +17.4 % (= 1/γ) | same constants, expected failure, #2 |
+| Fixed-guided stiffness | legacy PRB-3R `prbm_fixed_guided_compliance` | −10 % | 5 %, expected failure, kept for reproducibility, #2 |
+| Fixed-guided stiffness | fixed-guided PRB-2R `prbm_2r_fixed_guided` | 0.0 % | 0.01 % |
+| PRBM cantilever spring | `PrbModel.prb_1r` | 0.0 % | 0.01 %, same constants |
 
 The circular-notch rows show what the literature reports. The closed forms under-predict compliance as t/r grows, and the plate mesh stays inside each band.
 
-Eleven entries have no matching Flexure Designer case and are checked by their worked example only. They are the circular-notch deflection, axial compliance and stress, the small-length pivot, yield and fatigue deflection, the two double-parallelogram results, parallelogram axial stiffness, and the bridge and Scott-Russell ratios. The test integrates the circular-notch deflection and axial compliances numerically. The PRBM cantilever spring is compared only with the legacy helper. The builder families `bridge_amplifier` and `scott_russell` are experimental, and their geometry does not map one-to-one onto the rigid-link formulas, so they are not compared.
+### Pseudo-rigid-body models of the fixed-guided leaf
+
+`flexure_designer.prbm` has two models for a leaf whose guided end cannot rotate.
+
+- `PrbModel.prb_3r` is the legacy model. Its coefficients are unchanged, so earlier results can be reproduced. The legacy pipeline still uses it.
+- `PrbModel.prb_2r_fixed_guided` has two pivots 5L/6 apart, each with a spring of 25/6 · EI/L. These are the zero-load values of Eqs. 12, 15 and 23 in P. Liu, P. Yan, Mech. Sci. 8:359–368, 2017, [doi:10.5194/ms-8-359-2017](https://doi.org/10.5194/ms-8-359-2017). `prbm_2r_fixed_guided` solves it with exact link kinematics and an optional axial force.
+
+Error of the guided-end deflection and shortening against the elastica (inextensible beam, numerical solution), with no axial force:
+
+| Deflection / L | 0.001 | 0.05 | 0.10 | 0.19 | 0.28 | 0.36 | 0.46 | 0.56 | 0.66 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| PRB-2R, deflection | 0.0 % | 0.0 % | +0.1 % | +0.2 % | +0.5 % | +0.7 % | +0.9 % | +1.0 % | +0.7 % |
+| PRB-2R, shortening | 0.0 % | 0.0 % | +0.2 % | +0.6 % | +1.1 % | +1.8 % | +2.7 % | +3.6 % | +4.2 % |
+| Legacy PRB-3R, deflection | +11.1 % | +11.0 % | +10.6 % | +9.4 % | +7.7 % | +5.6 % | +2.9 % | −0.3 % | −3.8 % |
+| Linear theory, deflection | 0.0 % | +0.3 % | +1.0 % | +4.0 % | +8.6 % | +15.7 % | +28.2 % | +50.0 % | +90.6 % |
+
+PRB-2R with an axial force P on the guided end (tension positive), at four deflections from 0.02 L to about 0.28 L:
+
+| P·L²/EI | −8 | −5 | −2.5 | +2.5 | +5 | +10 | +20 | +40 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Largest deflection error | 4.2 % | 0.6 % | 0.6 % | 0.3 % | 0.2 % | 0.5 % | 1.4 % | 2.8 % |
+| Largest shortening error | 10.1 % | 2.5 % | 0.8 % | 1.3 % | 1.4 % | 1.5 % | 1.3 % | 0.5 % |
+
+Limits of PRB-2R: the guided end must not rotate, because an end moment turns the model by only 0.48 of a beam's rotation. The multi-body solver therefore rejects it. Axial stretch and shear are left out. The model buckles at 10 EI/L², a beam at π² EI/L².
+
+`PrbModel.prb_1r` is for a cantilever with a transverse end force. Its constants are fitted over a large deflection range. The force for a given deflection is 4.7 % above the elastica at small deflection and 1.5 % above it at 0.49 L.
+
+Eleven entries have no matching Flexure Designer case and are checked by their worked example only. They are the circular-notch deflection, axial compliance and stress, the small-length pivot, yield and fatigue deflection, the two double-parallelogram results, parallelogram axial stiffness, and the bridge and Scott-Russell ratios. The test integrates the circular-notch deflection and axial compliances numerically. The PRBM cantilever spring is compared only with `PrbModel.prb_1r`. The builder families `bridge_amplifier` and `scott_russell` are experimental, and their geometry does not map one-to-one onto the rigid-link formulas, so they are not compared.

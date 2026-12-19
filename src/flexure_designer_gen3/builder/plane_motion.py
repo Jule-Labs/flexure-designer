@@ -11,6 +11,7 @@ from scipy import sparse
 from scipy.sparse.linalg import SuperLU, splu
 from shapely.geometry import Point, Polygon
 
+from flexure_designer_gen3.builder.plate_limits import PlateLimits
 from flexure_designer_gen3.builder.realized_mesh import (
     FlexureMeshSpec,
     _corner_geometry,
@@ -28,9 +29,9 @@ _QUADRATURE = tuple(
     )
     for barycentric in ((a, a, b), (a, b, a), (b, a, a))
 )
-_MAX_NODES = 36000
-_MAX_ELEMENTS = 17500
-_MAX_SECONDS = 150.0
+# Outline, mesh size and time limits are in plate_limits and come in as an argument.
+# They decide only whether a trace starts and when it stops, so this source, which
+# the plate signature hashes, does not change when they do.
 _MAX_TARGETS = 81
 _MAX_STEPS = 160
 _MAX_NEWTON_ITERATIONS = 12
@@ -281,6 +282,7 @@ def trace_plate(
     resolution: int,
     young_mpa: float = 200000.0,
     poisson: float = 0.3,
+    limits: PlateLimits | None = None,
 ) -> dict:
     """Trace stable equilibria under prescribed vertical travel at the output land.
 
@@ -295,7 +297,9 @@ def trace_plate(
     control. Stability checks the free tangent at computed states. Stress is the
     strain-energy-weighted 95th percentile of Gauss-point Cauchy von Mises stress,
     paired with the sampled maximum. Both can depend on mesh and corner geometry.
+    `limits` defaults to PlateLimits(), not to the environment.
     """
+    limits = PlateLimits() if limits is None else limits
     result = {
         "resolved": False,
         "reason": "invalid_input",
@@ -329,13 +333,10 @@ def trace_plate(
         return result
     depth_mm, fixed_x_mm, drive_radius_mm, young_mpa, poisson = inputs
 
-    xmin, ymin, xmax, ymax = polygon.bounds
-    outline_size = len(polygon.exterior.coords) + sum(
-        len(ring.coords) for ring in polygon.interiors
-    )
-    if max(xmax - xmin, ymax - ymin) > 250 or outline_size > 3000 or polygon.length > 2200:
+    if limits.outline_excess(polygon):
         result["reason"] = "geometry_limit"
         return result
+    xmin, _, xmax, _ = polygon.bounds
     edge_tol = max(1e-8, fixed_x_mm * 1e-8)
     if abs(xmin + fixed_x_mm) > edge_tol or abs(xmax - fixed_x_mm) > edge_tol:
         result["reason"] = "fixed_edges_unresolved"
@@ -344,7 +345,7 @@ def trace_plate(
         result["reason"] = "drive_land_unresolved"
         return result
     started = perf_counter()
-    deadline = started + _MAX_SECONDS
+    deadline = started + limits.max_seconds
     spec = FlexureMeshSpec(
         elements_across=resolution,
         bulk_size_mm=3.0,
@@ -357,7 +358,7 @@ def trace_plate(
         result["reason"] = str(exc) if str(exc) == "gmsh_unavailable" else "meshing_failed"
         return result
     result.update(nodes=len(points), elements=len(elements), mesh_seconds=perf_counter() - started)
-    if len(points) > _MAX_NODES or len(elements) > _MAX_ELEMENTS:
+    if len(points) > limits.max_nodes or len(elements) > limits.max_elements:
         result["reason"] = "mesh_size_limit"
         return result
     left = np.flatnonzero(np.abs(points[:, 0] + fixed_x_mm) <= edge_tol)
