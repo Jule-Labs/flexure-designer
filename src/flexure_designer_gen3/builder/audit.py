@@ -35,6 +35,7 @@ from flexure_designer_gen3.builder.connectivity import (
     build_connectivity_graph,
     check_port_connectivity,
 )
+from flexure_designer_gen3.builder.manufacturability_gate import PROCESS_LIMIT_CHECKS
 from flexure_designer_gen3.builder.registry import (
     MODULE_REGISTRY,
     resolve_model,
@@ -93,12 +94,15 @@ class CompositionAuditResult:
     # Fatigue reporting (additive; does not change badge logic).
     fatigue_ceiling_mpa: float | None = None  # min fatigue_50pct_mpa across blade materials (None if no blades)
     fatigue_margin_ok: bool | None = None  # True if max stress ≤ fatigue ceiling, False if above, None if no ceiling
-    # Manufacturability-gate result (Phase 3a, INFORMATIONAL ONLY — does NOT
-    # change the badge; Phase 3b will make the badge depend on it). None when the
+    # Manufacturability-gate result. Its geometry checks can demote the badge; its
+    # process-limit checks cannot (see manufacturing_ready). None when the
     # coupled tier did not run (placement-only / preview-only / unchecked).
     # The dict is GateResult.to_dict() {passed, process, failures, checks_run,
     # deferred_checks, has_overlay}, or {"error": ..., "passed": False} on failure.
     manufacturability_gate: dict | None = None
+    # True only when the mechanical audit AND the whole gate, including the selected
+    # process limits, pass. None when the gate did not run.
+    manufacturing_ready: bool | None = None
     # --- Stroke-matching / extreme-fibre additions (additive; defaults keep old behaviour) ---
     max_axial_stress_mpa: float | None = None       # max |N|/A over flexure elements at the audited state
     max_sum_stress_mpa: float | None = None         # max over elements of bending + |axial| (extreme fibre)
@@ -589,7 +593,8 @@ def _match_stroke_multiplier(solve, input_dof, target_in_mm: float):
     return best
 
 
-def audit_composition(comp: Composition, *, match_stroke: bool = True, process: str = "wire_edm") -> CompositionAuditResult:
+def audit_composition(comp: Composition, *, match_stroke: bool = True, process: str = "wire_edm",
+                      limits=None) -> CompositionAuditResult:
     """V1 alpha audit. See module docstring.
 
     ``match_stroke`` (default True since 2026-11-11, Q-AUDIT-STROKE-MATCH): iterate the load until the
@@ -613,6 +618,10 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
                           modules reachable from input anchor; no out-of-band
                           parameters; PRBM chain runs successfully.
     - "failed"          : out-of-band parameters or PRBM chain error.
+
+    The badge is the mechanical result. A width below the process limits (``limits``, or the
+    built-in limits of ``process``) leaves the badge alone: it fails ``manufacturability_gate``,
+    adds a warning and keeps ``manufacturing_ready`` False (issue #40).
     """
     per_module: list[PerModuleAuditResult] = [_audit_module(m) for m in comp.modules]
 
@@ -929,11 +938,18 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
                 gate_manufacturability,
             )
             mfg_gate_dict = gate_manufacturability(
-                comp, process=process, make_overlay=False
+                comp, process=process, make_overlay=False, limits=limits
             ).to_dict()
         except Exception as exc:
             mfg_gate_dict = {"error": str(exc), "passed": False}
-        if badge == "audit-valid" and not mfg_gate_dict.get("passed"):
+        # A width below the process limits does not change the mechanics of the drawn part.
+        # Report it next to the badge and keep the part from being manufacturing-ready.
+        for f in mfg_gate_dict.get("failures", []):
+            if f["check_id"] in PROCESS_LIMIT_CHECKS and f["severity"] in ("fail", "error"):
+                ids = ", ".join(i for i in f["offending_ids"] if i)
+                warnings.append("not manufacturing-ready: " + (f"{ids}: " if ids else "") + f["message"])
+        if badge == "audit-valid" and not mfg_gate_dict.get(
+                "geometry_passed", mfg_gate_dict.get("passed")):
             badge = "audit-failed"
             if "error" in mfg_gate_dict:
                 issues.append(
@@ -941,7 +957,8 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
                     "— rendered-geometry validity unverified; not audit-valid")
             else:
                 _mfg_checks = sorted({
-                    f["check_id"] for f in mfg_gate_dict.get("failures", [])})
+                    f["check_id"] for f in mfg_gate_dict.get("failures", [])
+                    if f["severity"] in ("fail", "error") and f["check_id"] not in PROCESS_LIMIT_CHECKS})
                 issues.append(
                     "manufacturability gate failed (" + ", ".join(_mfg_checks) + ") "
                     "— the rendered part is not buildable as drawn; not audit-valid")
@@ -986,6 +1003,8 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
         fatigue_ceiling_mpa=_FATIGUE_CEILING_MPA if badge in ("audit-valid", "audit-failed") else None,
         fatigue_margin_ok=(coupled or {}).get("fatigue_margin_ok"),
         manufacturability_gate=mfg_gate_dict,
+        manufacturing_ready=(None if mfg_gate_dict is None
+                             else badge == "audit-valid" and bool(mfg_gate_dict.get("passed"))),
     )
 
 
@@ -1028,8 +1047,8 @@ def audit_to_dict(r: CompositionAuditResult) -> dict[str, Any]:
         # Fatigue reporting fields (additive; do not change badge logic).
         "fatigue_ceiling_mpa": r.fatigue_ceiling_mpa,
         "fatigue_margin_ok": r.fatigue_margin_ok,
-        # Manufacturability-gate result (Phase 3a; informational, does not change badge).
         "manufacturability_gate": r.manufacturability_gate,
+        "manufacturing_ready": r.manufacturing_ready,
         "per_module": [
             {
                 "instance_id": m.instance_id,

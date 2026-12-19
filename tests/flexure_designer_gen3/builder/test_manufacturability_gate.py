@@ -593,11 +593,10 @@ import pytest as _pytest
 def test_builder_examples_pass_manufacturability_gate(example_id):
     comp = _ex.get_example(example_id)
     res = gate_manufacturability(comp, process="wire_edm", make_overlay=False)
-    # NOTE: examples with sub-floor flexures (e.g. precision_reducer's 0.2mm coupler)
-    # now carry a min_feature_thickness WARNING but still pass (warn is advisory until
-    # Q-COUPLER-PRINTABLE makes the chained path printable). passed reflects only
-    # fail/error severities.
-    assert res.passed, f"{example_id} failed: {[(f.check_id, sorted(f.offending_ids)) for f in res.failures if f.severity in ('fail','error')]}"
+    # precision_reducer has a 0.2 mm coupler: its geometry is sound, but it is below the
+    # wire-EDM limit, so it is not manufacturing-ready (issue #40).
+    assert res.passed is (example_id != "precision_reducer")
+    assert res.geometry_passed, f"{example_id} failed: {[(f.check_id, sorted(f.offending_ids)) for f in res.failures if f.severity in ('fail','error')]}"
 
 
 def test_c2_catches_swept_intrusion_at_constant_overlap_area():
@@ -640,19 +639,19 @@ def test_gate_cheap_geometry_catches_overlap_clean_on_examples():
         assert hard == [], f"{e['id']} cheap-geometry false-fail: {[f.check_id for f in hard]}"
 
 
-def test_min_feature_thickness_warns_on_subfloor_flexure():
+def test_min_feature_thickness_fails_on_subfloor_flexure():
     """A flexure thinner than the process floor must be FLAGGED (it fuses -> rigid).
     Regression for the user FDM print of a sub-floor-flexure compact reducer the
-    gate previously called manufacturable with no signal at all. Currently severity
-    'warn' (advisory) pending Q-COUPLER-PRINTABLE; it must at least be SURFACED."""
+    gate previously called manufacturable with no signal at all."""
     import flexure_designer_gen3.builder  # noqa: F401
     from flexure_designer_gen3.builder.compact_reducer import build_guided_reducer, GUIDED_DEFAULT_PARAMS
-    # EXPLICITLY sub-floor (0.2mm coupler) -> a min_feature_thickness warning
+    # EXPLICITLY sub-floor (0.2mm coupler) -> a min_feature_thickness failure
     thin = build_guided_reducer(dict(GUIDED_DEFAULT_PARAMS, min_feature_mm=0.2))
     res = gate_manufacturability(thin, process="fdm", make_overlay=False)
     flags = [f for f in res.failures if f.check_id == "min_feature_thickness"]
     assert flags, "sub-floor flexure must be surfaced (it would print rigid)"
-    assert all(f.severity == "warn" for f in flags)
+    assert all(f.severity == "fail" for f in flags)
+    assert not res.passed and not res.process_limits_passed
     # The printable build (>= floor) must NOT be flagged for that process.
     fdm_ok = build_guided_reducer(dict(GUIDED_DEFAULT_PARAMS, min_feature_mm=0.8))
     res_fdm = gate_manufacturability(fdm_ok, process="fdm", make_overlay=False)
