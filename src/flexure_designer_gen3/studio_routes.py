@@ -844,6 +844,19 @@ def library_example(key: str):
         raise HTTPException(404, "Unknown library entry.") from exc
 
 
+@router.post("/api/builder/brief-compare")
+def compare_against_brief(body: dict):
+    """Evaluate saved Freeform designs against one brief, flagging differences before ranking."""
+    from .builder.brief_comparison import BriefComparison, compare
+
+    req = _parse(BriefComparison, body)
+    try:
+        with _solver:
+            return compare(req)
+    except (ValueError, KeyError, TypeError, ArithmeticError, RuntimeError, AttributeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/api/builder/guide-search")
 def compare_guides(body: dict):
     from shapely.errors import GEOSException

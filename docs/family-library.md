@@ -20,3 +20,13 @@ Every candidate undergoes the same linear beam comparison and manufacturing chec
 With the library guide, a 1 mm imposed stroke, 3 mm sheet, laser cutting, default force objective and 0.6 mm blades, the folded layout predicts 1.028 N and 62.91 MPa. The direct layout predicts 4.070 N and 159.22 MPa, above the 138 MPa limit. At 0.5 mm both layouts meet the screened limits. These are linear predictions. Plate results and physical measurements require separate checks.
 
 Regression coverage lives in `test_guide_search.py` and `scripts/ui_smoke/guide_search_smoke.py`.
+
+### Compare designs against one brief
+
+Under **Project**, open **Compare designs against this brief** in a Freeform design that has a brief. Choose the other Freeform designs in the project. Saved copies count even if you have not opened them yet. Every design is evaluated with the open design's brief, the same input stroke and the same linear beam model. The table shows input stroke (mm), signed output (mm), drive force (N), peak stress (MPa), drift (%) and footprint for each design. Footprint is the bounding box of the rendered members, in mm and mm². The table also shows the load direction, the limits missed and the evidence behind each result.
+
+The comparison first checks the designs against the brief's design for differences in stock (materials, sheet depth, process), mounts (names, positions, pinned axes), load case (input and output ports) and axes. It lists any difference it finds and then does not rank the designs. It also does not rank them if any design is unresolved. Otherwise designs are ranked by fewest missed limits, then by the chosen measure.
+
+Each design keeps its own saved brief and revision. Where that brief differs from the one used for the comparison, the **Recheck** row names the changed fields and the results each one affects. A new stroke or port assignment affects every result. A new stress limit affects only the stress verdict. Nothing extra is saved to the project file. Reopening the project and comparing again gives the same result. All values are linear beam estimates. The plate, process and clearance checks still need to be run separately.
+
+Regression coverage lives in `test_brief_comparison.py` and `scripts/ui_smoke/brief_compare_smoke.py`.

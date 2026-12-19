@@ -98,6 +98,20 @@
         </form>
         <div id="project-options" aria-live="polite"></div>
       </details>
+      <details id="project-compare">
+        <summary>Compare designs against this brief</summary>
+        <p>Evaluate Freeform designs in this project with this design’s brief and the same linear beam model.
+          Differences in stock, mounts, load case or axes are listed before any ranking.</p>
+        <form id="project-against" class="project-row">
+          <fieldset id="project-against-designs"><legend>Designs</legend></fieldset>
+          <label>Rank by<select name="objective">
+            <option value="force">Drive force</option><option value="stress">Peak stress</option>
+            <option value="drift">Drift</option><option value="footprint">Footprint</option>
+          </select></label>
+          <button type="submit" class="primary">Compare designs</button>
+        </form>
+        <div id="project-against-report" aria-live="polite"></div>
+      </details>
       <div class="project-row">
         <label>Input stroke (mm)<input type="number" step="any" min="0.001" max="2" id="project-stroke"></label>
         <button id="project-check" class="primary">Recheck against source</button>
@@ -243,6 +257,19 @@
   const fields = el("spec").elements;
   const limitFields = ["max_force", "max_stress", "max_drift", "min_cross", "min_z",
     "min_cross_n_mm", "min_z_n_mm", "max_travel_n_mm", "max_rotation_deg"];
+  function briefText(brief) {
+    return brief ? [
+      brief.input_id + " (" + brief.input_axis + ") → " + brief.output_id + " (" + brief.output_axis + ")",
+      "Mounts " + brief.mounts.join(", "), brief.direction + " direction",
+      format(brief.stroke) + " mm stroke", format(brief.ratio) + ":1 ± " + brief.tolerance + "%",
+      ...[["max_force"," N"], ["max_stress"," MPa"], ["max_drift","% drift"],
+        ["max_rotation_deg","° tilt"], ["max_travel_n_mm"," N/mm travel"]]
+        .filter(([key]) => brief[key] != null).map(([key, unit]) => "≤ " + brief[key] + unit),
+      ...[["min_cross","× cross"],["min_z","× Z"],["min_cross_n_mm"," N/mm cross"],["min_z_n_mm"," N/mm Z"]]
+        .filter(([key]) => brief[key] != null).map(([key, unit]) => "≥ " + brief[key] + unit),
+    ].join(" · ") : "No direction or ratio requirement attached.";
+  }
+
   function showBrief(data) {
     const {anchors, modules} = data.composition;
     const brief = data.beamBrief;
@@ -252,16 +279,7 @@
     const locks = data.settings.tuning.locked || [];
     el("lineage").textContent = [data.linkState, ...parts, data.settings.analysis.realizedProcess,
       locks.length ? "Locked: " + locks.join(", ") : ""].filter(Boolean).join(" · ");
-    el("targets").textContent = brief ? [
-      brief.input_id + " (" + brief.input_axis + ") → " + brief.output_id + " (" + brief.output_axis + ")",
-      "Mounts " + brief.mounts.join(", "), brief.direction + " direction",
-      format(brief.ratio) + ":1 ± " + brief.tolerance + "%",
-      ...[["max_force"," N"], ["max_stress"," MPa"], ["max_drift","% drift"],
-        ["max_rotation_deg","° tilt"], ["max_travel_n_mm"," N/mm travel"]]
-        .filter(([key]) => brief[key] != null).map(([key, unit]) => "≤ " + brief[key] + unit),
-      ...[["min_cross","× cross"],["min_z","× Z"],["min_cross_n_mm"," N/mm cross"],["min_z_n_mm"," N/mm Z"]]
-        .filter(([key]) => brief[key] != null).map(([key, unit]) => "≥ " + brief[key] + unit),
-    ].join(" · ") : "No direction or ratio requirement attached.";
+    el("targets").textContent = briefText(brief);
     for (const [field, role] of [["drive","input"], ["out","output"]]) {
       const port = anchors.find(a => a.role === role);
       fields[field].replaceChildren(...anchors.map(a => new Option(a.id + " · " + a.role, a.id)));
@@ -413,6 +431,118 @@
     }
   };
 
+  // Compare saved Freeform designs against the open design's brief (#70). The
+  // request is rebuilt from the saved designs each time, so a reopened project
+  // reproduces it. Nothing extra is stored in the project file.
+  const againstForm = el("against");
+  const againstReport = el("against-report");
+  let againstToken = 0;
+  function clearAgainst() {
+    againstToken++;
+    againstReport.replaceChildren();
+    againstForm.querySelector("button").disabled = false;
+  }
+  againstForm.oninput = clearAgainst;
+  function listAgainst(view) {
+    const box = el("against-designs");
+    const chosen = new Set([...box.querySelectorAll("input:checked")].map(input => input.value));
+    const fresh = !box.querySelector("input");
+    box.replaceChildren(make("legend", "Designs"));
+    for (const item of project.designs("/builder")) {
+      const label = make("label");
+      const input = make("input");
+      input.type = "checkbox";
+      input.value = String(item.id);
+      input.checked = item.id === view.id || fresh || chosen.has(input.value);
+      input.disabled = item.id === view.id || !!item.problem;
+      label.append(input, " " + item.label + (item.id === view.id ? " (brief)" : "") +
+        (item.problem ? " · " + item.problem : ""));
+      box.append(label);
+    }
+  }
+  function designRequest(item) {
+    const {data} = item;
+    return {label: item.label, revision: [item.parent ? "From " + item.parent : "Original",
+      data.linkState].filter(Boolean).join(" · "),
+      composition: data.composition, brief: data.beamBrief ?? null,
+      process: data.settings?.analysis?.realizedProcess ?? null};
+  }
+  againstForm.onsubmit = async event => {
+    event.preventDefault();
+    const view = project.current();
+    const data = view.adapter.capture();
+    const picked = new Set([...el("against-designs").querySelectorAll("input:checked")].map(i => Number(i.value)));
+    const items = project.designs("/builder").filter(item => picked.has(item.id) && item.data);
+    // The open design supplies the brief and goes first; the others are compared to it.
+    items.sort((a, b) => (b.id === view.id) - (a.id === view.id));
+    if (items.length < 2) {
+      againstReport.textContent = "Choose at least one other Freeform design.";
+      return;
+    }
+    const request = {brief: data.beamBrief, objective: againstForm.elements.objective.value,
+      designs: items.map(designRequest)};
+    const token = ++againstToken;
+    const run = againstForm.querySelector("button");
+    run.disabled = true;
+    againstReport.textContent = "Evaluating " + items.length + " designs against one brief…";
+    try {
+      const response = await fetch("/api/builder/brief-compare", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(request),
+      });
+      const result = await response.json();
+      if (token !== againstToken || view !== project.current()) return;
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Comparison unresolved.");
+      showAgainst(result);
+    } catch (error) {
+      if (token === againstToken) againstReport.textContent = error.message;
+    } finally {
+      if (token === againstToken) run.disabled = false;
+    }
+  };
+  function showAgainst(result) {
+    const box = againstReport;
+    box.replaceChildren(make("p", "Brief · " + briefText(result.brief)));
+    if (result.flags.length) {
+      box.append(make("strong", "Differences before ranking"));
+      const list = make("ul");
+      for (const flag of result.flags) {
+        list.append(make("li", flag.design + " · " + flag.category + " · " + flag.field + ": " +
+          JSON.stringify(flag.value) + " (brief design " + JSON.stringify(flag.reference) + ")"));
+      }
+      box.append(list);
+    }
+    box.append(make("strong", result.ranking ? "Ranking · " + result.ranking.join(" > ") : result.ranking_note));
+    if (result.ranking) box.append(make("p", result.ranking_note));
+    const table = make("table");
+    table.className = "project-against-table";
+    const row = (tag, title, cells) => {
+      const tr = table.insertRow();
+      tr.append(make(tag, title), ...cells.map(text => make(tag, text)));
+    };
+    const rows = result.designs;
+    const m = (r, key, scale = 1) => r.metrics ? format(scale * r.metrics[key]) : "—";
+    row("th", "Measure", rows.map(r => r.label));
+    row("td", "Revision", rows.map(r => r.revision || "—"));
+    row("td", "Input stroke (mm)", rows.map(r => m(r, "stroke_mm")));
+    row("td", "Signed output (mm)", rows.map(r => m(r, "output_mm")));
+    row("td", "Drive force (N)", rows.map(r => m(r, "force")));
+    row("td", "Peak stress (MPa)", rows.map(r => m(r, "stress")));
+    row("td", "Drift (%)", rows.map(r => m(r, "drift")));
+    row("td", "Footprint (mm)", rows.map(r => r.metrics ?
+      format(r.metrics.footprint_w_mm) + " × " + format(r.metrics.footprint_h_mm) : "—"));
+    row("td", "Footprint area (mm²)", rows.map(r => m(r, "footprint_mm2")));
+    row("td", "Load direction", rows.map(r => r.load_direction.input + " → " + r.load_direction.output +
+      " · required " + r.load_direction.required + " · " + (r.evidence.direction ?? "unresolved")));
+    row("td", "Limits missed", rows.map(r => r.metrics ? r.metrics.failed.join(", ") || "None" : "—"));
+    row("td", "Evidence", rows.map(r => r.unresolved ? "Unresolved · " + r.unresolved :
+      r.evidence.model + " · " + r.evidence.verification));
+    row("td", "Saved brief", rows.map(r => briefText(r.brief)));
+    row("td", "Recheck", rows.map(r => r.recheck.length ? r.recheck.map(c =>
+      c.field + " → " + c.affects.join(", ")).join("; ") : "None"));
+    box.append(table);
+    for (const note of result.notes) box.append(make("p", note));
+  }
+
   function review(view) {
     const data = view.adapter.capture();
     const reference = referenceOf(data);
@@ -420,6 +550,9 @@
     el("brief").hidden = !!source || !data.composition.modules.length;
     if (!el("brief").hidden) showBrief(data);
     clearSearch();
+    clearAgainst();
+    el("compare").hidden = !data.beamBrief;
+    if (data.beamBrief) listAgainst(view);
     el("guides").hidden = !data.source?.pointSource?.brief?.points ||
       data.beamBrief?.ratio !== 1 || data.linkState?.startsWith("Independent");
     if (data.source?.search && !el("guides").open) {
