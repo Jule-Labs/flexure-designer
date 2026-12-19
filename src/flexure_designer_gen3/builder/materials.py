@@ -56,6 +56,10 @@ Public API:
         any module that already declares a "material" parameter. The input
         composition is never mutated. Raises ValueError if the material name
         is not registered.
+
+User-defined materials (issue #45) live in builder/user_materials.py. Their ids
+work as material names here. find_material and material_props return them too.
+A property that the user did not give is None, with no fallback value.
 """
 from __future__ import annotations
 
@@ -64,6 +68,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
+
+from flexure_designer_gen3.builder.user_materials import (
+    find_user_material,
+    is_user_id,
+    used_ids,
+)
 
 if TYPE_CHECKING:
     from flexure_designer_gen3.builder.composition import Composition
@@ -206,6 +216,24 @@ _FDE_1008 = ("SAE FD+E fatigue data archive, SAE 1008 hot-rolled sheet, data of 
              "SAE technical paper 790463, 1979")
 
 
+@dataclass(frozen=True)
+class SuppliedMaterial:
+    """A user-supplied material (issue #45) with the registry's field names.
+
+    None means the user gave no value. ``fatigue_50pct_mpa`` is always None: user
+    fatigue data is for reference and is not used as an endurance limit.
+    """
+
+    name: str
+    E_mpa: float
+    nu: float | None
+    yield_mpa: float | None  # the yield stress, or E × strain limit
+    density_kg_m3: float | None
+    fatigue_50pct_mpa: None = None
+    is_print: bool = False
+    source: str = "user-supplied"
+
+
 # The material registry. fatigue_50pct_mpa values for steels are conservative
 # textbook endurance limits (R=-1, polished surface); for non-ferrous metals
 # and polymers they are placeholders pending real S-N test data (aluminum and
@@ -286,12 +314,68 @@ COMPLIANT_MODULE_IDS = frozenset(
     {"fixed_guided_blade", "fixed_fixed_blade", "lever", "notch_hinge", "cross_spring_pivot"})
 
 
-def material_props(name: str) -> Material:
-    """Look up a Material by name. Raises ValueError (never KeyError)."""
-    try:
+def find_material(name: str) -> Material | SuppliedMaterial | None:
+    """Look up a registry or user-supplied material. None if the name is unknown."""
+    if name in MATERIALS:
         return MATERIALS[name]
-    except KeyError:
-        raise ValueError(f"unknown material {name!r}; choose from {sorted(MATERIALS)}") from None
+    user = find_user_material(name)
+    if user is None:
+        return None
+    return SuppliedMaterial(
+        name=user.id, E_mpa=user.E_mpa.value, nu=user.nu and user.nu.value,
+        yield_mpa=user.strength_mpa,
+        density_kg_m3=user.density_kg_m3 and user.density_kg_m3.value)
+
+
+def material_props(name: str) -> Material | SuppliedMaterial:
+    """Look up a material by name. Raises ValueError (never KeyError)."""
+    material = find_material(name)
+    if material is None:
+        if is_user_id(name):
+            raise ValueError(f"no definition loaded for user material {name!r}")
+        raise ValueError(f"unknown material {name!r}; choose from {sorted(MATERIALS)}")
+    return material
+
+
+def uses_user_material(comp: Composition) -> bool:
+    """True if any module refers to a user-supplied material (issue #45)."""
+    return bool(used_ids(comp.modules))
+
+
+def modal_density(comp: Composition, default: float | None = 7850.0) -> float | None:
+    """Density for a frequency estimate of ``comp``; None makes the estimate unavailable.
+
+    With a user-supplied material this is the dominant material's density, or None if
+    any user-supplied material in the design has no density. Other designs get
+    ``default``, or the dominant material's density if ``default`` is None.
+    """
+    ids = used_ids(comp.modules)
+    if not ids:
+        return density_for_composition(comp) if default is None else default
+    if any(material_props(i).density_kg_m3 is None for i in ids):
+        return None
+    return material_props(dominant_material(comp)).density_kg_m3
+
+
+def user_plate_material(comp: Composition):
+    """The plane-stress material for a design with a user-supplied material (issue #45).
+
+    None for a design that uses registry materials only; the plate solvers then keep
+    their own default. Raises ValueError if Poisson's ratio is missing, or if the
+    flexures differ in material or sheet thickness.
+    """
+    if not uses_user_material(comp):
+        return None
+    from flexure_designer.analysis import PlaneStressMaterial
+    from flexure_designer_gen3.builder.export_3mf import (
+        composition_sheet_material,
+        composition_sheet_thickness_mm,
+    )
+    props = material_props(composition_sheet_material(comp))
+    if props.nu is None:
+        raise ValueError("no Poisson's ratio was given for the user-supplied material")
+    return PlaneStressMaterial(young_modulus_gpa=props.E_mpa / 1000, poisson_ratio=props.nu,
+                               thickness=composition_sheet_thickness_mm(comp))
 
 
 def material_E_mpa(name: str) -> float:
@@ -372,8 +456,17 @@ def density_for_composition(comp: Composition, default: float = 7850.0) -> float
     Returns:
         float
             The effective density in kg/m³.
+
+    Raises:
+        ValueError
+            If the dominant material is user-supplied and has no density (issue #45).
     """
     material = dominant_material(comp)
+    if is_user_id(material):
+        density = material_props(material).density_kg_m3
+        if density is None:
+            raise ValueError(f"no density was given for user material {material!r}")
+        return density
     return MATERIAL_DENSITY_KG_M3.get(material, default)
 
 
@@ -394,7 +487,7 @@ def with_material(comp: Composition, material: str) -> Composition:
             The composition to derive the modified copy from. Not mutated.
         material : str
             The material name (e.g., "pla", "petg", "spring_steel").
-            Must be a key in MATERIALS.
+            Must be a key in MATERIALS or the id of a user material.
 
     Returns:
         Composition
@@ -404,7 +497,7 @@ def with_material(comp: Composition, material: str) -> Composition:
         ValueError
             If the material name is not registered in MATERIALS.
     """
-    if material not in MATERIALS:
+    if find_material(material) is None:
         raise ValueError(
             f"Unknown material: {material!r}. "
             f"Available materials: {sorted(MATERIALS.keys())}"

@@ -29,7 +29,14 @@ import numpy as np
 
 from flexure_designer_gen3.builder.composition import Composition
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
-from flexure_designer_gen3.builder.materials import MATERIALS, dominant_material, material_props
+from flexure_designer_gen3.builder.materials import (
+    MATERIALS,
+    dominant_material,
+    material_props,
+    modal_density,
+    uses_user_material,
+)
+from flexure_designer_gen3.builder.user_materials import used_materials
 from flexure_designer_gen3.modal import first_mode_hz
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
@@ -47,7 +54,9 @@ _N_ENDURANCE = 1.0e6           # endurance limit reached by ~1e6 cycles
 _BLADE_MODULE_IDS = {"fixed_guided_blade", "notch_hinge"}
 
 
-def _resolve_fatigue_material(comp: Composition) -> tuple[str, float, float | None]:
+def _resolve_fatigue_material(
+    comp: Composition,
+) -> tuple[str, float | None, float | None]:
     """Return ``(material_name, yield_mpa, fatigue_50pct_mpa)`` for ``comp``.
 
     Resolved from the composition's dominant material (materials registry),
@@ -56,7 +65,13 @@ def _resolve_fatigue_material(comp: Composition) -> tuple[str, float, float | No
     steel anchors). Fails soft to spring_steel/1500/750 if the dominant
     material can't be resolved at all (dominant_material itself never
     raises — this only guards a genuinely unregistered name).
+
+    With a user-supplied material (issue #45) the endurance value is None, so no
+    life is estimated. An undefined user material raises instead of reading as steel.
     """
+    if uses_user_material(comp):
+        name = dominant_material(comp)
+        return name, material_props(name).yield_mpa, None
     try:
         name = dominant_material(comp)
         mat = material_props(name)
@@ -92,14 +107,21 @@ def peak_bending_stress_mpa(comp: Composition, rated_stroke_mm: float) -> float 
 
 
 def resonance_hz(comp: Composition, *, payload_kg: float = 0.5,
-                 density_kg_m3: float = 7850.0,
+                 density_kg_m3: float | None = None,
                  clamp_input: bool = False) -> float | None:
     """First natural frequency (Hz), payload as a point mass at the output. None on failure.
 
     density_kg_m3 controls the material density used for the structure's own lumped mass
     (default 7850 = spring steel, matching modal.py/first_mode_hz's default) — a lighter
-    material (e.g. printed PLA) raises the resonant frequency for the same stiffness."""
+    material (e.g. printed PLA) raises the resonant frequency for the same stiffness.
+
+    With a user-supplied material (issue #45) the default is that material's density, and
+    the result is None if it has none."""
     try:
+        if density_kg_m3 is None:
+            density_kg_m3 = modal_density(comp)
+        if density_kg_m3 is None:
+            return None
         r = first_mode_hz(comp, payload_kg=payload_kg, density_kg_m3=density_kg_m3,
                           clamp_input=clamp_input)
         f = list(getattr(r, "frequencies_hz", []) or [])
@@ -127,9 +149,10 @@ def fatigue_life_cycles(
     spring-steel constants — pass an explicit value to override the inferred material.
     Returns {peak_stress_mpa, alt_stress_mpa, mean_stress_mpa, equiv_reversed_mpa,
              cycles, infinite, note, material, yield_mpa, endurance_mpa}.
-    When the material has no supported endurance value and none is passed in, the stresses
-    are still returned, with ``cycles`` None, ``infinite`` False and a note. The entry's
-    reference data is in ``fatigue_basis`` and does not enter the calculation.
+    When the material has no supported endurance value (issue #22, or a user-supplied
+    material, issue #45) and none is passed in, the stresses are still returned, with
+    ``cycles`` None, ``infinite`` False and a note. A registry entry's reference data is in
+    ``fatigue_basis`` and does not enter the calculation.
     """
     material_name, inferred_yield, inferred_endurance = _resolve_fatigue_material(comp)
     if yield_mpa is None:
@@ -154,6 +177,12 @@ def fatigue_life_cycles(
     sa = abs(sp * (1.0 - cycle_ratio_R) / 2.0)
     sm = sp * (1.0 + cycle_ratio_R) / 2.0
     out["alt_stress_mpa"], out["mean_stress_mpa"] = sa, sm
+    if yield_mpa is None:
+        # A user-supplied material without a yield stress or strain limit (issue #45).
+        out["note"] = "; ".join(filter(None, (
+            no_life or "fatigue life unavailable",
+            "no yield stress, so no mean-stress correction")))
+        return out
     # Soderberg mean-stress correction → equivalent fully-reversed alternating stress.
     # Compressive/zero mean stress gets no penalty (conventional: σ_ar = σ_a).
     if sm <= 0.0:
@@ -231,7 +260,12 @@ def dynamics_fatigue_report(
         "cycle_ratio_R": cycle_ratio_R,
         "rated_input_stroke_mm": rated_stroke_mm,
         "checks": checks,
-        "fidelity": "linear modal + material-registry S-N estimate (Soderberg); NOT measured",
+        # User-supplied materials with their sources (issue #45).
+        "user_materials": [m.report() for m in used_materials(comp)],
+        "fidelity": (
+            "linear modal with user-supplied material values; no fatigue-life estimate"
+            if uses_user_material(comp) else
+            "linear modal + material-registry S-N estimate (Soderberg); NOT measured"),
         "material": {
             "name": fat.get("material"),
             "yield_mpa": fat.get("yield_mpa"),
