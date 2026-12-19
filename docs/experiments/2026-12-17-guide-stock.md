@@ -10,12 +10,12 @@ The first row reproduces the [original contributed brief](https://github.com/Jul
 
 | Model | Input force | Corrected beam stress | Input / output, plate | Lateral drift | Minimum web between cut loops |
 |---|---:|---:|---:|---:|---:|
-| Legacy spring steel, EDM | 3.320 N | 195.9 MPa | 0.99913 | 1.320% | 0.55 mm |
+| Legacy spring steel, EDM | 3.320 N | 195.9 MPa | 0.99913 | 1.320% | 0.60 mm (0.55 mm before #11) |
 | 6061-T6, laser | 1.145 N | 67.6 MPa | 0.99913 | 1.320% | 0.60 mm |
 
 The registry provides Young's modulus and Poisson's ratio for the plate. The plane stress solve uses a reference thickness of 3 mm and scales linear stiffness to the design depth. The beam model uses the selected stock depth directly. Force takes the larger of the beam prediction and the plate stiffness correction. These are positive-stroke simulations. No reverse travel, fatigue life or physical accuracy is established.
 
-The [reported root step](https://github.com/Jule-Labs/flexure-designer/issues/11) came from the motion slot around the platform reaching into the outer mount pad. In the laser variant the platform recedes by half a blade thickness on each side. The supports and motion points stay fixed. Keeping the old outline and applying the new 0.6 mm floor correctly fails. The minimum-web check compares distinct loops, including holes and the outer boundary. It cannot detect every neck formed by two edges of the same loop. The process floor is a screening assumption and drawings have nominal dimensions.
+The [reported root step](https://github.com/Jule-Labs/flexure-designer/issues/11) came from the motion slot around the platform reaching into the outer mount pad. In the laser variant the platform recedes by half a blade thickness on each side. The supports and motion points stay fixed. Since the root-strip correction for that issue, the pad keeps a strip as wide as the blade behind each root, so the legacy EDM outline also has a 0.60 mm minimum web and meets the 0.6 mm laser floor. A rerun on 18 December 2026 (macOS, Python 3.13) gave the same force, stress, ratio and drift for that row as before the correction. The minimum-web check compares distinct loops, including holes and the outer boundary. It cannot detect every neck formed by two edges of the same loop. The process floor is a screening assumption and drawings have nominal dimensions.
 
 ## Collecting evidence
 

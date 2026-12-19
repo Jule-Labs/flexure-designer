@@ -77,6 +77,7 @@ from flexure_designer_gen3.nonlinear_bistable_stroke import (
 )
 from flexure_designer_gen3.nonlinear_corotational import corotational_internal_force_and_tangent
 from flexure_designer_gen3.nonlinear_linear_solve import LinearSolveError
+from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
 
 
 __all__ = [
@@ -242,6 +243,30 @@ class BistableToggleVerdict:
     second_state_min_eigenvalue
         Smallest free tangent eigenvalue in the solver's mm/radian coordinates,
         or None if the unloaded equilibrium could not be refined.
+    max_path_stress_mpa
+        Largest extreme-fibre beam stress (bending + |axial|) over the flexure
+        elements at any traced state, from rest up to the second unloaded state,
+        or to the end of the trace when that state was not reached. No stress
+        concentration at the blade roots.
+    max_path_stress_u_mm
+        Input displacement (mm) at that peak. It is usually between the two
+        unloaded states.
+    path_stress_limit_mpa
+        Lowest yield among the flexure materials, for comparison.
+    trace_end
+        ``"second_unloaded_state"`` when the trace reached it, ``"step_budget"``
+        when the trace used all ``max_arc_steps`` first, ``"solver"`` when the
+        continuation stopped early, or ``""`` when no trace ran.
+    traced_u_mm
+        Input displacement (mm) where the reported trace ends, the endpoint that
+        ``trace_end`` names: the interpolated second unloaded state when it was
+        reached, otherwise the last solver sample. The stress range ends there too.
+    solver_end_u_mm
+        Input displacement (mm) at the last state the solver computed. After a
+        second unloaded state the solver runs on until ``max_arc_steps``, so this
+        can lie well past ``traced_u_mm``; it is not used for any other field.
+    solver_steps
+        Number of arc steps the solver took.
     energy_barrier_n_mm
         Signed work (N·mm) along the traced branch from rest to its first
         post-peak force-zero crossing, or None.
@@ -268,6 +293,13 @@ class BistableToggleVerdict:
     notes: tuple[str, ...]
     second_state_stability: str = "unresolved"
     second_state_min_eigenvalue: float | None = None
+    max_path_stress_mpa: float | None = None
+    max_path_stress_u_mm: float | None = None
+    path_stress_limit_mpa: float | None = None
+    trace_end: str = ""
+    traced_u_mm: float | None = None
+    solver_end_u_mm: float | None = None
+    solver_steps: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dict.  No Inf/NaN values; None → ``null``."""
@@ -284,6 +316,13 @@ class BistableToggleVerdict:
             "second_stable_u_mm": _safe(self.second_stable_u_mm),
             "second_state_stability": self.second_state_stability,
             "second_state_min_eigenvalue": _safe(self.second_state_min_eigenvalue),
+            "max_path_stress_mpa": _safe(self.max_path_stress_mpa),
+            "max_path_stress_u_mm": _safe(self.max_path_stress_u_mm),
+            "path_stress_limit_mpa": _safe(self.path_stress_limit_mpa),
+            "trace_end": self.trace_end,
+            "traced_u_mm": _safe(self.traced_u_mm),
+            "solver_end_u_mm": _safe(self.solver_end_u_mm),
+            "solver_steps": self.solver_steps,
             "energy_barrier_n_mm": _safe(self.energy_barrier_n_mm),
             "n_negative_stiffness_steps": self.n_negative_stiffness_steps,
             "converged": self.converged,
@@ -362,6 +401,65 @@ def _second_state_stability(
     return "unresolved", None
 
 
+def _path_stresses(model, arc_length_result, last: int) -> list[float]:
+    """Largest bending + |axial| stress (MPa) at each traced state 0..last.
+
+    The sampler leaves out rigid stubs, so this covers the flexure elements.
+    """
+    return [
+        max(
+            (s.max_bending_stress_proxy_mpa + abs(s.axial_stress_proxy_mpa)
+             for s in sample_element_stresses(model, arc_length_result, i)),
+            default=0.0,
+        )
+        for i in range(last + 1)
+    ]
+
+
+def _path_report(
+    comp: Composition,
+    lowered: LoweredModel,
+    verdict: BistableVerdict,
+    crossing: tuple[int, float, float] | None,
+    max_arc_steps: int,
+) -> dict[str, Any]:
+    """Peak stress along the trace, and where and why the trace ended."""
+    from flexure_designer_gen3.builder.audit import _stress_ceiling_mpa  # noqa: PLC0415
+
+    ar = verdict.arc_length_result
+    if not ar.trajectory:
+        return {}
+    axis = ar.dof_map[lowered.input_dof[0]][1]
+    final = len(ar.trajectory) - 1
+    solver_end_u = float(ar.trajectory[final][axis])
+    # The reported trace ends where trace_end says: at the second unloaded state
+    # when it was reached, even if the solver ran on past it, otherwise at the
+    # last solver sample. The stress range and traced_u_mm both use that end.
+    if verdict.converged and verdict.second_stable_u_mm is not None:
+        end = "second_unloaded_state"
+        if crossing is not None:
+            # Include the state just past the crossing, so the bracket is covered.
+            last, end_u = crossing[0] + 1, float(crossing[2])
+        else:
+            target = verdict.second_stable_u_mm
+            last = min(range(final + 1), key=lambda i: abs(float(ar.trajectory[i][axis]) - target))
+            end_u = float(target)
+    else:
+        end = "step_budget" if verdict.converged and final >= max_arc_steps else "solver"
+        last, end_u = final, solver_end_u
+    stresses = _path_stresses(lowered.model, ar, last)
+    peak = int(np.argmax(stresses))
+    return {
+        "max_path_stress_mpa": stresses[peak],
+        "max_path_stress_u_mm": float(ar.trajectory[peak][axis]),
+        "path_stress_limit_mpa": _stress_ceiling_mpa(comp),
+        "trace_end": end,
+        "traced_u_mm": end_u,
+        "solver_end_u_mm": solver_end_u,
+        "solver_steps": final,
+    }
+
+
 def verify_bistable(
     comp: Composition,
     *,
@@ -394,6 +492,8 @@ def verify_bistable(
         the limit point and on to a second unloaded equilibrium (the finer the
         mesh, the shorter each arc step, so more steps are needed to reach the
         crossing; a coarser ``n_seg=8`` toggle reaches it in ~95 steps).
+        The trace length depends on this budget only, not on the input anchor's
+        declared stroke. ``trace_end`` is ``"step_budget"`` when it is too small.
 
     Returns
     -------
@@ -476,9 +576,17 @@ def verify_bistable(
 
     # ---- Step 3: wrap the verdict -----------------------------------------
     stability, eigenvalue = "unresolved", None
+    crossing = None
     if v.converged and v.second_stable_u_mm is not None:
         crossing = _second_unloaded_crossing(v, v.arc_length_result.dof_map[in_node][1])
         stability, eigenvalue = _second_state_stability(lowered, v, crossing)
+    path = _path_report(comp, lowered, v, crossing, max_arc_steps)
+    notes = [v.failure_reason or "ok"]
+    if path.get("trace_end") == "step_budget":
+        notes.append(
+            f"The trace used its {max_arc_steps} arc steps at {path['traced_u_mm']:.2f} mm "
+            "without reaching a second unloaded state. Raise max_arc_steps to trace further."
+        )
     return BistableToggleVerdict(
         has_snap_through=v.has_snap_through,
         snap_through_force_n=v.snap_through_force_n,
@@ -488,9 +596,10 @@ def verify_bistable(
         converged=v.converged,
         n_nodes=n_nodes,
         failure_reason=v.failure_reason,
-        notes=(v.failure_reason or "ok", _FIDELITY_NOTE),
+        notes=(*notes, _FIDELITY_NOTE),
         second_state_stability=stability,
         second_state_min_eigenvalue=eigenvalue,
+        **path,
     )
 
 
@@ -515,7 +624,9 @@ def compute_bistable_states(
          "snapped": [[[x,y],[x,y]], ...] | None,   # at the second equilibrium (TRUE scale)
          "fd_curve": [[output_disp_mm, force_n], ...],
          "metrics": {snap_through_force_n, second_stable_u_mm, energy_barrier_n_mm,
-                     has_snap_through, second_state_stability, second_state_min_eigenvalue},
+                     has_snap_through, second_state_stability, second_state_min_eigenvalue,
+                     max_path_stress_mpa, max_path_stress_u_mm, path_stress_limit_mpa,
+                     trace_end, traced_u_mm, solver_end_u_mm, solver_steps},
          "note": str}
 
     A lowering/continuation failure or a trace without a second unloaded state returns
@@ -570,10 +681,16 @@ def compute_bistable_states(
                            for u, lam in zip(ar.trajectory, ar.lambda_trajectory)]
 
     if not v.converged:
+        out["metrics"].update(_path_report(comp, lowered, v, None, max_arc_steps))
         out["note"] = "The equilibrium trace did not converge. Bistability is unresolved."
         return out
     if not v.has_snap_through or v.second_stable_u_mm is None or not ar.trajectory:
+        path = _path_report(comp, lowered, v, None, max_arc_steps)
+        out["metrics"].update(path)
         out["note"] = "No second unloaded equilibrium found within the traced range."
+        if path.get("trace_end") == "step_budget":
+            out["note"] += (f" The trace used its {max_arc_steps} arc steps at "
+                            f"{path['traced_u_mm']:.2f} mm. Raise max_arc_steps to trace further.")
         return out
 
     # Keep the plotted shape on the same interpolated crossing as the legacy metric.
@@ -586,6 +703,7 @@ def compute_bistable_states(
     out["metrics"].update(
         second_state_stability=stability,
         second_state_min_eigenvalue=eigenvalue,
+        **_path_report(comp, lowered, v, crossing, max_arc_steps),
     )
 
     if crossing is None:

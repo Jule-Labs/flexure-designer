@@ -587,11 +587,24 @@ def _root_clip_region(comp: "Composition", match: dict, slot_mm: float):
     The pad may only re-close the moat of its OWN root feature, so ``pad -= clip`` where ``clip`` is
     everything-but-the-root, buffered like the moat itself. ``None`` when nothing else exists.
     """
+    _root, others = _root_and_others(comp, match)
+    if others is None:
+        return None
+    return others.buffer(slot_mm, join_style=1)
+
+
+def _root_and_others(comp: "Composition", match: dict):
+    """``(root, others)`` for a mount's root feature: the sub-polygon of the matched module
+    nearest its clamped end, and the union of every other outline (other modules, and the same
+    module's other sub-polygons such as a lever's arms or a notch hinge's far lug). Either may be
+    ``None``.
+    """
     from shapely.geometry import Point
     from shapely.ops import unary_union
     from flexure_designer_gen3.builder.export import module_outline_and_hole_polys
 
     near = Point(match["near_xy"])
+    root = None
     others: list = []
     for m in comp.modules:
         op, _hp = module_outline_and_hole_polys(m)
@@ -603,10 +616,65 @@ def _root_clip_region(comp: "Composition", match: dict, slot_mm: float):
         # the matched module: its sub-polygon nearest the clamped end IS the root feature; any
         # other sub-polygon (a lever's arms, a notch hinge's far lug) is "another member".
         nearest = min(range(len(op)), key=lambda i: op[i].distance(near))
+        root = op[nearest]
         others.extend(g for i, g in enumerate(op) if i != nearest)
-    if not others:
+    return root, (unary_union(others) if others else None)
+
+
+def _root_strip(comp: "Composition", match: dict, keep, clipped, slot_mm: float):
+    """The root strip of a mount pad, to add back after ``_root_clip_region``, or ``None``.
+
+    The root strip is the band behind the root's end face that is exactly as wide as the root
+    feature at that face (blade thickness, lever hinge thickness, notch-hinge lug width), limited to
+    the pad ``keep``. ``_root_clip_region`` removes the moat of every OTHER member from the pad.
+    Where that moat reaches into the root strip, the web beside the root is narrower than the root
+    feature (issue #11: 0.55 mm for 0.6 mm blades and 0.65 mm for 0.8 mm blades in a Point design
+    guide).
+
+    ``None`` when the clipped pad ``clipped`` still holds the whole strip, so those plates stay
+    byte-identical. Also ``None`` when the root's end face touches another member, or when the strip
+    would come closer to another member than that face already is (capped at ``slot_mm``): the
+    restored stock then never narrows a gap that the clamped root does not already have, and it
+    cannot join a moving member to ground.
+    """
+    import shapely
+    from shapely.geometry import LineString, Polygon
+
+    root, others = _root_and_others(comp, match)
+    if root is None:
         return None
-    return unary_union(others).buffer(slot_mm, join_style=1)
+    nx, ny = match["near_xy"]
+    dx, dy = match["direction"]
+    px, py = -dy, dx
+    reach = root.length + keep.length + 1.0
+    # The root's cross-section just ahead of its end face, as offsets across the axis.
+    ahead = LineString([(nx + 1e-6 * dx - reach * px, ny + 1e-6 * dy - reach * py),
+                        (nx + 1e-6 * dx + reach * px, ny + 1e-6 * dy + reach * py)])
+    face = ahead.intersection(root)
+    if face.is_empty:
+        return None
+    offsets = [(x - nx) * px + (y - ny) * py for x, y in shapely.get_coordinates(face)]
+    lo, hi = min(offsets), max(offsets)
+    if hi - lo <= 1e-9:
+        return None
+    strip = Polygon([
+        (nx + lo * px, ny + lo * py),
+        (nx - reach * dx + lo * px, ny - reach * dy + lo * py),
+        (nx - reach * dx + hi * px, ny - reach * dy + hi * py),
+        (nx + hi * px, ny + hi * py),
+    ]).intersection(keep)
+    if strip.is_empty or strip.difference(clipped).area <= 1e-9:
+        return None
+    if others is not None:
+        face_seg = LineString([(nx + lo * px, ny + lo * py), (nx + hi * px, ny + hi * py)])
+        face_gap = face_seg.distance(others)
+        # A root face that touches another member (a lever arm wrapped around its own short hinge)
+        # has no clearance to keep. The strip would join that member to ground there.
+        if face_gap <= 1e-6:
+            return None
+        if strip.distance(others) < min(slot_mm, face_gap) - 1e-9:
+            return None
+    return strip
 
 
 def _island_attached_flexure_clip(comp: "Composition", island_outline, slot_mm: float):
@@ -652,7 +720,8 @@ def _build_mount_keeps(comp: "Composition", mounts, radius: float,
 
     A mount matched to a root feature (blade, lever hinge, notch-hinge end) gets a pad that stops
     at the root plane AND may not occupy the moat of any other member (``_root_clip_region``;
-    ``slot_mm`` defaults to ``radius - 2``, the convention every caller uses). A mount inside a
+    ``slot_mm`` defaults to ``radius - 2``, the convention every caller uses), except for the strip
+    directly behind the root that is as wide as the root itself (``_root_strip``). A mount inside a
     rigid island keeps the island-sized pad (the island is welded to ground on purpose).
     """
     from shapely.ops import unary_union
@@ -674,7 +743,11 @@ def _build_mount_keeps(comp: "Composition", mounts, radius: float,
             keep = _mount_keep_region(center, radius, match["direction"])
             clip = _root_clip_region(comp, match, slot_mm)
             if clip is not None:
-                keep = keep.difference(clip)
+                clipped = keep.difference(clip)
+                # Issue #11: where the other members' moat reaches into the root strip, add the
+                # strip back so the web beside the root keeps the root's full width.
+                strip = _root_strip(comp, match, keep, clipped, slot_mm)
+                keep = clipped if strip is None else clipped.union(strip)
             keeps.append(keep)
             continue
         island_id = islands.get(a.id)
