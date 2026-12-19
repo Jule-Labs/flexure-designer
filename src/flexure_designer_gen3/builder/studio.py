@@ -51,7 +51,9 @@ class Hole(Record):
 
 
 class Targets(Record):
-    material_id: Literal["spring_steel", "Al6061T6"] = "spring_steel"
+    material_id: Literal["spring_steel", "Al6061T6", "ss304_annealed", "sae1008_hr"] = (
+        "spring_steel"
+    )
     process: Literal["wire_edm", "laser"] = "wire_edm"
     stock_depth_mm: float | None = Field(default=None, ge=1, le=15, strict=True)
     # A reducer's coupler width. None lets the search choose it (issue #6).
@@ -249,6 +251,24 @@ class Selection(Size):
                 MountingHole(f"hole_{i + 1}", h.x, h.y, h.diameter) for i, h in enumerate(s.holes)
             ),
         )
+
+
+def fatigue_note(material_id: str) -> str | None:
+    """A result note when the material has no supported endurance value (issue #22), with
+    any reference data and its conditions. None for entries that have a value. Point
+    design does not check fatigue."""
+    basis = MATERIALS[material_id].fatigue_basis()
+    if basis["status"] != "unavailable":
+        return None
+    note = "Fatigue life is unavailable: this material has no supported endurance value."
+    reference = basis["reference"]
+    if reference is None:
+        return note
+    if reference["status"] == "estimated":
+        return (f"{note} For reference only: {reference['value_mpa']:g} MPa, an estimate "
+                f"({reference['source']}; {reference['conditions']}).")
+    return (f"{note} For reference only: {reference['value_mpa']:g} MPa, {reference['status']} "
+            f"({reference['conditions']}).")
 
 
 def _finite(value):
@@ -454,6 +474,9 @@ def _measure(selection):
         notes.append(a.coupled_failure_reason or "Input stroke could not be reached.")
     if k["z"] and k[s.axis] and k["z"] < k[s.axis]:
         notes.append("The beam model predicts a softer output in Z than along travel.")
+    note = fatigue_note(s.material_id)
+    if note:
+        notes.append(note)
     process = PROCESS_NAMES[s.process]
     floor = _PROCESS_FLOOR_MM[s.process]
     # The stock left between distinct cut loops can be narrower than a nominal
@@ -496,6 +519,8 @@ def _measure(selection):
             "depth_mm": selection.depth,
             "E_mpa": MATERIALS[s.material_id].E_mpa,
             "yield_mpa": MATERIALS[s.material_id].yield_mpa,
+            # Issue #22: per-property status and source, including fatigue.
+            "material": MATERIALS[s.material_id].to_dict(),
         },
         layout=c.label.removeprefix("Fixed-port ").capitalize(),
         checks=checks,
