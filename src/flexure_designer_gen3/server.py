@@ -37,7 +37,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 
 from flexure_designer_gen3 import __version__
@@ -2904,10 +2904,13 @@ def builder_drive_path(body: dict) -> dict:
 
 
 @app.post("/api/builder/bistable_states")
-def builder_bistable_states(body: dict) -> dict:
+def builder_bistable_states(
+    body: dict, max_arc_steps: int = Query(240, ge=20, le=2000)
+) -> dict:
     """Rest and the traced second unloaded configuration of an over-center toggle.
 
-    Body: a serialized Composition. Returns full-scale beam polylines, the
+    Body: a serialized Composition. ``max_arc_steps`` sets how far the trace runs.
+    Returns full-scale beam polylines, the
     force-displacement curve, and the local stability check. When unavailable,
     the second configuration is reported as ``has_snap=False`` with a diagnostic."""
     from flexure_designer_gen3.builder.bistable_toggle import compute_bistable_states
@@ -2915,7 +2918,7 @@ def builder_bistable_states(body: dict) -> dict:
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    return compute_bistable_states(comp)
+    return compute_bistable_states(comp, max_arc_steps=max_arc_steps)
 
 
 @app.post("/api/builder/drivetrain")
