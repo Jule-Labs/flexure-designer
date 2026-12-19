@@ -4,7 +4,7 @@ Design a mechanism from mounting and motion points, search for a stage with a fu
 
 See the [README](../README.md#run-locally) to install and start the local server. Example links below open in the running app.
 
-New here? Start with the [quick starts](quickstart/README.md): [what a flexure is](quickstart/what-is-a-flexure.md), [your first part](quickstart/first-part.md), [reading the checks](quickstart/reading-the-checks.md) and the [Force & travel indexer](quickstart/indexer.md). The [glossary](glossary.md) defines the terms used below.
+New here? Start with the [quick starts](quickstart/README.md): [what a flexure is](quickstart/what-is-a-flexure.md), [your first part](quickstart/first-part.md), [reading the checks](quickstart/reading-the-checks.md), the [Force & travel indexer](quickstart/indexer.md), [a small X stage](quickstart/x-stage.md) and [from file to part](quickstart/from-file-to-part.md). The [glossary](glossary.md) defines the terms used below.
 
 - [Three-position indexer](#a-first-design-in-a-few-minutes)
 - [Mounting and motion interfaces](#design-around-the-mounting-and-motion-interfaces)

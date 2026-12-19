@@ -19,7 +19,7 @@ uv run flexure-designer serve
 
 Open [Start here](http://127.0.0.1:8078/studio#start) in your browser. The preview runs on your computer. Standard design, simulation and export workflows require no external service.
 
-New to flexures? The [quick starts](docs/quickstart/README.md) explain [what a flexure is](docs/quickstart/what-is-a-flexure.md), walk through [your first part](docs/quickstart/first-part.md) in Point design and show how to [read the checks](docs/quickstart/reading-the-checks.md). The [glossary](docs/glossary.md) defines the terms the app uses.
+New to flexures? The [quick starts](docs/quickstart/README.md) explain [what a flexure is](docs/quickstart/what-is-a-flexure.md), walk through [your first part](docs/quickstart/first-part.md) in Point design and show how to [read the checks](docs/quickstart/reading-the-checks.md). Others cover the [Force & travel indexer](docs/quickstart/indexer.md), [a small X stage](docs/quickstart/x-stage.md) and the way [from file to part](docs/quickstart/from-file-to-part.md). The [glossary](docs/glossary.md) defines the terms the app uses.
 
 ## Try a design
 
