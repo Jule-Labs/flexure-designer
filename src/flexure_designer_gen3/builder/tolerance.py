@@ -74,7 +74,7 @@ def _max_bending_stress_mpa(comp: Composition, rated_stroke_mm: float) -> float 
 
 
 def _eval_sample(comp: Composition, process: str, rated_stroke_mm: float,
-                 require_gate: bool) -> dict[str, Any]:
+                 require_gate: bool, limits=None) -> dict[str, Any]:
     """Fast linear metrics + gate for one (perturbed) composition. Fail-closed: any
     lowering/solve exception → ok=False (a sample that can't be evaluated is not a pass)."""
     try:
@@ -92,7 +92,11 @@ def _eval_sample(comp: Composition, process: str, rated_stroke_mm: float,
         out["stress_mpa"] = None
     if require_gate:
         try:
-            out["gate_pass"] = bool(gate_manufacturability(comp, process, make_overlay=False).passed)
+            gate = gate_manufacturability(comp, process, make_overlay=False, limits=limits)
+            # A thin flexure is counted once, as "min_feature", against the spec's own limit.
+            out["gate_pass"] = gate.passed_except({"min_feature_thickness"})
+            out["min_thickness"] = min((f.measured_mm for f in gate.failures
+                                        if f.check_id == "min_feature_thickness"), default=None)
         except Exception:  # noqa: BLE001 — a gate failure counts as not-passing, not a crash
             out["gate_pass"] = False
     else:
@@ -100,7 +104,7 @@ def _eval_sample(comp: Composition, process: str, rated_stroke_mm: float,
     return out
 
 
-def _derive_spec(nominal: dict, rated_stroke_mm: float, process: str) -> dict:
+def _derive_spec(nominal: dict, rated_stroke_mm: float, process: str, limits=None) -> dict:
     """Sensible requirements from the nominal design when the caller gives none."""
     r = nominal.get("ratio") or 1.0
     return {
@@ -108,7 +112,8 @@ def _derive_spec(nominal: dict, rated_stroke_mm: float, process: str) -> dict:
         "ratio_tol_frac": 0.20,                                   # ±20%
         "max_parasitic_frac": max(2.0 * (nominal.get("parasitic") or 0.0), 0.01),
         "max_stress_mpa": _DEFAULT_YIELD_MPA,
-        "min_feature_mm": _PROCESS_FLOOR_MM.get(process, 0.35),   # printability floor
+        "min_feature_mm": (limits.min_feature_mm if limits is not None
+                           else _PROCESS_FLOOR_MM.get(process, 0.35)),   # printability floor
         "rated_input_stroke_mm": rated_stroke_mm,
         "require_gate_pass": True,
         "_auto": True,
@@ -131,8 +136,7 @@ def _passes(s: dict, spec: dict) -> tuple[bool, list[str]]:
             fails.append("stress")             # fail-closed: stress required but unavailable
         elif s["stress_mpa"] > spec["max_stress_mpa"]:
             fails.append("stress")
-    # printability: a perturbed blade thinner than the process floor cuts sub-feature (the
-    # gate's own min_feature check is only WARN-tier — Q-COUPLER-PRINTABLE — so check it here).
+    # printability: a perturbed blade, or any other flexure, thinner than the process limit.
     if (spec.get("min_feature_mm") is not None and s.get("min_thickness") is not None
             and s["min_thickness"] < spec["min_feature_mm"]):
         fails.append("min_feature")
@@ -158,6 +162,7 @@ def tolerance_analysis(
     seed: int = 0,
     spec: dict | None = None,
     require_gate: bool = True,
+    limits=None,
 ) -> dict[str, Any]:
     """Monte-Carlo manufacturing-yield analysis. See module docstring.
 
@@ -173,6 +178,7 @@ def tolerance_analysis(
          "note": str}
 
     Fail-closed: no input/output or a failed nominal solve → ``ok=False`` + note.
+    ``limits`` (``process_limits.ProcessLimits``) replaces the built-in process limits.
     """
     out: dict[str, Any] = {"ok": False, "process": process, "n_samples": 0,
                            "fidelity": "linear-regime estimate", "note": ""}
@@ -191,7 +197,7 @@ def tolerance_analysis(
         return out
     in_anchor = next((a for a in comp.anchors if a.role == "input"), None)
     rated = float(getattr(in_anchor, "max_stroke_mm", 0.0)) or 1.0
-    nom = _eval_sample(comp, process, rated, require_gate)
+    nom = _eval_sample(comp, process, rated, require_gate, limits)
     if not nom.get("ok"):
         out["note"] = "nominal linear solve failed — cannot assess tolerance"
         return out
@@ -199,7 +205,7 @@ def tolerance_analysis(
                       "stress_mpa": nom.get("stress_mpa")}
     # Merge a caller-supplied (possibly PARTIAL) spec over the auto-derived defaults, so a
     # caller can override just one field (e.g. max_stress_mpa) without a KeyError downstream.
-    derived = _derive_spec(nom, rated, process)
+    derived = _derive_spec(nom, rated, process, limits)
     if spec is not None:                       # any caller-supplied spec (incl. empty) is explicit
         derived.update(spec)
         derived.pop("_auto", None)             # don't leak the internal auto-derive marker
@@ -236,8 +242,9 @@ def tolerance_analysis(
             else:
                 new_mods.append(m)
         sample_comp = dataclasses.replace(comp, modules=tuple(new_mods))
-        s = _eval_sample(sample_comp, process, rated, require_gate)
-        s["min_thickness"] = min_thickness if min_thickness != float("inf") else None
+        s = _eval_sample(sample_comp, process, rated, require_gate, limits)
+        thin = [t for t in (min_thickness, s.get("min_thickness")) if t is not None and t != float("inf")]
+        s["min_thickness"] = min(thin, default=None)
         if not s.get("ok"):
             # a sample whose perturbed geometry can't even be evaluated is scrap — it counts
             # as a FAILURE in the yield denominator (reviewer High), surfaced as "solve".

@@ -81,7 +81,8 @@ const freeformProject = (() => {
     const inputStrokes = Object.fromEntries(state.composition.anchors
       .filter(anchor => anchor.role === "input" && Number.isFinite(state.inputStrokes[anchor.id]))
       .map(anchor => [anchor.id, state.inputStrokes[anchor.id]]));
-    return {...piezoSlider.settings(), fields, inputStroke: state.inputStroke, inputStrokes, realizedProcess: state.realizedProcess};
+    return {...piezoSlider.settings(), fields, inputStroke: state.inputStroke, inputStrokes, realizedProcess: state.realizedProcess,
+      processLimits: copy(state.processLimits)};
   }
 
   function settings() {
@@ -114,6 +115,7 @@ const freeformProject = (() => {
     if (!value?.fields?.["fab-technique"]) technique.value = "raw";
     state.realizedProcess = technique.value === "raw" && ["wire_edm", "fdm", "laser"].includes(value?.realizedProcess)
       ? value.realizedProcess : techniqueProcess(technique.value);
+    state.processLimits = cleanProcessLimits(value?.processLimits);
   }
 
   function rememberSource(kind, extra = {}) {
@@ -203,10 +205,12 @@ const freeformProject = (() => {
   function validationCurrent() {
     return checked.get("validation") === geometryKey() &&
       history.validation?.inputs?.payload_kg === validationPayload() &&
-      history.validation?.inputs?.process === state.realizedProcess;
+      history.validation?.inputs?.process === state.realizedProcess &&
+      JSON.stringify(history.validation?.inputs?.limits) === JSON.stringify(processLimits(state.realizedProcess));
   }
 
   function updateStatus() {
+    syncProcessLimits();
     const label = document.getElementById("stage-project-status");
     if (label && stageReference.active()) {
       label.textContent = comparisonNeeded() ? "Edited · original checks need review" : "Original stage retained";

@@ -628,7 +628,8 @@ def frame_held_ground_nodes(points, conn, comp, mount_anchors, polygon,
 
 
 def verify_realized_graded(comp, process: str, *, spec: FlexureMeshSpec, target_ratio=None,
-                           fixed_area: bool = False, ground: str = GROUND_MOUNT_DISCS, material=None):
+                           fixed_area: bool = False, ground: str = GROUND_MOUNT_DISCS, material=None,
+                           limits=None, enforce_limits: bool = True):
     """The ``flexure_mesh`` branch of ``realized_fea.verify_realized`` (same gates, same verdict type).
 
     Gates: 1 acquire geometry, 1b fixed-area, 2 mesh (graded), 3 patches, 4 solve, 5 kinematic validity
@@ -642,7 +643,7 @@ def verify_realized_graded(comp, process: str, *, spec: FlexureMeshSpec, target_
     prov = None
     ffb = None
 
-    polygon, fail_reason = rf._acquire_manufacturable_geometry(comp, process)
+    polygon, fail_reason = rf._acquire_manufacturable_geometry(comp, process, limits, enforce_limits)
     if fail_reason is not None or polygon is None:
         return _fail(process, prov, ffb, fail_reason or rf.REASON_GEOMETRY_FAILED)
 

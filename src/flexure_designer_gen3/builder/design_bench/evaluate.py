@@ -223,7 +223,7 @@ def _g1b(acc: _Acc, comp, req: Requirements, offenders: list[tuple[str, float]])
 
 
 def _gate_failures_to_diags(acc: _Acc, comp, req: Requirements, failures, *, budget) -> None:
-    """Partition gate failures: envelope -> G4; min_feature warn -> G1b (promoted); fail/error -> G1."""
+    """Partition gate failures: envelope -> G4; min_feature -> G1b; other fail/error -> G1."""
     by_check: dict[str, list] = {}
     for f in failures:
         by_check.setdefault(f.check_id, []).append(f)
@@ -281,10 +281,9 @@ def _g1_full(acc: _Acc, comp, req: Requirements) -> None:
     for d in (g.deferred_checks or ()):
         acc.not_checked.append(f"G1:{d}")
     _gate_failures_to_diags(acc, comp, req, g.failures, budget=req.envelope_wh_mm)
-    if not g.passed and "G1" not in acc.fails and "G4" not in acc.fails:
+    if not g.passed and not {"G1", "G1b", "G4"} & set(acc.fails):
         acc.fail("G1", "gate_passed", 0.0, 1.0, -1.0, (), "gate-geometry",
                  "manufacturability gate rejected the design without a listed blocking failure")
-    # G1b is promoted from warn: it must fail the scorer for the spec's process.
     if req.process != g.process:
         acc.error("G1.process", f"gate ran process {g.process!r}, spec wants {req.process!r}")
 
