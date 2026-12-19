@@ -17,8 +17,10 @@ import logging
 import re
 import time
 import typing
+from contextlib import suppress
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 import httpx
 from mcp.server.mcpserver import Context, MCPServer
@@ -102,6 +104,93 @@ SIZE_UNITS = {
     "coupler": "mm, coupler width (reducers only, null for guides)",
 }
 _SUFFIX_UNITS = {"_mm": "mm", "_n": "N", "_mpa": "MPa", "_gpa": "GPa"}
+_BOUNDS = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum")
+
+# Units of the Moving stage settings, from the field labels in static/stage.js.
+# A test keeps this table complete.
+STAGE_UNITS = {
+    "width": "mm, plate width",
+    "height": "mm, plate height",
+    "fixed": "fixed (clamped) edge of the plate; the opposite face moves",
+    "family": "transmission",
+    "orientation": "arm orientation: standard, explore angles or set angles",
+    "input_angle": "°, input arm angle (orientation fixed)",
+    "return_angle": "°, return arm angle (orientation fixed)",
+    "pair_path": "rail transmission of paired piezos",
+    "crank_direction": "pivoted drive direction of paired piezos",
+    "pair_seats": "paired stack seats",
+    "stack_angle": "°, stack angle from output travel (paired piezos)",
+    "max_stack_side": "µm, max. transverse seat motion (0 disables)",
+    "mismatch_pct": "%, stroke loss of stack B (paired piezos)",
+    "guidance": "rail guidance",
+    "drive": "drive type: external or piezo stack",
+    "depth": "mm, plate thickness",
+    "stroke": "mm, drive stroke",
+    "ratio": ":1, drive travel / face travel (below 1 amplifies)",
+    "tolerance": "% of the ratio",
+    "min_web": "mm, min. flexure thickness",
+    "max_force": "N, max. drive force",
+    "max_drift": "% of face travel, max. rail drift",
+    "max_input_drift": "% of external drive stroke, max. drive point lateral motion (0 skips)",
+    "max_stress": "MPa, at most the spring steel yield strength",
+    "min_cross": "× travel stiffness, min. cross stiffness ratio",
+    "min_rotation": "N·m/rad, min. rotational stiffness (0 disables)",
+    "min_z": "× travel stiffness, min. Z stiffness ratio",
+    "max_tilt": "µrad, max. face tilt",
+    "max_bow": "µm, max. face bow",
+    "max_spread": "µm/N, max. loaded spread (0 disables)",
+    "payload_n": "N, centre load toward the fixed face",
+    "max_seat_rotation": "mrad, max. relative seat tilt (0 disables)",
+    "max_seat_skew": "µm, max. seat gap variation (0 disables)",
+    "stack_length": "mm, piezo stack length",
+    "stack_width": "mm, piezo stack width",
+    "stack_k": "N/mm, piezo stack stiffness",
+    "preload": "N, piezo stack preload",
+    "interfaces": "mm, optional drive contacts and keep-outs (see json_schema)",
+}
+# Stage result metric labels and units from static/stage.js.
+_STAGE_METRICS = {
+    "ratio": "Motion ratio (:1)",
+    "stack_side": "Transverse seat motion (µm)",
+    "seat_skew": "Seat gap variation (µm)",
+    "input_mm": "Input displacement (mm)",
+    "force": "Drive force (N)",
+    "input_side_um": "Drive point lateral motion (µm)",
+    "rotation": "Rotational stiffness (N·m/rad)",
+    "cross": "Cross-axis stiffness ratio (×)",
+    "z": "Out-of-plane stiffness ratio (×)",
+    "drift": "Worst lateral drift (%)",
+    "tilt": "Face tilt (µrad)",
+    "bow": "Face bow (µm)",
+    "spread": "Loaded travel spread (µm/N)",
+    "stress": "Peak stress (MPa)",
+    "travel_mm": "Mean face travel (mm)",
+}
+# Transmission names from static/stage.js.
+_STAGE_FAMILIES = {
+    "auto": "Automatic",
+    "guide": "Direct guide",
+    "single": "Single folded branch",
+    "mirror": "Mirrored folded branches",
+    "inclined": "Paired piezos",
+    "transverse": "Transverse piezo",
+    "cascade": "Cascaded levers",
+    "double": "Four serial levers",
+}
+# Processes of POST /api/builder/validate; the builder starts on wire_edm.
+_FREEFORM_PROCESSES = ("wire_edm", "fdm", "laser")
+# Drawing data for the Moving stage workspace, not needed to read the checks.
+_STAGE_BULK = ("path", "lines", "crank_paths", "seat_paths")
+_STAGE_MESH_BULK = ("coarse", "fine_mesh", "combined")
+# Freeform status words from _resolveValidationStatus() in static/builder.html.
+_FREEFORM_WORDS = {
+    "verified": ("pass", "Verified"),
+    # Shown as info, never as a pass: the coupled audit did not clear.
+    "precision": ("info", "Precision"),
+    "placement-only": ("incomplete", "Placement only"),
+    "invalid": ("fails", "Invalid"),
+    "unchecked": ("incomplete", "Unchecked"),
+}
 
 BriefArg = Annotated[
     dict[str, Any],
@@ -112,6 +201,15 @@ SizeArg = Annotated[
     Field(
         description=(
             "A candidate size from search_point_design: thickness, depth, arm and coupler (mm)."
+        )
+    ),
+]
+StageArg = Annotated[
+    dict[str, Any],
+    Field(
+        description=(
+            "Moving stage settings, the body of /api/stage/search. Every key is optional. "
+            "See describe_brief."
         )
     ),
 ]
@@ -189,6 +287,118 @@ def _indexer_verdict(report: dict[str, Any]) -> tuple[str, str]:
     return ("fails", "Plate miss") if plate.get("resolved") else ("incomplete", "No plate verdict")
 
 
+def _failed_labels(failed: list[str]) -> list[str]:
+    return [_STAGE_METRICS.get(key, key) for key in failed]
+
+
+def _stage_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
+    """Mirror statusBadge() in static/stage.js for one beam result."""
+    out = {k: v for k, v in candidate.items() if k not in _STAGE_BULK}
+    failed = candidate.get("failed", [])
+    out["failed_labels"] = _failed_labels(failed)
+    out["validation"] = {
+        "tier": "Beam estimate",
+        "status": "fails" if failed else "candidate",
+        "label": "Outside limits" if failed else "Within beam limits",
+        "detail": (
+            "Limits exceeded for " + ", ".join(out["failed_labels"]).lower() + "."
+            if failed
+            else "Beam estimate from nine locations along the rail centerline."
+        ),
+    }
+    return out
+
+
+def _stage_plate(checked: dict[str, Any]) -> tuple[str, str, str]:
+    """Mirror renderCrosscheck() and plateStatus() in static/stage.js."""
+    failed = checked.get("failed", [])
+    if not checked.get("converged"):
+        return (
+            "incomplete",
+            "Plate cross-check incomplete",
+            "The two meshes disagree beyond the refinement limits. "
+            "Treat these values as provisional.",
+        )
+    if failed:
+        return (
+            "fails",
+            "Plate estimate outside limits",
+            "Limits exceeded for " + ", ".join(_failed_labels(failed)).lower() + ".",
+        )
+    return "pass", "Within available plate limits", ""
+
+
+def _freeform_status(audit: dict[str, Any], precision: dict[str, Any] | None) -> tuple[str, str]:
+    """Mirror _resolveValidationStatus() in static/builder.html: (status key, detail)."""
+    badge = audit.get("badge")
+    issues = audit.get("composition_issues") or []
+    if badge == "placement-only":
+        first = (" — " + issues[0]) if issues else ""
+        return "placement-only", "Connect all anchors before validating." + first
+    if precision and precision.get("ok") and badge in ("audit-failed", "failed"):
+        ratio = precision.get("reduction_ratio")
+        shown = (
+            "—"
+            if ratio is None
+            else f"{ratio:.2f}:1 reduction"
+            if ratio >= 1
+            else f"{1 / ratio:.2f}× amplify"
+        )
+        if badge == "failed":
+            caveats = (
+                " Caveats (parameters outside validated bands): " + "; ".join(issues)
+                if issues
+                else ""
+            )
+            return "precision", (
+                f"linear regime · {shown}. The composed mechanism is verified by the linear "
+                "solve; some primitives are used outside their standalone validated bands — "
+                "treat these as caveats, not a failure." + caveats
+            )
+        # The card's note does not name the audit's issues. A manufacturability gate
+        # failure lands here too, so the issues are appended to keep it visible.
+        unresolved = " Audit issues: " + "; ".join(issues) if issues else ""
+        return "precision", (
+            f"linear regime · nonlinear N/A at this stroke · {shown}. Coupled FE cannot "
+            "converge at nm-scale strokes — this is expected for precision reducers. The "
+            "linear solve confirmed the kinematic function." + unresolved
+        )
+    if badge == "failed":
+        return "invalid", issues[0] if issues else "Check parameters and topology."
+    if badge == "audit-valid":
+        return "verified", audit.get("audit_tier") or "coupled FE"
+    if badge == "audit-failed":
+        stress = audit.get("max_sum_stress_mpa")
+        if stress is None:
+            stress = audit.get("max_combined_stress_mpa")
+        ceiling = audit.get("stress_ceiling_mpa")
+        reason = audit.get("coupled_failure_reason") or (
+            f"stress {round(stress)} MPa exceeds yield ceiling {round(ceiling)} MPa"
+            if stress is not None and ceiling is not None and stress > ceiling
+            else "coupled FE solve did not converge or a gate failed"
+        )
+        return "invalid", reason
+    return "unchecked", badge or "not yet validated"
+
+
+async def _with_progress(ctx: Context, request: Any, waiting: str, running: str) -> Any:
+    """Await a local request, reporting progress every 5 s until it returns."""
+    task = asyncio.ensure_future(request)
+    start = time.monotonic()
+    try:
+        await ctx.report_progress(0, None, waiting)
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=5)
+            if done:
+                break
+            elapsed = round(time.monotonic() - start)
+            await ctx.report_progress(elapsed, None, running.format(elapsed=elapsed))
+    finally:
+        if not task.done():
+            task.cancel()
+    return task.result()
+
+
 class Studio:
     """Calls the local routes in process."""
 
@@ -201,9 +411,17 @@ class Studio:
             timeout=None,
         )
 
-    async def post(self, path: str, body: Any, *, rename: str | None = None) -> httpx.Response:
+    async def get(self, path: str) -> httpx.Response:
+        return await self.post(path, None, method="GET")
+
+    async def post(
+        self, path: str, body: Any, *, rename: str | None = None, method: str = "POST"
+    ) -> httpx.Response:
         try:
-            response = await self.client.post(path, json=body)
+            if method == "GET":
+                response = await self.client.get(path)
+            else:
+                response = await self.client.post(path, json=body)
         except Exception as exc:
             logger.exception("Local route %s failed", path)
             raise ToolError(
@@ -249,9 +467,13 @@ def _schema_fields(model: Any, units: dict[str, str] | None) -> list[dict[str, A
         else:
             unit = next((u for s, u in _SUFFIX_UNITS.items() if name.endswith(s)), "")
         entry = {"name": name, "unit": unit, "required": name in required}
-        for key in ("default", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"):
-            if key in prop:
-                entry[key] = prop[key]
+        if "default" in prop:
+            entry["default"] = prop["default"]
+        # An optional number keeps its bounds in the numeric branch of anyOf.
+        for branch in (prop, *prop.get("anyOf", ())):
+            for key in _BOUNDS:
+                if key in branch:
+                    entry.setdefault(key, branch[key])
         options = prop.get("enum") or [c["const"] for c in prop.get("anyOf", ()) if "const" in c]
         if options:
             entry["options"] = options
@@ -272,7 +494,10 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             "Call describe_brief before writing a brief. Point design: search_point_design, "
             "then verify_point_design on a candidate size (about a minute), then export_plate "
             "with the same brief and size. Export works only after that exact design passed "
-            "verification in this session. Report the validation tier and the caveat with "
+            "verification in this session. Moving stage: moving_stage_plan, "
+            "moving_stage_search, then moving_stage_check with the same settings and a "
+            "candidate id. Freeform: validate_freeform on a composition (freeform_example "
+            "gives working ones). Report the validation tier and the caveat with "
             "every result, and read model_limits before recommending a design. " + CAVEAT
         ),
     )
@@ -283,6 +508,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         from flexure_designer_gen3.builder import indexer
         from flexure_designer_gen3.builder.fabrication import _PROCESS_FLOOR_MM
         from flexure_designer_gen3.builder.materials import MATERIALS
+        from flexure_designer_gen3.builder.stage_layout import STEEL, StageSpec
         from flexure_designer_gen3.builder.studio import PROCESS_NAMES, Targets
 
         materials = typing.get_args(Targets.model_fields["material_id"].annotation)
@@ -314,12 +540,30 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                 },
                 "tools": ["check_indexer"],
             },
+            moving_stage={
+                "families": {
+                    f: _STAGE_FAMILIES.get(f, f)
+                    for f in typing.get_args(StageSpec.model_fields["family"].annotation)
+                },
+                "material": {
+                    "id": "spring_steel",
+                    "E_mpa": STEEL.E_mpa,
+                    "yield_mpa": STEEL.yield_mpa,
+                },
+                "tools": ["moving_stage_plan", "moving_stage_search", "moving_stage_check"],
+            },
+            freeform={
+                "processes": list(_FREEFORM_PROCESSES),
+                "tools": ["freeform_example", "validate_freeform"],
+            },
         )
 
     @server.tool(title="Describe the brief fields")
     async def describe_brief() -> dict[str, Any]:
-        """Fields, units, limits and defaults of the Point design brief, size and indexer."""
+        """Fields, units, limits and defaults of the Point design brief, size, indexer and
+        Moving stage settings."""
         from flexure_designer_gen3.builder import indexer
+        from flexure_designer_gen3.builder.stage_layout import StageSpec
         from flexure_designer_gen3.builder.studio import Brief, Size
 
         return _reference(
@@ -343,7 +587,22 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                 "geometry": _schema_fields(indexer.Cell, None),
                 "rules": ["Omit geometry to let the study size the leaves from the brief."],
             },
-            json_schema={"point_design_brief": Brief.model_json_schema()},
+            moving_stage={
+                "settings": _schema_fields(StageSpec, STAGE_UNITS),
+                "rules": [
+                    "Every setting is optional. {} is the app's default 15:1 folded reducer.",
+                    "Unknown or misspelt keys are rejected and the message names the field.",
+                    "A candidate id is valid only with the exact settings of the search that "
+                    "returned it, in this session. Otherwise the check asks to regenerate "
+                    "the stage (409).",
+                    "Piezo fields (stack_*, preload, max_seat_*) apply with drive piezo.",
+                    'Numbers are strict: send 3 or 3.0, not "3".',
+                ],
+            },
+            json_schema={
+                "point_design_brief": Brief.model_json_schema(),
+                "moving_stage_settings": StageSpec.model_json_schema(),
+            },
         )
 
     @server.tool(title="Search point design sizes")
@@ -370,22 +629,13 @@ def build_server(studio: Studio | None = None) -> MCPServer:
 
         Allow about a minute. Progress is reported while the local solver runs."""
         body = {**size, "spec": brief}
-        task = asyncio.ensure_future(local.post("/api/studio/verify", body, rename="brief"))
-        start = time.monotonic()
-        try:
-            await ctx.report_progress(0, None, "Waiting for the local solver.")
-            while True:
-                done, _ = await asyncio.wait({task}, timeout=5)
-                if done:
-                    break
-                elapsed = round(time.monotonic() - start)
-                await ctx.report_progress(
-                    elapsed, None, f"Verifying: {elapsed} s elapsed. Allow about a minute."
-                )
-        finally:
-            if not task.done():
-                task.cancel()
-        candidate = _studio_candidate(task.result().json())
+        response = await _with_progress(
+            ctx,
+            local.post("/api/studio/verify", body, rename="brief"),
+            "Waiting for the local solver.",
+            "Verifying: {elapsed} s elapsed. Allow about a minute.",
+        )
+        candidate = _studio_candidate(response.json())
         v = candidate["validation"]
         return _envelope(
             v["tier"],
@@ -475,6 +725,139 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             detail,
             report={k: v for k, v in report.items() if k not in _INDEXER_BULK},
             omitted=list(_INDEXER_BULK),
+        )
+
+    @server.tool(title="Plan a moving stage")
+    async def moving_stage_plan(spec: StageArg) -> dict[str, Any]:
+        """Mechanism families eligible for Moving stage settings (POST /api/stage/plan).
+
+        Runs no numerical search."""
+        result = (await local.post("/api/stage/plan", spec)).json()
+        return _reference(
+            families={f: _STAGE_FAMILIES.get(f, f) for f in result["families"]},
+            **({"interfaces": result["interfaces"]} if "interfaces" in result else {}),
+        )
+
+    @server.tool(title="Search moving stage layouts")
+    async def moving_stage_search(spec: StageArg, ctx: Context) -> dict[str, Any]:
+        """Generate and rank Moving stage layouts (POST /api/stage/search).
+
+        Returns beam estimates. Each candidate id works with moving_stage_check and the
+        same settings until they change."""
+        response = await _with_progress(
+            ctx,
+            local.post("/api/stage/search", spec),
+            "Waiting for the local solver.",
+            "Evaluating stage layouts: {elapsed} s elapsed.",
+        )
+        result = response.json()
+        candidates = [_stage_candidate(c) for c in result["candidates"]]
+        if candidates:
+            best = candidates[0]["validation"]
+            status, label, detail = best["status"], best["label"], "Highest ranked. "
+            detail += best["detail"] + " Run moving_stage_check for the plate cross-check."
+        else:
+            # Wording from static/stage.js.
+            status, label = "incomplete", "No layout"
+            detail = "No stage layout fit these settings."
+        return _envelope(
+            "Beam estimate",
+            status,
+            label,
+            detail,
+            tried=result["tried"],
+            evaluated=result["evaluated"],
+            evolution=result.get("evolution"),
+            notes=result["notes"],
+            candidates=candidates,
+            omitted=list(_STAGE_BULK),
+        )
+
+    @server.tool(title="Check a moving stage on the plate")
+    async def moving_stage_check(
+        spec: StageArg,
+        id: Annotated[str, Field(description="Candidate id from moving_stage_search.")],
+        ctx: Context,
+    ) -> dict[str, Any]:
+        """Plate cross-check of one stage layout on two meshes (POST /api/stage/check).
+
+        Use the exact settings of the search that returned the id."""
+        response = await _with_progress(
+            ctx,
+            local.post("/api/stage/check", {"spec": spec, "id": id}),
+            "Waiting for the local solver.",
+            "Running plate model: {elapsed} s elapsed.",
+        )
+        checked = response.json()
+        status, label, detail = _stage_plate(checked)
+        plate = checked.get("plate")
+        omitted = []
+        if plate and isinstance(plate.get("convergence"), dict):
+            convergence = plate["convergence"]
+            plate["convergence"] = {
+                k: v for k, v in convergence.items() if k not in _STAGE_MESH_BULK
+            }
+            omitted = [f"plate.convergence.{k}" for k in _STAGE_MESH_BULK if k in convergence]
+        return _envelope(
+            "Plate cross-check",
+            status,
+            label,
+            detail,
+            failed_labels=_failed_labels(checked.get("failed", [])),
+            check=checked,
+            omitted=omitted,
+        )
+
+    @server.tool(title="Freeform example compositions")
+    async def freeform_example(
+        example_id: Annotated[
+            str | None,
+            Field(description="Example id. Omit to list the examples."),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Working Freeform compositions (GET /api/builder/examples).
+
+        Without an id, lists them. With an id, returns the composition for
+        validate_freeform."""
+        if example_id is None:
+            return _reference(**(await local.get("/api/builder/examples")).json())
+        path = "/api/builder/examples/" + quote(example_id, safe="")
+        return _reference(composition=(await local.get(path)).json())
+
+    @server.tool(title="Validate a Freeform composition")
+    async def validate_freeform(
+        composition: Annotated[
+            dict[str, Any],
+            Field(description="Freeform composition, the builder's saved composition JSON."),
+        ],
+        process: Annotated[
+            Literal["wire_edm", "fdm", "laser"],
+            Field(description="Manufacturing process for the manufacturability gate."),
+        ] = "wire_edm",
+    ) -> dict[str, Any]:
+        """The builder's Validate step: coupled beam audit, linear precision solve and
+        buckling margin (POST /api/builder/validate, /precision, /buckling).
+
+        The status word is the builder's Validation card word."""
+        audit = (await local.post(f"/api/builder/validate?process={process}", composition)).json()
+        # runValidate() in the builder treats a failed precision or buckling request
+        # as absent. Both routes return {ok: false, note} on a solver error.
+        precision = buckling = None
+        with suppress(ToolError):
+            precision = (await local.post("/api/builder/precision", composition)).json()
+        with suppress(ToolError):
+            buckling = (await local.post("/api/builder/buckling", composition)).json()
+        key, detail = _freeform_status(audit, precision)
+        status, label = _FREEFORM_WORDS[key]
+        return _envelope(
+            "Linear precision" if key == "precision" else "Coupled beam audit",
+            status,
+            label,
+            detail,
+            process=process,
+            audit=audit,
+            precision=precision,
+            buckling=buckling,
         )
 
     @server.tool(title="Model limits")
