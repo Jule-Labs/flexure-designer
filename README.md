@@ -17,6 +17,8 @@ uv run flexure-designer serve
 
 Open [Start here](http://127.0.0.1:8078/studio#start) in your browser. The preview runs on your computer. Standard design, simulation and export workflows require no external service.
 
+New to flexures? The [quick starts](docs/quickstart/README.md) explain [what a flexure is](docs/quickstart/what-is-a-flexure.md), walk through [your first part](docs/quickstart/first-part.md) in Point design and show how to [read the checks](docs/quickstart/reading-the-checks.md). The [glossary](docs/glossary.md) defines the terms the app uses.
+
 ## Try a design
 
 Open the [mechanism library](http://127.0.0.1:8078/studio#library) to preview nine designs. Choose **Edit in Freeform**, then open **Project** to lock a blade, revise the brief or compare an edit with its source. See the [guide walkthrough and model limits](docs/experiments/2026-12-17-library-revisions.md).
@@ -31,7 +33,7 @@ Try the [3 mm aluminum guide](examples/guide-6061-laser.flexure.json) with **Ope
 
 Save editable projects as `.flexure.json` files. Supported workflows export nominal SVG or DXF outlines for review. Numerical checks screen designs before fabrication. Review the [validation evidence and model limits](docs/validation.md) before relying on the results.
 
-[User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[User guide](docs/guide.md) · [Quick starts](docs/quickstart/README.md) · [Glossary](docs/glossary.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Use with an AI assistant (MCP)
 
