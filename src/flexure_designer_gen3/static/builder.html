@@ -237,7 +237,8 @@
      ============================================================ */
   #app {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) var(--strip-h);
+    /* The strip grows when its controls wrap to a second line. */
+    grid-template-rows: auto minmax(0, 1fr) minmax(var(--strip-h), auto);
     grid-template-columns: var(--left-w) 1fr var(--right-w);
     grid-template-areas:
       "topbar topbar topbar"
@@ -492,8 +493,8 @@
   /* ---------------- SLIM STATUS STRIP ---------------- */
   #bottom-bar {
     grid-area: bottom;
-    display: flex; align-items: center; gap: var(--space-5);
-    padding: 0 var(--space-5);
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5);
+    padding: 6px var(--space-5);
     background: var(--surface-2);
     color: var(--text-primary);
     border-top: 1px solid var(--border-default);
@@ -1144,7 +1145,9 @@
   button:disabled { background: var(--border-default); color: var(--text-tertiary); cursor: not-allowed; }
 
   /* slim status strip: input group (slider) on the left, readouts on the right */
-  #slider-row { display: flex; align-items: center; gap: var(--space-3); min-width: 320px; flex: 1; max-width: 540px; }
+  /* Sized by its content and wraps inside itself, so it never runs under the readouts. */
+  #slider-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 320px; flex: 0 1 auto; }
+  #bottom-bar > .strip-vsep { display: none; } /* would sit alone on a line when the strip wraps */
   @media (min-width: 701px) { #app:has(.piezo-active) { grid-template-rows: auto minmax(0, 1fr) auto; } }
   #bottom-bar:has(.piezo-active) { padding-block: 7px; flex-wrap: wrap; }
   #slider-row.piezo-active { max-width: none; flex-wrap: wrap; }
@@ -1200,6 +1203,8 @@
   /* ---- Stress-mode overlay ---- */
   /* Checkbox + label in the slider row */
   #stress-toggle-wrap { display: flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  /* Keep each checkbox on the same line as its label. */
+  :is(#forcefeel-toggle-wrap, #realized-toggle-wrap, #bistable-toggle-wrap) { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   #stress-toggle-wrap label { font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; cursor: pointer; }
   #stress-mode-cb { accent-color: var(--accent); cursor: pointer; }
 
