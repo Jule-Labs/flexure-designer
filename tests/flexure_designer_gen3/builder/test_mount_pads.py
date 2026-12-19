@@ -573,3 +573,125 @@ def test_notch_hinge_end_on_mount_is_a_root_feature():
     rows = blade_root_burial_mm(part, comp)
     assert [r["kind"] for r in rows] == ["notch_hinge"]
     assert rows[0]["buried_mm"] <= 0.05, rows
+
+
+# ---------------------------------------------------------------------------
+# 10. Issue #11: the other members' moat may not thin the stock behind a root
+# ---------------------------------------------------------------------------
+
+def _point_guide(thickness, w, h, a, b, inp, out):
+    from flexure_designer_gen3.builder.studio import Brief, Selection
+
+    def pt(p):
+        return {"x": float(p[0]), "y": float(p[1])}
+
+    spec = Brief(kind="auto", axis="y", width=float(w), height=float(h), stroke=1.0, ratio=1.0,
+                 tolerance=5.0, max_force=1000.0, min_cross=1.0, min_z=1.0, max_drift=5.0,
+                 max_stress=500.0,
+                 points={"a": pt(a), "b": pt(b), "input": pt(inp), "output": pt(out)})
+    return Selection(spec=spec, thickness=thickness, depth=3.0).build()
+
+
+_ISSUE_11_GUIDES = [
+    # Point design guide, 1 mm Y stroke, wire EDM: the 1.75 mm stage slot reached 0.05 mm (0.6 mm
+    # blades) and 0.15 mm (0.8 mm blades) into the outer blades' root strips.
+    (0.6, (150, 90, (100, 65), (100, 25), (70, 45), (125, 45))),
+    (0.8, (110, 70, (65, 50), (65, 20), (40, 35), (85, 35))),
+]
+
+
+@pytest.mark.parametrize("thickness, layout", _ISSUE_11_GUIDES)
+def test_point_guide_web_keeps_the_blade_thickness_at_the_root(monkeypatch, thickness, layout):
+    """Issue #11: the narrowest web between cut loops is the blade thickness, not 0.55 / 0.65 mm.
+
+    The restored root strip only re-closes stock that the stage's moat removed behind the root.
+    It comes no closer to the stage than the blade's end face already is (2 mm from the blade
+    axis), and the plate keeps the same cut loops and the same single connected part."""
+    from shapely.geometry import Point
+
+    from flexure_designer_gen3.builder import fabrication as fab
+
+    comp = _point_guide(thickness, *layout)
+    part, info = refine_slot_plate(comp, process="wire_edm")
+    assert part.geom_type == "Polygon" and part.is_valid
+    assert fab.minimum_web_between_loops(part) == pytest.approx(thickness, abs=1e-9)
+
+    monkeypatch.setattr(fab, "_root_strip", lambda *a, **k: None)
+    old, old_info = refine_slot_plate(comp, process="wire_edm")
+    monkeypatch.undo()
+    assert fab.minimum_web_between_loops(old) == pytest.approx(
+        {0.6: 0.55, 0.8: 0.65}[thickness], abs=1e-9)
+
+    # Only stock is added, all of it behind the two outer roots, and no loop is split or closed.
+    added = part.difference(old)
+    assert old.difference(part).area <= 1e-9
+    assert 0.0 < added.area < 1.2
+    assert len(part.interiors) == len(old.interiors)
+    assert info["components_dropped"] == old_info["components_dropped"]
+    # Clearance: the added stock is as far from every other member as the blade's end face is.
+    matches = fab._mount_blade_match(comp)
+    face_gap = 2.0 - thickness / 2.0
+    for m in (matches["mA"], matches["mB"]):
+        _root, others = fab._root_and_others(comp, m)
+        near = added.intersection(Point(m["near_xy"]).buffer(info["slot_width_mm"] + 2.0))
+        assert not near.is_empty
+        assert near.distance(others) >= face_gap - 1e-9
+        assert near.distance(others) < info["slot_width_mm"]
+
+
+def test_root_strip_not_restored_where_it_would_narrow_a_slot():
+    """The 1.9 mm compound reducer kit: the intermediate stage's moat notches four root strips, but
+    restoring them would put ground stock 1.22-1.68 mm from the moving stage, inside the 1.84 mm
+    slot (the end faces are 2.67-2.96 mm away). The notches sit in thick stock, so no web between
+    cut loops is thinner than the blade. The plate stays as pinned in test_coupon_geometry."""
+    from flexure_designer_gen3.builder import coupon, materials
+    from flexure_designer_gen3.builder import fabrication as fab
+    from flexure_designer_gen3.builder.coupon_geometry import tighten_envelope
+
+    comp, _ = tighten_envelope(coupon.set_flexure_thickness(
+        materials.with_material(coupon.load_recipe_composition("compound_reducer_v1"), "pla"),
+        1.9, 12.0), 18.0)
+    slot = refine_slot_plate(comp, process="fdm")[1]["slot_width_mm"]
+    matches = fab._mount_blade_match(comp)
+    notched = 0
+    for m in matches.values():
+        if m is None:
+            continue
+        keep = fab._mount_keep_region(m["near_xy"], slot + 2.0, m["direction"])
+        clipped = keep.difference(fab._root_clip_region(comp, m, slot))
+        assert fab._root_strip(comp, m, keep, clipped, slot) is None
+        unguarded = fab._root_strip(comp, m, keep, clipped, 0.0)
+        if unguarded is not None:
+            notched += 1
+            assert unguarded.distance(fab._root_and_others(comp, m)[1]) < slot
+    assert notched == 4
+
+
+def test_root_strip_never_joins_a_member_that_touches_the_root_face(monkeypatch):
+    """A lever with a 1.0 mm hinge: its own arm wraps around the hinge root, so the root's end face
+    touches another member. A strip behind that root would weld the lever to ground and bury the
+    whole hinge. It is not restored, and the plate stays as before: the lever is dropped and the
+    realized checks fail closed (test_realized_fea)."""
+    from flexure_designer_gen3.builder import fabrication as fab
+    from flexure_designer_gen3.builder.materials import with_material
+    from flexure_designer_gen3.builder.recipes import build_lever
+
+    comp = with_material(build_lever({"input_arm_mm": 5.0, "output_arm_mm": 1.0,
+                                      "hinge_len_mm": 1.0, "hinge_t_mm": 0.8}), "pla")
+    part, info = refine_slot_plate(comp, process="wire_edm")
+    monkeypatch.setattr(fab, "_root_strip", lambda *a, **k: None)
+    old, _ = refine_slot_plate(comp, process="wire_edm")
+    monkeypatch.undo()
+    assert part.equals_exact(old, 0.0)
+    assert info["dropped_mechanism_ids"] == ["lever"]
+    # The clip does cut this root strip (the hinge is 0.8 mm wide at x = 19.6-20.4 mm, its face at
+    # y = 10 mm), so it is the touching-face rule that keeps the strip out.
+    from shapely.geometry import box
+
+    m = fab._mount_blade_match(comp)["base"]
+    slot = info["slot_width_mm"]
+    keep = fab._mount_keep_region(m["near_xy"], slot + 2.0, m["direction"])
+    clipped = keep.difference(fab._root_clip_region(comp, m, slot))
+    assert box(19.6, 10.0 - slot, 20.4, 10.0).difference(clipped).area > 0.1
+    assert fab._root_and_others(comp, m)[1].distance(box(19.6, 9.999, 20.4, 10.0)) == 0.0
+    assert fab._root_strip(comp, m, keep, clipped, slot) is None
