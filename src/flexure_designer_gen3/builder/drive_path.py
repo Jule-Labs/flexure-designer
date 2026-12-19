@@ -84,7 +84,7 @@ def compute_drive_path(
                       "geom": [[[x,y],[x,y]], ...]}, ...],
          "has_snap": bool,
          "second_state_u_mm": float | None,
-         "yield_mpa": float,
+         "yield_mpa": float | None,
          "drive_sign": -1 | +1,
          "note": str}
 
@@ -95,6 +95,11 @@ def compute_drive_path(
         "samples": [], "has_snap": False, "second_state_u_mm": None,
         "yield_mpa": _YIELD_MPA, "drive_sign": -1, "note": "",
     }
+
+    from flexure_designer_gen3.builder.materials import uses_user_material  # noqa: PLC0415
+    if uses_user_material(comp):  # issue #45: the user's limit, or None if not given
+        from flexure_designer_gen3.builder.audit import _stress_ceiling_mpa  # noqa: PLC0415
+        out["yield_mpa"] = _stress_ceiling_mpa(comp)
 
     n_inputs = sum(1 for a in comp.anchors if a.role == "input")
     if n_inputs != 1:

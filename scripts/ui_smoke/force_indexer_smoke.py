@@ -28,6 +28,7 @@ def main():
         find = page.locator
         expect(find("#fi-status")).to_have_attribute("data-state", "pass")
         expect(find("#fi-pack")).to_be_enabled()
+        expect(find("#fi-unverified")).to_be_hidden()
         page.screenshot(path="/tmp/fi-landing.png")
         find("#fi-up").click()
         expect(find("#fi-readout")).to_contain_text("−2 mm")
@@ -50,6 +51,8 @@ def main():
         find("#fi-choices button").last.click()
         expect(find("#fi-status")).to_contain_text("outer rest")
         expect(find("#fi-pack")).to_be_disabled()
+        # Both plate meshes finished without an outer rest: a miss, so no outline either.
+        expect(find("#fi-unverified")).to_be_hidden()
         find("#fi-choices button").first.click()
         page.screenshot(path="/tmp/fi-compare.png")
         find("#fi-error").fill(".015")
@@ -96,6 +99,19 @@ def main():
         find("#fi-reset").click()
         expect(find("#fi-title")).to_contain_text("S-curve")
         expect(find("#fi-pack")).to_be_enabled()
+        # A changed outline has no plate result yet: beam pass, unverified outline only.
+        find("#fi-camber").fill(".0249")
+        find("#fi-recheck").click()
+        expect(find("#fi-status")).to_have_attribute("data-state", "pass")
+        expect(find("#fi-pack")).to_be_disabled()
+        expect(find("#fi-unverified")).to_be_enabled()
+        expect(find("#fi-pack-note")).to_contain_text("unverified nominal outline")
+        with page.expect_download() as downloaded:
+            find("#fi-unverified").click()
+        assert downloaded.value.suggested_filename.endswith("-unverified.zip")
+        with ZipFile(downloaded.value.path()) as archive:
+            assert "unverified-nominal-mm.dxf" in archive.namelist()
+            assert archive.read("UNVERIFIED.txt").startswith(b"UNVERIFIED")
         find("#fi-camber").fill("0")
         expect(find("#fi-result")).to_be_hidden()
         find("#fi-recheck").click()

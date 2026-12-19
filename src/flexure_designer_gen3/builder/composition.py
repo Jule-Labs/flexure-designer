@@ -13,6 +13,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from flexure_designer_gen3.builder.user_materials import load_definitions, used_materials
 
 logger = logging.getLogger(__name__)
 
@@ -305,7 +306,7 @@ def _mounting_hole_from_dict(d: dict[str, Any]) -> MountingHole:
 
 
 def composition_to_dict(c: Composition) -> dict[str, Any]:
-    return {
+    out = {
         "schema_version": 1,
         "kind": "builder_composition",
         "envelope": {"width_mm": c.envelope.width_mm, "height_mm": c.envelope.height_mm},
@@ -318,12 +319,19 @@ def composition_to_dict(c: Composition) -> dict[str, Any]:
         "snap_tolerance_mm": c.snap_tolerance_mm,
         "input_stroke_tolerance_frac": c.input_stroke_tolerance_frac,
     }
+    # Issue #45: a user-supplied material travels with the design. Other designs keep
+    # their earlier form.
+    user = used_materials(c)
+    if user:
+        out["user_materials"] = [m.definition() for m in user]
+    return out
 
 
 def composition_from_dict(d: dict[str, Any]) -> Composition:
     env_d = d["envelope"]
     modules = tuple(_module_from_dict(x) for x in d.get("modules", []))
     known_ids: set[str] = {m.instance_id for m in modules}
+    load_definitions(d.get("user_materials"), modules)
 
     # Warn on duplicate group membership across groups.
     claimed: dict[str, str] = {}  # instance_id -> first group id that claimed it
