@@ -3117,6 +3117,13 @@
       <input name="thickness_high" type="number" step="any" min="0" aria-label="Largest sheet thickness in mm" style="width:80px">
       <span>mm</span>
     </div>
+    <div class="project-row">
+      <span>Plywood only: values are for</span>
+      <input name="plies" type="number" step="1" min="2" aria-label="Ply count the values belong to" style="width:80px">
+      <span>plies, my sheet has</span>
+      <input name="sheet_plies" type="number" step="1" min="2" aria-label="Ply count of the sheet to be cut" style="width:80px">
+      <span>plies (experimental)</span>
+    </div>
     <div id="user-material-rows"></div>
     <p><input name="note" maxlength="500" placeholder="Note" aria-label="Note" style="width:100%"></p>
     <p id="user-material-error" role="alert" style="color:var(--error)"></p>
@@ -7814,6 +7821,7 @@ async function runRequirements() {
           + '<span class="rq-name">' + r.name + '</span><span class="rq-val">' + r.val + "</span></div>";
       }).join("")
       + '<div class="rq-export"><button class="rq-mini" onclick="exportRequirementsReport()">Export report ↗</button></div>'
+      + freeformMaterial.plywoodHtml(dynR?.user_materials)
       + (dynR?.user_materials?.length
         ? '<div class="rb-note">linear-regime estimates with user-supplied material values. No fatigue-life estimate. Not a validated sign-off</div>'
         : '<div class="rb-note">linear-regime + standard-steel S-N estimates — not a validated sign-off</div>');
@@ -7853,7 +7861,7 @@ function exportRequirementsReport() {
     + "<tr><td>Min fatigue life</td><td>" + Number(t.min_fatigue_cycles).toExponential(0) + " cycles</td></tr>"
     + "<tr><td>Max stress</td><td>" + t.max_stress_mpa + " MPa</td></tr>"
     + "<tr><td>Min batch yield</td><td>" + t.min_yield_pct + " %</td></tr></table>"
-    + (userMaterials.length ? "<h2>Material</h2>" + freeformMaterial.resultHtml(userMaterials) : "")
+    + (userMaterials.length ? "<h2>Material</h2>" + freeformMaterial.plywoodHtml(userMaterials) + freeformMaterial.resultHtml(userMaterials) : "")
     + "<div class='caveat'><b>Fidelity:</b> beam / linear-regime physics "
     + (userMaterials.length ? "with user-supplied material values, which were not checked. No fatigue life is estimated. "
       : "+ a standard-steel S-N fatigue estimate (not measured for the actual material or surface finish). ")
@@ -8528,6 +8536,18 @@ function _resolveValidationStatus(audit, precision) {
     };
   }
 
+  // Issue #45, stage 2: plywood is an experimental approximation and is never VERIFIED.
+  if (badge === "preview-valid" && audit.coupled_converged && audit.user_materials?.some(m => m.experimental)) {
+    return {
+      statusKey: "unchecked",
+      methodLabel: "· experimental plywood approximation",
+      noteText: audit.stress_ceiling_mpa == null
+        ? "Motion, force and stress were solved. Strength and manufacturability were not checked."
+        : "Motion, force and stress were solved, and the stress is below the limit given for this stock. The plywood model is experimental, so the design is not verified.",
+      notePrecision: false,
+    };
+  }
+
   // Issue #45: the coupled solve ran, but a user-supplied material has no strength value.
   if (badge === "preview-valid" && audit.coupled_converged && audit.stress_ceiling_mpa == null) {
     return {
@@ -8829,6 +8849,9 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
   html += `<span class="vmethod">${methodLabel}</span>`;
   html += `</div>`;
 
+  // Issue #45, stage 2: plywood status and limits, not folded away.
+  if (audit && typeof audit !== "string") html += freeformMaterial.plywoodHtml(audit.user_materials);
+
   // === Beam vs plate-FEA ratio (on demand) ===
   html += _plateSectionHtml();
   // === Force-displacement curve (on demand) ===
@@ -8867,7 +8890,8 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
       // audit.coupled_stroke_matched is true). Falls back to the legacy max(b, a) field.
       const stress = audit.max_sum_stress_mpa != null ? audit.max_sum_stress_mpa : audit.max_combined_stress_mpa;
       const ceiling = audit.stress_ceiling_mpa;
-      const limitWord = audit.user_materials?.length ? "user limit" : "yield";
+      const limitWord = audit.user_materials?.some(m => m.experimental) ? "stock limit"
+        : audit.user_materials?.length ? "user limit" : "yield";
       if (stress != null) {
         let judgeHtml = "";
         let rowClass = "";
@@ -9051,7 +9075,7 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
 
   // === User-supplied materials with their sources (issue #45) ===
   if (hasAuditData && audit.user_materials?.length) {
-    html += `<details class="vcard-details-toggle"><summary>▸ User-supplied material</summary>` +
+    html += `<details class="vcard-details-toggle"><summary>▸ ${audit.user_materials.some(m => m.experimental) ? "Plywood values and sources" : "User-supplied material"}</summary>` +
       `<div class="vcard-details-body">${freeformMaterial.resultHtml(audit.user_materials)}</div></details>`;
   }
 

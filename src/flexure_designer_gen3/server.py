@@ -2646,6 +2646,7 @@ def builder_catalog() -> dict:
 def builder_materials() -> dict:
     """Materials a Freeform design can use, and the modules that take one (issue #45)."""
     from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, MATERIALS
+    from flexure_designer_gen3.builder.plywood import stocks
     return {
         "materials": [
             {"id": m.name, "E_mpa": m.E_mpa, "nu": m.nu, "yield_mpa": m.yield_mpa,
@@ -2653,6 +2654,8 @@ def builder_materials() -> dict:
             for m in MATERIALS.values()
         ],
         "compliant_module_ids": sorted(COMPLIANT_MODULE_IDS),
+        # Experimental plywood stocks, as definitions to store in user_materials.
+        "plywood_stocks": [m.definition() for m in stocks()],
     }
 
 
@@ -3864,6 +3867,7 @@ async def builder_plate_ratio(body: dict) -> dict:
     ``async`` for the same reason as /realized_deformation: gmsh needs the main thread.
     """
     import time as _time
+    from flexure_designer_gen3.builder.plywood import plywood_materials
     from flexure_designer_gen3.builder.realized_fea import verify_realized as _vr
     comp_payload = body.get("composition", body)
     try:
@@ -3887,6 +3891,9 @@ async def builder_plate_ratio(body: dict) -> dict:
             out["notes"].append("beam ratio unavailable: the coupled beam audit did not converge")
     except Exception as e:  # noqa: BLE001
         out["notes"].append(f"beam audit raised {type(e).__name__}: {e}")
+    if plywood_materials(comp):  # issue #45: the plate model is isotropic
+        out["reason"] = "plywood: the plate model is isotropic and does not cover its shear stiffness"
+        return out
     t0 = _time.monotonic()
     try:
         v = _vr(comp, process, limits=limits, enforce_limits=False)
@@ -4137,7 +4144,7 @@ def builder_export_3mf(body: dict, technique: str = "raw", process: _ProcessName
         body, technique, process, min_feature_mm, min_slot_mm)
     user = find_user_material(material)
     if user:
-        material = f"{user.name} (user-supplied)"
+        material = f"{user.name} ({'experimental' if user.is_plywood else 'user-supplied'})"
     data = geometry_to_3mf_bytes(geom, thickness, material, technique=technique)
     return Response(
         content=data,

@@ -41,7 +41,11 @@ from flexure_designer_gen3.builder.materials import (
     modal_density,
     uses_user_material,
 )
-from flexure_designer_gen3.builder.user_materials import used_materials
+from flexure_designer_gen3.builder.plywood import (
+    material_reports,
+    plywood_materials,
+    stock_problems,
+)
 from flexure_designer_gen3.modal import first_mode_hz
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
@@ -76,7 +80,7 @@ def _resolve_fatigue_material(
     """
     if uses_user_material(comp):
         name = dominant_material(comp)
-        return name, material_props(name).yield_mpa, None
+        return name, None if stock_problems(comp) else material_props(name).yield_mpa, None
     try:
         name = dominant_material(comp)
         mat = material_props(name)
@@ -190,6 +194,9 @@ def fatigue_life_cycles(
     sa = abs(sp * (1.0 - cycle_ratio_R) / 2.0)
     sm = sp * (1.0 + cycle_ratio_R) / 2.0
     out["alt_stress_mpa"], out["mean_stress_mpa"] = sa, sm
+    if endurance_mpa is None and plywood_materials(comp):
+        out["note"] = "fatigue life unavailable: no supported life model for plywood"
+        return out
     if yield_mpa is None:
         # A user-supplied material without a yield stress or strain limit (issue #45).
         out["note"] = "; ".join(filter(None, (
@@ -274,9 +281,10 @@ def dynamics_fatigue_report(
         "rated_input_stroke_mm": rated_stroke_mm,
         "checks": checks,
         # User-supplied materials with their sources (issue #45).
-        "user_materials": [m.report() for m in used_materials(comp)],
+        "user_materials": material_reports(comp),
         "fidelity": (
-            "linear modal with user-supplied material values; no fatigue-life estimate"
+            ("EXPERIMENTAL isotropic plywood approximation; " if plywood_materials(comp) else "")
+            + "linear modal with user-supplied material values; no fatigue-life estimate"
             if uses_user_material(comp) else
             "linear modal; no fatigue-life estimate (a flexure has no supported endurance "
             "value)" if fat.get("fatigue_unavailable") else

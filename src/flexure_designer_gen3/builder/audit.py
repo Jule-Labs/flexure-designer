@@ -36,6 +36,12 @@ from flexure_designer_gen3.builder.connectivity import (
     check_port_connectivity,
 )
 from flexure_designer_gen3.builder.manufacturability_gate import PROCESS_LIMIT_CHECKS
+from flexure_designer_gen3.builder.plywood import (
+    material_reports,
+    plywood_materials,
+    stock_problems,
+    warning_text,
+)
 from flexure_designer_gen3.builder.registry import (
     MODULE_REGISTRY,
     resolve_model,
@@ -462,7 +468,8 @@ def _stress_ceiling_mpa(comp: Composition) -> float | None:
     with a soft material is gated against ITS yield, not spring steel's.
 
     Returns None if any of those materials is user-supplied without a yield
-    stress or strain limit (issue #45): strength is then unavailable.
+    stress or strain limit (issue #45): strength is then unavailable. The same
+    applies to plywood when the design does not match the stock its limit belongs to.
 
     NOTE: this is a static (won't-yield) gate. Cyclic fatigue
     (fatigue_50pct_mpa, which is lower than yield) is a future refinement —
@@ -470,6 +477,8 @@ def _stress_ceiling_mpa(comp: Composition) -> float | None:
     docs/experiments/2026-05-28-builder-coupled-fe-compound-parallelogram.md.
     """
     from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, find_material
+    if stock_problems(comp):
+        return None
     yields: list[float] = []
     for m in comp.modules:
         params = m.parameters or {}
@@ -492,7 +501,7 @@ def _user_material_mismatches(comp: Composition) -> list[str]:
     if len(names) > 1:
         out.append("Flexures use more than one material: " + ", ".join(sorted(names)) + ".")
     for user in used_materials(comp):
-        if not user.thickness_mm:
+        if not user.thickness_mm or user.is_plywood:  # plywood: see builder/plywood.py
             continue
         low, high = user.thickness_mm
         sheets = sorted({float(m.parameters.get("out_of_plane_thickness_mm", 3.0))
@@ -500,9 +509,8 @@ def _user_material_mismatches(comp: Composition) -> list[str]:
                          if (m.parameters or {}).get("material") == user.id})
         off = [t for t in sheets if not low - 1e-9 <= t <= high + 1e-9]
         if off:
-            span = f"{low:g} mm" if low == high else f"{low:g} to {high:g} mm"
-            out.append(f"{user.name}: its values are for {span} sheet, but the design uses "
-                       f"{', '.join(f'{t:g}' for t in off)} mm.")
+            out.append(f"{user.name}: its values are for {user.thickness_text} sheet, but the "
+                       f"design uses {', '.join(f'{t:g}' for t in off)} mm.")
     return out
 
 
@@ -749,10 +757,8 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
         badge = "preview-valid"
 
     # --- Coupled FE solve (runs only when composition reached "preview-valid") ---
-    user_materials = tuple(m.report() for m in used_materials(comp))
-    for m in user_materials:
-        warnings.append(f"User-supplied material: {m['name']}. Its values were not checked. "
-                        + " ".join([m["model_note"], *m["unavailable"]]))
+    user_materials = tuple(material_reports(comp))
+    warnings.extend(warning_text(m) for m in user_materials)
     if user_materials:
         warnings.extend(_user_material_mismatches(comp))
     _STRESS_CEILING_MPA = _stress_ceiling_mpa(comp)   # min blade-material yield (static-failure gate)
@@ -1027,6 +1033,12 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
                     "manufacturability gate failed (" + ", ".join(_mfg_checks) + ") "
                     "— the rendered part is not buildable as drawn; not audit-valid")
 
+    # Issue #45, stage 2: plywood is an experimental approximation. The stress and
+    # manufacturability results stand, but the design cannot be audit-valid.
+    coupled_verdict = badge in ("audit-valid", "audit-failed")
+    if badge == "audit-valid" and plywood_materials(comp):
+        badge = "preview-valid"
+
     # Connectivity issues appear in composition_issues for placement-only state
     # so the frontend can surface them to the user.
     all_issues = list(issues) + list(connectivity_issues) if badge == "placement-only" else list(issues)
@@ -1062,9 +1074,9 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
         coupled_actuation_force_n=(coupled or {}).get("actuation_force_n"),
         coupled_force_ratio_to_linear=(coupled or {}).get("force_ratio_to_linear"),
         coupled_output_displacement_mm=(coupled or {}).get("output_displacement_mm"),
-        stress_ceiling_mpa=_STRESS_CEILING_MPA if badge in ("audit-valid", "audit-failed") else None,
+        stress_ceiling_mpa=_STRESS_CEILING_MPA if coupled_verdict else None,
         output_is_rotary=(coupled or {}).get("output_is_rotary"),
-        fatigue_ceiling_mpa=_FATIGUE_CEILING_MPA if badge in ("audit-valid", "audit-failed") else None,
+        fatigue_ceiling_mpa=_FATIGUE_CEILING_MPA if coupled_verdict else None,
         fatigue_margin_ok=(coupled or {}).get("fatigue_margin_ok"),
         fatigue_basis=fatigue_basis(comp) if badge in ("audit-valid", "audit-failed") else None,
         fatigue_unavailable=(fatigue_unavailable(comp)

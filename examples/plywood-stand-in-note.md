@@ -1,6 +1,6 @@
 # Experimental plywood examples: the aluminium stand-in
 
-The designer has no wood material (#45). The 3 mm birch plywood examples model every compliant part with `Al6061T6` as a stand-in, and each project name says so. They are experimental: none has been cut or measured.
+The designer has no values for 3 mm plywood (#45). Its [experimental plywood material](../docs/guide.md#plywood-experimental) belongs to 4 mm three-ply birch sheet and does not apply here. The 3 mm birch plywood examples model every compliant part with `Al6061T6` as a stand-in, and each project name says so. They are experimental: none has been cut or measured.
 
 ## What the audit can establish
 
