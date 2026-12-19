@@ -18,6 +18,7 @@ Exits 0 with "ALL UI ASSERTIONS PASSED" + screenshots under $SYNTH_SMOKE_OUT (de
 import os
 import time
 from playwright.sync_api import sync_playwright
+from workspace_view import wait_until
 
 BASE = os.environ.get("SYNTH_SMOKE_BASE", "http://localhost:8081")
 URL = f"{BASE}/builder"
@@ -52,7 +53,7 @@ with sync_playwright() as p:
     page.screenshot(path=f"{OUT}/01_panel_open.png")
     synth(page, "mechanism")
     # mechanism is fast; wait for the description to populate
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description') && "
         "document.getElementById('example-description').textContent.includes('inverter')",
         timeout=30000)
@@ -70,7 +71,7 @@ with sync_playwright() as p:
     with page.expect_response("**/api/builder/synthesize", timeout=90000) as verify:
         synth(page, "fact", "y_guide")
     measured = verify.value.json()["verdict"]["ratio"]
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description') && "
         "document.getElementById('example-description').textContent.includes('ratio')",
         timeout=90000)
@@ -91,7 +92,7 @@ with sync_playwright() as p:
               _synthRequestBody = () => ({method:'fact', spec:{kind:'xy_translation'}}); }
     """)
     page.click("#synth-btn")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('synth-status') && "
         "document.getElementById('synth-status').textContent.includes('No-go')",
         timeout=30000)
@@ -104,11 +105,11 @@ with sync_playwright() as p:
     # --- 5) TOGGLE second-equilibrium viewer ------------------------------
     open_generate(page)
     synth(page, "bistable")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description').textContent.includes('second unloaded equilibrium')",
         timeout=60000)
     page.check("#bistable-mode-cb")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('bistable-deform-path') && "
         "document.getElementById('bistable-deform-path').getAttribute('d') && "
         "document.getElementById('bistable-deform-path').getAttribute('d').length > 50",
@@ -117,7 +118,7 @@ with sync_playwright() as p:
     print(f"[bistable viewer] info={binfo!r}")
     assert "Path peak" in binfo and "unstable" in binfo, "bistable viewer metrics missing"
     # the force-displacement sparkline panel renders (curve + 3 markers: peak + 2 equilibria)
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('bistable-fd-panel') && "
         "!document.getElementById('bistable-fd-panel').hidden", timeout=60000)
     n_markers = page.evaluate("document.querySelectorAll('#bistable-fd-svg circle').length")
@@ -137,14 +138,14 @@ with sync_playwright() as p:
     page.route("**/api/builder/bistable_states", _delay)
     open_generate(page)
     synth(page, "bistable")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description').textContent.includes('second unloaded equilibrium')",
         timeout=60000)
     page.check("#bistable-mode-cb")          # fires the DELAYED request
     time.sleep(0.2)
     open_generate(page)
     synth(page, "mechanism")                 # load a non-bistable mid-flight
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description').textContent.includes('inverter')",
         timeout=30000)
     time.sleep(2.0)                          # let the stale response resolve
@@ -158,16 +159,16 @@ with sync_playwright() as p:
     #        must clear the overlay + sparkline + checkbox (reviewer P1, sparkline pass).
     open_generate(page)
     synth(page, "bistable")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description').textContent.includes('second unloaded equilibrium')",
         timeout=60000)
     page.check("#bistable-mode-cb")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('bistable-fd-panel') && "
         "!document.getElementById('bistable-fd-panel').hidden", timeout=60000)
     # load an architecture via the catalog path (loadArchitecture, not the synth panel)
     page.evaluate("loadArchitecture('xy_stage')")
-    page.wait_for_function("state.composition.label.length >= 0", timeout=10000)
+    wait_until(page, "state.composition.label.length >= 0", timeout=10000)
     time.sleep(0.4)
     leaked_panel = page.evaluate("!document.getElementById('bistable-fd-panel').hidden")
     leaked_layer = page.evaluate("document.getElementById('bistable-deform-layer') !== null")
@@ -186,7 +187,7 @@ with sync_playwright() as p:
 
     open_generate(page)
     synth(page, "bistable")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description').textContent.includes('second unloaded equilibrium')",
         timeout=60000)
     # Force feel is OPT-IN (default OFF, so the normal bidirectional+synced slider is the
@@ -194,7 +195,7 @@ with sync_playwright() as p:
     assert not page.evaluate("document.getElementById('forcefeel-mode-cb').checked"), \
         "force feel should be default-OFF (the normal slider is the default)"
     page.check("#forcefeel-mode-cb")             # checking it fetches the path + activates
-    page.wait_for_function("state.forceFeel===true && !!state.driveRef", timeout=60000)
+    wait_until(page, "state.forceFeel===true && !!state.driveRef", timeout=60000)
     assert page.evaluate("state.driveRef.has_snap") is True
     # the effort warp must be strictly monotonic and map exactly [0,1] (reviewer P3)
     eff_ok = page.evaluate(
@@ -217,7 +218,7 @@ with sync_playwright() as p:
     print("[force feel] geometry edit invalidates the drive cache")
     # re-activate for the toggle-off check
     _drag(0.3)
-    page.wait_for_function("state.forceFeel===true && !!state.driveRef", timeout=60000)
+    wait_until(page, "state.forceFeel===true && !!state.driveRef", timeout=60000)
     # toggle off → overlay gone, linear slider restored
     page.uncheck("#forcefeel-mode-cb")
     page.wait_for_timeout(200)
@@ -232,7 +233,7 @@ with sync_playwright() as p:
     page.evaluate(
         "() => { const cb=document.getElementById('forcefeel-mode-cb');"
         " cb.checked=true; setForceFeelMode(true); }")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('forcefeel-info') && "
         "document.getElementById('forcefeel-info').textContent.includes('single-input')",
         timeout=15000)
@@ -305,11 +306,11 @@ with sync_playwright() as p:
     # batch-yield % + the linear-regime fidelity label.
     open_generate(page)
     synth(page, "fact", "y_guide")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description').textContent.includes('compliance ratio')", timeout=90000)
     page.wait_for_timeout(300)
     page.click("#rb-run-btn")
-    page.wait_for_function("document.querySelector('#rb-result .rb-pct') !== null", timeout=30000)
+    wait_until(page, "document.querySelector('#rb-result .rb-pct') !== null", timeout=30000)
     rb_pct = page.text_content("#rb-result .rb-pct")
     rb_note = page.text_content("#rb-result .rb-note")
     rb_rows = page.text_content("#rb-result .rb-rows")
@@ -326,11 +327,11 @@ with sync_playwright() as p:
     # --- 12) REQUIREMENTS scorecard + one-click report (#4) -----------------
     open_generate(page)
     synth(page, "bistable")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description').textContent.includes('second unloaded equilibrium')", timeout=60000)
     page.wait_for_timeout(300)
     page.click("#rq-check-btn")
-    page.wait_for_function("document.querySelector('#rq-result .rq-verdict') !== null", timeout=40000)
+    wait_until(page, "document.querySelector('#rq-result .rq-verdict') !== null", timeout=40000)
     rq_rows = " ".join(page.eval_on_selector_all(
         "#rq-result .rq-row", "els => els.map(e => e.textContent)"))
     print(f"[requirements] verdict={page.text_content('#rq-result .rq-verdict')!r}")
@@ -353,12 +354,12 @@ with sync_playwright() as p:
     page.evaluate("() => { document.getElementById('rq-targets').hidden=false; "
                   "document.getElementById('rq-min-hz').value='99999'; }")
     page.click("#rq-check-btn")
-    page.wait_for_function("document.querySelector('#rq-result .rq-verdict') && "
+    wait_until(page, "document.querySelector('#rq-result .rq-verdict') && "
         "!document.querySelector('#rq-result .rq-verdict').textContent.includes('MEETS REQUIREMENTS')", timeout=40000)
     print(f"[requirements] failing target → {page.text_content('#rq-result .rq-verdict')!r}")
     # edit-clears: removing a module (a path that bypasses invalidatePreview) clears the scorecard
     page.click("#rq-check-btn")
-    page.wait_for_function("document.querySelector('#rq-result .rq-verdict') !== null", timeout=40000)
+    wait_until(page, "document.querySelector('#rq-result .rq-verdict') !== null", timeout=40000)
     page.evaluate("() => { const m = state.composition.modules[0]; if (m) removeModule(m.instance_id); }")
     page.wait_for_timeout(300)
     assert page.evaluate("document.getElementById('rq-result').hidden"), \

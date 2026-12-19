@@ -21,6 +21,7 @@ import os
 import time
 
 from playwright.sync_api import sync_playwright
+from workspace_view import wait_until
 
 BASE = os.environ.get("DT_SMOKE_BASE", "http://localhost:8082")
 URL = f"{BASE}/builder"
@@ -47,7 +48,7 @@ with sync_playwright() as p:
     open_generate(page)
     page.select_option("#synth-method", "mechanism")
     page.click("#synth-btn")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-description') && "
         "document.getElementById('example-description').textContent.includes('inverter')",
         timeout=30000)
@@ -63,7 +64,7 @@ with sync_playwright() as p:
     page.select_option("#dt-sensor", "")
     page.fill("#dt-out-res", "100")           # 100 nm output target
     page.click("#dt-check-btn")
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('dt-result') && "
         "document.getElementById('dt-result').textContent.includes('Flexure port')",
         timeout=30000)
@@ -82,7 +83,7 @@ with sync_playwright() as p:
     page.fill("#dt-min-bw", "5")              # also exercise the bandwidth rule-of-thumb check
     page.click("#dt-check-btn")
     # wait for a verdict line to appear (any of the four states)
-    page.wait_for_function(
+    wait_until(page,
         "() => { const t = (document.getElementById('dt-result')||{}).textContent || '';"
         " return t.includes('DRIVE TRAIN') && t.includes('Actuator force'); }",
         timeout=30000)
@@ -105,7 +106,7 @@ with sync_playwright() as p:
     page.fill("#dt-sen-range", "10")
     page.fill("#dt-sen-res", "20")             # 20 nm sensor resolution
     page.click("#dt-check-btn")
-    page.wait_for_function(
+    wait_until(page,
         "() => { const t = (document.getElementById('dt-result')||{}).textContent || '';"
         " return t.includes('Actuator force') && t.includes('DRIVE TRAIN'); }",
         timeout=30000)
