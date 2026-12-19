@@ -27,8 +27,24 @@ For a hands-on example, open the [one-piece indexer](http://127.0.0.1:8078/build
 3. Try **Test both limits** at ±0.015 mm, then **Compare with this error**. The narrow design exceeds the example stress limit. **±15 µm example** loads a wider design that meets the same motion and force brief at the three sampled widths.
 4. To try your own dimensions, set your sheet, step and force, expand **Material, tolerances & cutting limits** and enter a stress limit appropriate to your material. Compare again. **Check finalists until one passes** runs any missing whole-plate comparisons in order of blank width. A custom solve can take several minutes per width. The Stop button cancels it.
 5. The workshop ZIP includes a review drawing, nominal millimetre DXF, model data and a CSV template. **Project** keeps editable settings. Reopened designs need a fresh check. Measurements stay in your browser.
+6. If the beam check passes but the plate check was not run or could not finish, **Download unverified outline** gives the nominal DXF with a notice that the plate check has not verified it. A plate check that finished and missed the brief gives no download.
 
 The [study and controls](experiments/2026-12-15-series-indexer.md) explain what the simulations can establish. The design has no physical test data yet. Width limits represent a uniform bias across all leaves. Review individual variations, corner geometry, mounting, material, fatigue and out-of-plane behaviour separately.
+
+### Plate check limits
+
+The plate check refuses an outline that is too large to mesh, and stops a mesh that is too large or too slow to solve. The reason names the limit, the value and the environment variable. Set the variables before `flexure-designer serve` to raise or lower a limit on your own computer. A limit only decides whether a check runs, so changing one never changes a finished result or the recorded examples.
+
+| Variable | Default | Limits |
+|---|---:|---|
+| `FLEXURE_PLATE_MAX_EXTENT_MM` | 300 | largest outline width or height, mm |
+| `FLEXURE_PLATE_MAX_VERTICES` | 3000 | outline vertices |
+| `FLEXURE_PLATE_MAX_PERIMETER_MM` | 5000 | outline perimeter, mm |
+| `FLEXURE_PLATE_MAX_NODES` | 36000 | mesh nodes, per mesh |
+| `FLEXURE_PLATE_MAX_ELEMENTS` | 17500 | mesh elements, per mesh |
+| `FLEXURE_PLATE_MAX_SECONDS` | 150 | solve time, seconds per mesh |
+
+Meshing takes about a second. The node count sets the cost, and it grows with span and with thinner leaves more than with perimeter. In [the benchmark on issue #8](https://github.com/Jule-Labs/flexure-designer/issues/8#issuecomment-7857814797) the finer mesh of the 3253 mm aluminium layout had 27 852 nodes and took 45 s, and a 59 222-node mesh took 87 s and 951 MiB. A plate result notes each mesh that took more than half of the time limit or used more than 90% of the node or element limit. The finer meshes of the shipped examples use 71–93% of the node limit.
 
 ## Design around the mounting and motion interfaces
 
@@ -222,7 +238,7 @@ if result["status"] == "pass":
 - Export answers 409 unless the exact same body passed verification in the same server process. The server keeps the last 32 passing designs, and a restart clears them, so verify again after a restart.
 - Request bodies are strict. An unknown or misspelt key is rejected with 422, and the message names the field.
 
-The indexer uses `{"family": …, "brief": {…}, "geometry": {…}}`, the same fields that **Project** saves for the Force & travel indexer study. POST it to `/api/builder/indexer` for the beam check, then to `/api/builder/indexer/plate`. The plate route streams one JSON object per line: progress lines with `status`, then the result in `plate`. `/api/builder/indexer/pack` returns the workshop ZIP only after the beam check and both plate meshes pass for that request. Otherwise it answers 409.
+The indexer uses `{"family": …, "brief": {…}, "geometry": {…}}`, the same fields that **Project** saves for the Force & travel indexer study. POST it to `/api/builder/indexer` for the beam check, then to `/api/builder/indexer/plate`. The plate route streams one JSON object per line: progress lines with `status`, then the result in `plate`. `/api/builder/indexer/pack` returns the workshop ZIP only after the beam check and both plate meshes pass for that request. Otherwise it answers 409. `/api/builder/indexer/unverified` returns a ZIP with `UNVERIFIED.txt`, `unverified-nominal-mm.dxf` and `recipe.json` when the beam check passes and the plate check was not run or did not finish. It answers 409 after a plate pass or a finished plate miss.
 
 ## Use with an AI assistant (MCP)
 

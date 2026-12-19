@@ -315,6 +315,54 @@ Measure the two legs from zero
 """
 
 
+def unverified(report: dict, plate_check: dict | None) -> bytes:
+    """Nominal cut outline of a beam-passing design whose plate check did not finish.
+
+    This is not the workshop pack. It has no drawing, forces or measurement plan, and
+    every file name and the notice say that the plate check has not verified it.
+    """
+    if report.get("passed") is not True:
+        raise ValueError("A passing beam report is required for the unverified outline.")
+    if plate_check is not None and plate_check.get("passed") is True:
+        raise ValueError("The plate check passed. Use the workshop pack.")
+    outline, layout = indexer.profile(indexer.Cell(**report["geometry"]))
+    if plate_check is None:
+        status = "The plate check was not run for this design."
+    else:
+        status = "The plate check did not finish. " + plate_check.get("reason", "")
+    notice = f"""UNVERIFIED nominal outline | one-piece series indexer
+
+Only the reduced beam model supports this design. The nonlinear plate check,
+which bends the frame and the leaves together, has not verified it.
+
+{fill(status, 76)}
+
+The workshop ZIP requires a passing plate check on both meshes. This archive
+has only the nominal cut contours, so that the outline can be reviewed, nested
+or checked with another solver. Do not treat it as a reviewed workshop file.
+
+- unverified-nominal-mm.dxf: closed contours in mm on layer CUT.
+- Blank {layout["width_mm"]:.3f} × {layout["height_mm"]:.3f} mm,
+  leaf width {report["geometry"]["blade_t_mm"]:.3f} mm,
+  sheet {report["brief"]["depth_mm"]:.3g} mm.
+- recipe.json: the request and the beam report.
+"""
+    recipe = {
+        "version": 1,
+        "status": "unverified",
+        "evidence": "Beam model only, plate check not passed",
+        "request": {k: report[k] for k in ("brief", "family", "geometry")},
+        "report": {k: v for k, v in report.items() if k not in {"curve", "frames", "parts"}},
+        "plate_check": plate_check,
+    }
+    output = BytesIO()
+    with ZipFile(output, mode="w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr("UNVERIFIED.txt", notice)
+        archive.writestr("unverified-nominal-mm.dxf", geometry_to_dxf_bytes(outline))
+        archive.writestr("recipe.json", json.dumps(recipe, indent=2, allow_nan=False) + "\n")
+    return output.getvalue()
+
+
 def pack(report: dict, plate_check: dict | None = None) -> bytes:
     """Export a nominal workshop bundle for a passing indexer report."""
     if report.get("passed") is not True:

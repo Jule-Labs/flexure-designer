@@ -8,6 +8,7 @@ from flexure_designer_gen3.builder import indexer, indexer_plate
 from flexure_designer_gen3.builder.beam_brief import BeamBrief
 from flexure_designer_gen3.builder.composition import composition_from_dict
 from flexure_designer_gen3.builder.freeform_seed import evaluate
+from flexure_designer_gen3.builder.plate_limits import PlateLimits
 
 from .test_freeform_tune import client
 
@@ -52,7 +53,10 @@ def test_library():
             for design in item["project"]["designs"]:
                 req = indexer.Request(**design["data"]["forceStudy"]["indexer"])
                 assert indexer.evaluate(req)["passed"]
-                assert indexer_plate.compute(req, 1)["reason"] == "geometry_limit"
+                # The plate check now accepts the outline (#8). Its full solve takes
+                # minutes, so only the limits are checked here.
+                outline = indexer_plate.inputs(req)[0]
+                assert indexer_plate.geometry_limit_detail(outline, PlateLimits()) == ""
         else:
             if item["brief"]:
                 file = item["brief"]
