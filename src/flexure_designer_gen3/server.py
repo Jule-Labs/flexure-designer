@@ -40,6 +40,7 @@ from typing import Annotated, Any, Literal
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 
+from flexure_designer.page_policy import DataPolicyMiddleware, page_response
 from flexure_designer_gen3 import __version__
 from flexure_designer_gen3.studio_routes import router as studio_router
 
@@ -72,7 +73,10 @@ GENERATE_RUNS_ROOT: Path = _PROJECT_ROOT / "runs_gen3" / ".compositions"
 MEASUREMENTS_BASE_DIR: Path = Path(
     os.environ.get("FLEXURE_MEASUREMENTS_DIR", str(_PROJECT_ROOT / "measurements")))
 
-app = FastAPI(title="Flexure Designer", version=__version__)
+# /docs and /redoc stay off: FastAPI builds them around unpinned CDN scripts (issue #95).
+# /openapi.json still describes the API.
+app = FastAPI(title="Flexure Designer", version=__version__, docs_url=None, redoc_url=None)
+app.add_middleware(DataPolicyMiddleware)
 app.include_router(studio_router)
 
 # ---------------------------------------------------------------------------
@@ -758,7 +762,7 @@ def get_index() -> HTMLResponse:
     html_path = _STATIC_DIR / "builder.html"
     if not html_path.exists():
         raise HTTPException(status_code=404, detail="builder.html not found")
-    return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
+    return page_response(html_path)
 
 
 @app.get("/viewer", response_class=HTMLResponse)
@@ -767,18 +771,18 @@ def get_legacy_viewer() -> HTMLResponse:
     html_path = _STATIC_DIR / "index.html"
     if not html_path.exists():
         raise HTTPException(status_code=404, detail="index.html not found")
-    html = html_path.read_text(encoding="utf-8")
     # Substitute the SHA placeholder so the browser can compare against
     # /api/version and warn when the server process pre-dates the HTML.
-    html = html.replace("__SERVER_GIT_SHA__", _SERVER_GIT_SHA)
-    return HTMLResponse(content=html)
+    return page_response(html_path, {"__SERVER_GIT_SHA__": _SERVER_GIT_SHA})
 
 
 @app.get("/static/{path:path}")
-def get_static(path: str) -> FileResponse:
+def get_static(path: str) -> Response:
     full = _STATIC_DIR / path
     if not full.exists() or not full.is_file():
         raise HTTPException(status_code=404, detail=f"Static file not found: {path}")
+    if full.suffix == ".html":
+        return page_response(full)
     return FileResponse(str(full))
 
 
@@ -2623,8 +2627,7 @@ def get_builder_page() -> HTMLResponse:
     html_path = _STATIC_DIR / "builder.html"
     if not html_path.exists():
         raise HTTPException(status_code=404, detail="builder.html not found")
-    html = html_path.read_text(encoding="utf-8")
-    return HTMLResponse(content=html)
+    return page_response(html_path)
 
 
 @app.get("/api/builder/catalog")

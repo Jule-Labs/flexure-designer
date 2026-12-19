@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
-from workspace_view import workspace_view
+from workspace_view import wait_until, workspace_view
 
 BASE = os.environ.get("STUDIO_BASE", "http://127.0.0.1:8078")
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
@@ -45,7 +45,7 @@ def main():
                 page.screenshot(path=Path(SHOTS) / f"{name}.png")
 
         page.goto(BASE + "/builder")
-        page.wait_for_function(
+        wait_until(page,
             "typeof state !== 'undefined' && typeof freeformProject !== 'undefined'"
         )
         expect(page.locator("#plim-min_slot_mm")).to_have_value("0.35")

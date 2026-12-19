@@ -8077,7 +8077,7 @@ function _renderS2R() {
     html += '<div class="s2r-rec">'
       + '<div class="s2r-rec-head"><span class="s2r-label">' + esc(rec.label || "flexure") + '</span>'
       + '<span class="s2r-proc">(' + esc(rec.process || "?") + ')</span>'
-      + '<button class="rq-mini" style="margin-left:auto" onclick="submitS2R(' + idx + ')" title="Save the measured values entered below for this record">Submit</button></div>'
+      + '<button class="rq-mini" style="margin-left:auto" data-record="' + idx + '" title="Save the measured values entered below for this record">Submit</button></div>'
       + '<div class="s2r-rows">';
     S2R_METRICS.forEach(([key, unit, name]) => {
       const p = pred[key];
@@ -8096,6 +8096,8 @@ function _renderS2R() {
     html += '</div><div class="rb-note" id="s2r-note-' + idx + '" hidden></div></div>';
   });
   wrap.innerHTML = html;
+  wrap.querySelectorAll("[data-record]").forEach(btn =>
+    btn.addEventListener("click", () => submitS2R(Number(btn.dataset.record))));
 }
 
 async function captureS2R() {
