@@ -29,6 +29,18 @@ _GUIDE_STAGE_HALF_WIDTH_MM = 2.0
 # Match the slot-plate fabrication defaults: 8 mm frame, 1 mm clearance,
 # and the 2 mm fallback safety allowance.
 _GUIDE_FRAME_MARGIN_MM = 11.0
+# Coupler widths a reducer search may choose from (issue #6). The search drops
+# any width below the process minimum unless the user locks a width.
+COUPLER_WIDTHS_MM = (0.4, 0.5, 0.6, 0.8, 1.0)
+
+
+def default_coupler_mm(thickness: float, laser: bool) -> float:
+    """The coupler width used before it became a search variable.
+
+    A saved design without a coupler width restores with this value, so its
+    geometry does not change.
+    """
+    return max(thickness, 0.6) if laser else 0.4
 
 
 class Point(BaseModel):
@@ -81,11 +93,20 @@ class Layout:
         self, *, thickness: float, depth: float, stroke: float, arm: float | None = None,
         laser: bool = False,
         material_id: str = "spring_steel",
+        coupler_t: float | None = None,
     ) -> Composition:
-        """Build the mechanism with the resolved dimensions and supplied section sizes."""
+        """Build the mechanism with the resolved dimensions and supplied section sizes.
+
+        ``coupler_t`` is the reducer's coupler width (mm). ``None`` uses
+        ``default_coupler_mm``. Guides have no coupler.
+        """
         _positive("Flexure thickness", thickness)
         _positive("Plate depth", depth)
         _positive("Stroke", stroke)
+        if coupler_t is not None:
+            if self.kind == "guide":
+                raise ValueError("A guide has no coupler.")
+            _positive("Coupler width", coupler_t)
 
         if self.kind == "guide":
             comp = build_compound(
@@ -129,7 +150,9 @@ class Layout:
                 second,
                 mode="chained",
                 coupler_len_mm=self.coupler,
-                coupler_t_mm=max(thickness, 0.6) if laser else 0.4,
+                coupler_t_mm=(
+                    coupler_t if coupler_t is not None else default_coupler_mm(thickness, laser)
+                ),
                 fold_deg=180.0 if self.folded else 0.0,
             )
             label = f"Fixed-port {'folded' if self.folded else 'straight'} two-lever reducer"
