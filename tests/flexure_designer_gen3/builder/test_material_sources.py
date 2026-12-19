@@ -207,3 +207,67 @@ def test_point_design_labels_the_304_fatigue_estimate():
     note = next(n for n in best["notes"] if n.startswith("Fatigue life is unavailable"))
     assert "For reference only: 180 MPa, an estimate" in note
     assert "For reference only: 112 MPa, measured" in fatigue_note("sae1008_hr")
+
+
+# --- Mixed materials (second review on #68) ---------------------------------------------
+
+
+def _mixed_guide(name, blade="left_blade", stroke=None):
+    """The parallel guide in spring steel with one blade changed to ``name``."""
+    comp = materials.with_material(get_example("parallel_guide"), "spring_steel")
+    comp = replace(comp, modules=tuple(
+        replace(m, parameters={**m.parameters, "material": name})
+        if m.instance_id == blade else m for m in comp.modules))
+    if stroke is not None:
+        comp = replace(comp, anchors=tuple(
+            replace(a, max_stroke_mm=stroke) if a.role == "input" else a
+            for a in comp.anchors))
+    return comp
+
+
+@pytest.mark.parametrize("name", ["ss304_annealed", "sae1008_hr"])
+@pytest.mark.parametrize("blade", ["left_blade", "right_blade"])
+def test_one_blade_without_an_endurance_value_blocks_the_life(name, blade):
+    """The review case: spring steel wins the dominant-material tie, but one blade has no
+    supported endurance value, so there is no life for the design."""
+    comp = _mixed_guide(name, blade)
+    if name == "ss304_annealed":  # the reviewed case: the tie goes to spring steel
+        assert materials.dominant_material(comp) == "spring_steel"
+    life = dynamics_fatigue.fatigue_life_cycles(comp, rated_stroke_mm=0.1)
+    assert life["infinite"] is False and life["cycles"] is None
+    assert life["endurance_mpa"] is None
+    # The stresses are still there.
+    assert life["peak_stress_mpa"] > 0 and life["equiv_reversed_mpa"] > 0
+    # The result says which flexure and which material block it.
+    assert life["note"].startswith("fatigue life unavailable")
+    assert name in life["note"] and blade in life["note"]
+    (blocked,) = life["fatigue_unavailable"]
+    assert (blocked["material"], blocked["instance_ids"]) == (name, [blade])
+    assert blocked["fatigue_basis"]["status"] == "unavailable"
+    assert blocked["fatigue_basis"]["reference"] == MATERIALS[name].fatigue_reference.to_dict()
+
+    report = dynamics_fatigue.dynamics_fatigue_report(
+        comp, rated_stroke_mm=0.1, spec={"min_fatigue_cycles": 1e5})
+    assert "fatigue" not in report["checks"]
+    assert "no fatigue-life estimate" in report["fidelity"]
+
+
+@pytest.mark.parametrize("name", ["ss304_annealed", "sae1008_hr"])
+def test_audit_of_a_mixed_design_names_the_blocking_flexure(name):
+    result = audit.audit_to_dict(audit.audit_composition(_mixed_guide(name, stroke=0.1)))
+    assert result["coupled_converged"] is True
+    # The static check uses the weaker blade.
+    assert result["stress_ceiling_mpa"] == MATERIALS[name].yield_mpa
+    assert result["fatigue_ceiling_mpa"] is None and result["fatigue_margin_ok"] is None
+    (blocked,) = result["fatigue_unavailable"]
+    assert (blocked["material"], blocked["instance_ids"]) == (name, ["left_blade"])
+    assert {b["material"] for b in result["fatigue_basis"]} == {name, "spring_steel"}
+
+
+def test_mixed_design_with_supported_values_keeps_its_life():
+    """Only a missing endurance value blocks the life; two supported values do not."""
+    comp = _mixed_guide("Ti6Al4V")
+    life = dynamics_fatigue.fatigue_life_cycles(comp, rated_stroke_mm=0.1)
+    assert life["fatigue_unavailable"] == []
+    assert life["infinite"] is True or life["cycles"] is not None
+    assert audit._fatigue_ceiling_mpa(comp) == MATERIALS["Ti6Al4V"].fatigue_50pct_mpa

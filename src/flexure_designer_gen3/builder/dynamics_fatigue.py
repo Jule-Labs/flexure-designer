@@ -16,6 +16,9 @@ strength @ 1e3 cycles, `fatigue_50pct_mpa` @ 1e6 cycles from the SAME materials 
 `builder/materials.py` reads everywhere else, Soderberg correction) — an ESTIMATE, NOT
 measured for the actual material/surface finish. Real S-N data would calibrate it (ties to
 the sim-to-real loop). Peak stress is the linear bending proxy at the rated stroke.
+If any participating flexure's material has no supported endurance value, there is no
+life estimate for the design, whichever material is dominant; the stresses are still
+reported, and ``fatigue_unavailable`` names those flexures.
 Decisions: D3 in docs/experiments/2026-06-19-tool-maturation-overnight-plan.md.
 
 Fail-closed: missing input / failed solve → the relevant field is None with a note; never raises.
@@ -31,7 +34,9 @@ from flexure_designer_gen3.builder.composition import Composition
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.materials import (
     MATERIALS,
+    describe_fatigue_unavailable,
     dominant_material,
+    fatigue_unavailable,
     material_props,
     modal_density,
     uses_user_material,
@@ -155,6 +160,11 @@ def fatigue_life_cycles(
     ``fatigue_basis`` and does not enter the calculation.
     """
     material_name, inferred_yield, inferred_endurance = _resolve_fatigue_material(comp)
+    # Second review on #68: every participating flexure needs a supported endurance value,
+    # not only the dominant material. One without makes the automatic life unavailable.
+    blocked = fatigue_unavailable(comp)
+    if blocked:
+        inferred_endurance = None
     if yield_mpa is None:
         yield_mpa = inferred_yield
     if endurance_mpa is None:
@@ -162,12 +172,15 @@ def fatigue_life_cycles(
     out: dict[str, Any] = {
         "infinite": False, "cycles": None, "note": "",
         "material": material_name, "yield_mpa": yield_mpa, "endurance_mpa": endurance_mpa,
+        "fatigue_unavailable": blocked,
     }
     if material_name in MATERIALS:
         # Issue #22: the registry's status, source and conditions for the fatigue value.
         out["fatigue_basis"] = MATERIALS[material_name].fatigue_basis()
-    no_life = (f"fatigue life unavailable: no supported endurance value for {material_name}"
-               if endurance_mpa is None else None)
+    no_life = None
+    if endurance_mpa is None:
+        no_life = ("fatigue life unavailable: no supported endurance value for "
+                   + (describe_fatigue_unavailable(blocked) if blocked else material_name))
     sp = peak_bending_stress_mpa(comp, rated_stroke_mm)
     if sp is None:
         out["note"] = "peak stress unavailable (no input / failed solve)"
@@ -265,6 +278,8 @@ def dynamics_fatigue_report(
         "fidelity": (
             "linear modal with user-supplied material values; no fatigue-life estimate"
             if uses_user_material(comp) else
+            "linear modal; no fatigue-life estimate (a flexure has no supported endurance "
+            "value)" if fat.get("fatigue_unavailable") else
             "linear modal + material-registry S-N estimate (Soderberg); NOT measured"),
         "material": {
             "name": fat.get("material"),

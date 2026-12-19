@@ -342,6 +342,57 @@ def uses_user_material(comp: Composition) -> bool:
     return bool(used_ids(comp.modules))
 
 
+def flexure_materials(comp: Composition) -> dict[str, list[str]]:
+    """The material of every participating flexure, as ``{material: [instance_id, ...]}``.
+
+    A module takes part if its module_id is in COMPLIANT_MODULE_IDS or it declares a
+    "material" parameter; a compliant module without one is spring steel. The audit's
+    stress and fatigue ceilings and the life estimate all read this set.
+    """
+    out: dict[str, list[str]] = {}
+    for m in comp.modules:
+        params = m.parameters or {}
+        if m.module_id in COMPLIANT_MODULE_IDS or "material" in params:
+            out.setdefault(params.get("material", "spring_steel"), []).append(m.instance_id)
+    return out
+
+
+def fatigue_unavailable(comp: Composition) -> list[dict]:
+    """The flexures whose material has no supported endurance value, one row per material.
+
+    Second review on #68: one such flexure makes the automatic life and the fatigue
+    margin unavailable for the whole design, whichever material is dominant. Covers
+    registry entries with ``fatigue_50pct_mpa`` None (issue #22) and every user-supplied
+    material (issue #45), whose fatigue data is for reference only. Each row gives
+    ``material``, ``instance_ids`` and ``user_supplied``, and the reference data:
+    ``fatigue_basis`` for a registry entry, ``name`` and ``fatigue_reference`` for a user
+    material. A name that is neither registered nor user-supplied is skipped, as in the
+    audit. Sorted by material name.
+    """
+    rows = []
+    for name, ids in sorted(flexure_materials(comp).items()):
+        if name in MATERIALS:
+            if MATERIALS[name].fatigue_50pct_mpa is not None:
+                continue
+            rows.append({"material": name, "instance_ids": ids, "user_supplied": False,
+                         "fatigue_basis": MATERIALS[name].fatigue_basis()})
+        elif is_user_id(name):
+            user = find_user_material(name)
+            rows.append({
+                "material": name, "instance_ids": ids, "user_supplied": True,
+                "name": user.name if user else None,
+                "fatigue_reference": (user.fatigue_mpa.model_dump()
+                                      if user and user.fatigue_mpa else None)})
+    return rows
+
+
+def describe_fatigue_unavailable(rows: list[dict]) -> str:
+    """One phrase naming each blocking material and its flexures, for notes."""
+    return "; ".join(
+        ("user-supplied material " if r["user_supplied"] else "")
+        + f"{r['material']} ({', '.join(r['instance_ids'])})" for r in rows)
+
+
 def modal_density(comp: Composition, default: float | None = 7850.0) -> float | None:
     """Density for a frequency estimate of ``comp``; None makes the estimate unavailable.
 
