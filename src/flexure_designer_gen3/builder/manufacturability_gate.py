@@ -29,6 +29,8 @@ class GateFailure:
     message: str
     offending_ids: tuple[str, ...]
     bbox_mm: tuple[float, float, float, float] | None
+    measured_mm: float | None = None   # process-limit checks: the offending width ...
+    limit_mm: float | None = None      # ... and the limit it misses
 
     def to_dict(self) -> dict:
         return {
@@ -39,7 +41,16 @@ class GateFailure:
             "bbox_mm": [
                 _fin(v) for v in self.bbox_mm
             ] if self.bbox_mm is not None else None,
+            "measured_mm": _fin(self.measured_mm),
+            "limit_mm": _fin(self.limit_mm),
         }
+
+
+# Checks that compare a drawn width with what the process can make. They decide whether a
+# part is manufacturing-ready. They say nothing about the mechanics of the drawn geometry,
+# so the audit badge does not depend on them (issue #40). Every other check is about the
+# geometry itself (crossing, overlap, grounding, motion), which the beam model assumes.
+PROCESS_LIMIT_CHECKS = frozenset({"min_feature_thickness", "min_web", "min_gap"})
 
 
 @dataclass(frozen=True)
@@ -50,10 +61,28 @@ class GateResult:
     checks_run: tuple[str, ...]
     overlay_svg: bytes | None
     deferred_checks: tuple[str, ...] = ()   # checks not yet implemented — NOT passes
+    limits: Any = None                      # the ProcessLimits the gate used
+
+    def passed_except(self, checks) -> bool:
+        """No blocking failure outside ``checks``."""
+        return not any(f.severity in ("fail", "error") and f.check_id not in checks
+                       for f in self.failures)
+
+    @property
+    def geometry_passed(self) -> bool:
+        return self.passed_except(PROCESS_LIMIT_CHECKS)
+
+    @property
+    def process_limits_passed(self) -> bool:
+        return not any(f.severity in ("fail", "error") and f.check_id in PROCESS_LIMIT_CHECKS
+                       for f in self.failures)
 
     def to_dict(self) -> dict:
         return {
             "passed": self.passed,
+            "geometry_passed": self.geometry_passed,
+            "process_limits_passed": self.process_limits_passed,
+            "limits": self.limits.to_dict() if self.limits is not None else None,
             "process": self.process,
             "failures": [f.to_dict() for f in self.failures],
             "checks_run": list(self.checks_run),
@@ -83,6 +112,7 @@ class _GateContext:
     # AWAY from the joint still fails (reviewer Part-2 F2). None == no local
     # license (any overlap of a non-connected pair fails, as before).
     contact_regions: Any = None    # dict[frozenset[str], shapely Polygon] | None
+    limits: Any = None             # ProcessLimits; None == the built-in limits of `process`
     # (Part 2 adds: process solids, solved deformations)
 
 
@@ -346,6 +376,22 @@ def _plate_get(report, *names, default=None):
     return default
 
 
+def _limits(ctx: _GateContext):
+    from flexure_designer_gen3.builder.process_limits import resolve_limits  # noqa: PLC0415
+    return ctx.limits if ctx.limits is not None else resolve_limits(ctx.process)
+
+
+def _gap_width_mm(plate_geom, bbox) -> float | None:
+    """Widest circle that fits the interior void with bounds ``bbox`` (None if not found)."""
+    from shapely import maximum_inscribed_circle  # noqa: PLC0415
+    from shapely.geometry import Polygon  # noqa: PLC0415
+    for part in getattr(plate_geom, "geoms", [plate_geom]):
+        for ring in getattr(part, "interiors", ()):
+            if tuple(ring.bounds) == tuple(bbox):
+                return 2.0 * float(maximum_inscribed_circle(Polygon(ring)).length)
+    return None
+
+
 def _check_min_gap(ctx: _GateContext) -> list[GateFailure]:
     """Interior voids below the process floor (fusing gaps).
 
@@ -354,16 +400,17 @@ def _check_min_gap(ctx: _GateContext) -> list[GateFailure]:
     moat cannot fix these — they sit BETWEEN two moving members.
     """
     out: list[GateFailure] = []
+    # The web check stays laser-only. For the other processes it would reject 0.25 mm webs that
+    # come from the generated stock, also in the printed, working corpus design.
     if ctx.process == "laser" and getattr(ctx.plate_geom, "geom_type", None) == "Polygon":
-        from flexure_designer_gen3.builder.fabrication import (
-            _PROCESS_FLOOR_MM, minimum_web_between_loops,
-        )
-        floor = _PROCESS_FLOOR_MM[ctx.process]
+        from flexure_designer_gen3.builder.fabrication import minimum_web_between_loops
+        floor = _limits(ctx).min_feature_mm
         web = minimum_web_between_loops(ctx.plate_geom)
         if web is not None and web < floor - 1e-8:
             out.append(GateFailure(
                 check_id="min_web", severity="fail", offending_ids=(), bbox_mm=None,
-                message=f"Web between cuts is {web:.4g} mm, below the {floor:g} mm laser floor.",
+                message=f"Web between cuts is {web:.4g} mm, below the {floor:g} mm {ctx.process} minimum feature.",
+                measured_mm=web, limit_mm=floor,
             ))
     gaps = _plate_get(ctx.plate_report, "fusing_gaps", default=None) or []
     for g in gaps:
@@ -371,11 +418,15 @@ def _check_min_gap(ctx: _GateContext) -> list[GateFailure]:
             bbox = tuple(float(v) for v in g)
         except Exception:
             bbox = None
+        bbox = bbox if (bbox and len(bbox) == 4) else None
+        limit = _limits(ctx).min_slot_mm
+        width = _gap_width_mm(ctx.plate_geom, bbox) if bbox else None
+        size = "" if width is None else f" of {width:.3g} mm"
         out.append(GateFailure(
             check_id="min_gap", severity="fail",
-            message=f"interior gap below the {ctx.process} floor",
+            message=f"interior gap{size} is below the {ctx.process} minimum slot ({limit:g} mm)",
             offending_ids=(),
-            bbox_mm=bbox if (bbox and len(bbox) == 4) else None,
+            bbox_mm=bbox, measured_mm=width, limit_mm=limit,
         ))
     return out
 
@@ -399,31 +450,23 @@ def _check_min_feature_thickness(ctx: _GateContext) -> list[GateFailure]:
     mechanism prints RIGID. The out-of-plane (depth) dimension is excluded; only
     the in-plane bending thickness matters here.
     """
-    from flexure_designer_gen3.builder.fabrication import _PROCESS_FLOOR_MM  # noqa: PLC0415
-    floor = _PROCESS_FLOOR_MM.get(ctx.process)
+    floor = _limits(ctx).min_feature_mm
+    bounds = {m.instance_id: m.polygon.bounds for m in ctx.assembly.members}
     out: list[GateFailure] = []
-    if floor is None:
-        return out
     for m in getattr(ctx.comp, "modules", ()) or ():
         params = getattr(m, "parameters", None) or {}
         for k, v in params.items():
             if "out_of_plane" in k:
                 continue
             if k in _FLEXURE_THICKNESS_KEYS and isinstance(v, (int, float)) and v < floor:
-                # severity=warn (advisory) for now: a sub-floor flexure genuinely
-                # prints rigid, but the SYSTEMIC 0.2mm chained-coupler + thin tree
-                # blades mean "fail" would falsely-demote the whole chained/tree
-                # ecosystem at once. Surfaced prominently so the user is warned;
-                # promotion to "fail" is gated on Q-COUPLER-PRINTABLE (making the
-                # chained path printable first). The compact/guided reducers are
-                # already built process-aware-printable, so they don't rely on this.
                 out.append(GateFailure(
-                    check_id="min_feature_thickness", severity="fail" if ctx.process == "laser" else "warn",
-                    message=(f"{getattr(m, 'module_id', '?')} flexure {k}={float(v):.2f} mm is below "
-                             f"the {ctx.process} minimum feature ({floor:.2f} mm). "
+                    check_id="min_feature_thickness", severity="fail",
+                    message=(f"{getattr(m, 'module_id', '?')} flexure {k}={float(v):.4g} mm is below "
+                             f"the {ctx.process} minimum feature ({floor:g} mm). "
                              f"Thicken it or choose a finer process."),
                     offending_ids=(getattr(m, "instance_id", "") or "",),
-                    bbox_mm=None,
+                    bbox_mm=bounds.get(getattr(m, "instance_id", None)),
+                    measured_mm=float(v), limit_mm=floor,
                 ))
     return out
 
@@ -1040,7 +1083,7 @@ def _check_motion_clearance(ctx: _GateContext) -> list[GateFailure]:
     return out
 
 
-def _ctx_full(comp, process: str = "wire_edm") -> _GateContext:
+def _ctx_full(comp, process: str = "wire_edm", limits=None) -> _GateContext:
     """Build a fully-populated gate context (incl. ``plate_geom``/``plate_report``
     from ``refine_slot_plate``) the same way ``gate_manufacturability`` does.
 
@@ -1051,15 +1094,24 @@ def _ctx_full(comp, process: str = "wire_edm") -> _GateContext:
     asm = render_members(comp)
     from flexure_designer_gen3.builder.fabrication import refine_slot_plate  # noqa: PLC0415
     try:
-        plate_geom, plate_report = refine_slot_plate(comp, process=process)
+        plate_geom, plate_report = refine_slot_plate(comp, process=process, limits=limits)
     except Exception as exc:
         plate_geom, plate_report = None, {"_error": str(exc)}
     return _GateContext(
         comp=comp, process=process, assembly=asm,
         attached=_attached_pairs(comp),
         contact_regions=_contact_regions(comp),
-        plate_geom=plate_geom, plate_report=plate_report,
+        plate_geom=plate_geom, plate_report=plate_report, limits=limits,
     )
+
+
+def process_limit_failures(comp, process: str, limits=None) -> list[GateFailure]:
+    """Only the process-limit checks of ``gate_manufacturability``, without its motion solves.
+
+    For the routes that simulate or export a part below the limits and must say so.
+    """
+    ctx = _ctx_full(comp, process=process, limits=limits)
+    return _check_min_gap(ctx) + _check_min_feature_thickness(ctx)
 
 
 def gate_cheap_geometry(comp, *, budget_wh=None) -> list[GateFailure]:
@@ -1092,12 +1144,19 @@ def gate_cheap_geometry(comp, *, budget_wh=None) -> list[GateFailure]:
     return out
 
 
-def gate_manufacturability(comp, process: str = "wire_edm", *, make_overlay: bool = True, budget_wh=None) -> GateResult:
+def gate_manufacturability(comp, process: str = "wire_edm", *, make_overlay: bool = True, budget_wh=None,
+                          limits=None) -> GateResult:
     """Certify whether *comp* is a buildable rendered part for *process*.
+
+    ``limits`` (``process_limits.ProcessLimits``) replaces the built-in process limits.
+    ``passed`` needs both the geometry checks and the process limits;
+    ``geometry_passed`` and ``process_limits_passed`` report them separately.
 
     Part 1: rest-state checks only. Fail-closed: any failure => passed=False.
     """
-    ctx = _ctx_full(comp, process=process)
+    from flexure_designer_gen3.builder.process_limits import resolve_limits  # noqa: PLC0415
+    limits = limits if limits is not None else resolve_limits(process)
+    ctx = _ctx_full(comp, process=process, limits=limits)
     failures: list[GateFailure] = []
     checks_run: list[str] = []
 
@@ -1154,7 +1213,7 @@ def gate_manufacturability(comp, process: str = "wire_edm", *, make_overlay: boo
     return GateResult(
         passed=not blocking, process=process,
         failures=tuple(failures), checks_run=tuple(checks_run),
-        overlay_svg=overlay, deferred_checks=deferred,
+        overlay_svg=overlay, deferred_checks=deferred, limits=limits,
     )
 
 

@@ -53,6 +53,8 @@ Freeform shows one status word in the **Validation** card. Choose **Validate** t
 
 **PRECISION · params outside validated bands** means the linear solve of the whole mechanism passed, but one or more building blocks use dimensions outside the range they were validated for on their own. The app lists them as caveats. Treat each one as a question to check, not as a fail.
 
+The status word is the mechanical result. The **MANUFACTURING** row in the same card is separate: it compares the drawn widths with the limits of the selected process, so a design can be VERIFIED and **✕ below the limits** at once. Only **✓ manufacturing-ready** means that both passed. See [Set your process limits](../guide.md#set-your-process-limits).
+
 **Run plate FEA** in the same card solves the cut geometry and puts the plate ratio next to the beam ratio. If they differ by more than 10 %, the card says *do not trust the beam ratio*. If you edit the design afterwards, the result turns **STALE**. Run it again.
 
 Below the ratios, a check mark means a row met its limit. **no budget set** means you gave no limit, so the value is shown but not judged. **direction unchecked** means the design does not declare which way the output should move, so the app reports the direction it found without checking it. The buckling and first-mode rows carry their own notes on which model they use. The first mode is in-plane only.

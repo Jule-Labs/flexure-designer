@@ -847,7 +847,12 @@
   .mfg-chip.mfg-ok { background: var(--ok-bg); color: var(--ok); }
   .mfg-chip.mfg-bad { background: var(--error-bg); color: var(--error); }
   .vcard-mfg-checks { margin-top: 4px; font-family: var(--font-mono); font-size: 10px; color: var(--error); }
+  .vcard-mfg-miss { margin-top: 4px; font-size: var(--text-sm); color: var(--error); overflow-wrap: anywhere; }
   .vcard-mfg-note { margin-top: 4px; font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary); }
+  #process-limits { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0; font-size: 10px; color: var(--text-secondary); }
+  #process-limits label { display: flex; align-items: center; gap: 4px; }
+  #process-limits input { width: 52px; font-size: 10px; padding: 1px 3px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface-1); color: var(--text-primary); }
+  #process-limits button { font-size: 10px; background: none; border: 1px solid var(--border-default); border-radius: 3px; padding: 1px 6px; cursor: pointer; color: var(--text-secondary); }
   .vcard-mfg-overlay-btn { margin-top: 6px; font-size: var(--text-sm); background: none; border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 2px 8px; cursor: pointer; color: var(--text-secondary); }
 
   /* ---- Metric rows inside card ---- */
@@ -2870,6 +2875,16 @@
           <span class="vmethod">· not yet validated</span>
         </div>
       </div>
+      <!-- Editable limits of the selected process (issue #40). Kept outside #validation-card,
+           which is re-rendered whenever a check finishes. -->
+      <div id="process-limits">
+        <span class="label-up" title="The process follows Export → For">Limits · <span id="plim-process">wire EDM</span></span>
+        <label title="Narrowest blade, hinge or web your process makes">min feature
+          <input type="number" id="plim-min_feature_mm" min="0.01" max="10" step="0.05" onchange="setProcessLimit('min_feature_mm', this.valueAsNumber)"> mm</label>
+        <label title="Narrowest slot or gap your process makes">min slot
+          <input type="number" id="plim-min_slot_mm" min="0.01" max="10" step="0.05" onchange="setProcessLimit('min_slot_mm', this.valueAsNumber)"> mm</label>
+        <button type="button" id="plim-reset" onclick="resetProcessLimits()" title="Use the built-in screening values of this process" hidden>Reset</button>
+      </div>
       <p class="palette-hint" id="project-validation-status" hidden>Previous validation is historical. Check the current design again.</p>
       <!-- Robustness / manufacturing-yield panel (on-demand Monte-Carlo over tolerances) -->
       <div id="robustness-panel">
@@ -3158,6 +3173,7 @@ const state = {
   realizedMode: false,
   realizedRef: null,        // {points, boundary_edges, inputs:[{id,axis,displacement_per_mm}], ...}
   realizedProcess: "wire_edm",
+  processLimits: {},        // user limits: {process: {min_feature_mm?, min_slot_mm?}}; absent = built-in
   inputStrokes: {},         // per-input-anchor stroke (mm): {anchorId: mm} — multi-DOF drive
   // Reference-cache for the linear-FE interpolation fast path.
   // feRef = {stroke: s0, data: <full fe_preview response>, fetchedAt: Date.now()}
@@ -7648,7 +7664,7 @@ async function runRobustness() {
   const proc = (document.getElementById("rb-process") || {}).value || "wire_edm";
   if (!out) return;
   const myEpoch = ++_robustnessEpoch;
-  const inputs = {composition: _deepClone(state.composition), process: proc, n_samples: 200};
+  const inputs = {composition: _deepClone(state.composition), process: proc, limits: processLimits(proc), n_samples: 200};
   out.hidden = false;
   out.innerHTML = '<span class="rb-note">Sampling manufacturing tolerances… (a few seconds)</span>';
   if (btn) btn.disabled = true;
@@ -7741,7 +7757,7 @@ async function runRequirements() {
     const comp = _deepClone(state.composition);
     const [tolR, dynR] = await Promise.all([
       fetch("/api/builder/tolerance", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ composition: comp, process: t.process, n_samples: 200,
+        body: JSON.stringify({ composition: comp, process: t.process, limits: processLimits(t.process), n_samples: 200,
           spec: { max_stress_mpa: t.max_stress_mpa } }) }).then(r => r.json()).catch(() => ({})),
       fetch("/api/builder/dynamics_fatigue", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ composition: comp, payload_kg: t.payload_kg, cycle_ratio_R: t.R,
@@ -8127,6 +8143,8 @@ async function submitS2R(idx) {
 async function runValidate() {
   const myToken = ++_validateToken;
   const process = state.realizedProcess;
+  const limits = processLimits(process);
+  const query = processQuery(process);
   const composition = _deepClone(state.composition);
   const geometry = freeformProject.geometryKey(composition);
   const payloadKg = freeformProject.validationPayload();
@@ -8138,27 +8156,27 @@ async function runValidate() {
     return response.json();
   };
   const current = () => myToken === _validateToken && geometry === freeformProject.geometryKey() &&
-    payloadKg === freeformProject.validationPayload() && process === state.realizedProcess;
+    payloadKg === freeformProject.validationPayload() && query === processQuery(state.realizedProcess);
   const [audit, precision, buckling] = await Promise.all([
-    request("validate?process=" + encodeURIComponent(process)), request("precision").catch(() => null), request("buckling").catch(() => null),
+    request("validate?" + query), request("precision").catch(() => null), request("buckling").catch(() => null),
   ]);
   if (!current()) return;
   const result = {audit, precision, buckling, modal: null, coupling: null};
   const publish = () => {
     if (!current()) return;
-    freeformProject.record("validation", {composition, process, payload_kg: payloadKg}, result, composition);
+    freeformProject.record("validation", {composition, process, limits, payload_kg: payloadKg}, result, composition);
     renderValidationCard(audit, precision, buckling, result.modal, result.coupling);
   };
   publish();
   // The realized modal mesh and coupled-drive solve finish independently.
-  request("modal", {...composition, payload_kg: payloadKg})
+  request("modal?" + query, {...composition, payload_kg: payloadKg})
     .then(modal => { result.modal = modal; publish(); }).catch(() => {});
-  request("coupling").then(coupling => { result.coupling = coupling; publish(); }).catch(() => {});
+  request("coupling?" + query).then(coupling => { result.coupling = coupling; publish(); }).catch(() => {});
 }
 
 async function showManufacturabilityOverlay() {
   try {
-    const r = await fetch("/api/builder/manufacturability_overlay?process=" + encodeURIComponent(state.realizedProcess), {
+    const r = await fetch("/api/builder/manufacturability_overlay?" + processQuery(state.realizedProcess), {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify(state.composition),   // same serializer runValidate() uses
     });
@@ -8170,11 +8188,95 @@ async function showManufacturabilityOverlay() {
   } catch (e) { alert("Overlay error: " + e); }
 }
 
+// ---- Process limits (issue #40) ----
+// Built-in screening values; keep equal to fabrication._PROCESS_FLOOR_MM (test_process_limits.py).
+const PROCESS_LIMIT_DEFAULTS = {fdm: 0.8, wire_edm: 0.35, laser: 0.6};
+const PROCESS_NAMES = {fdm: "FDM", wire_edm: "wire EDM", laser: "laser"};
+
+function processLimits(process) {
+  const own = state.processLimits[process] || {};
+  const builtIn = PROCESS_LIMIT_DEFAULTS[process];
+  return {min_feature_mm: own.min_feature_mm ?? builtIn, min_slot_mm: own.min_slot_mm ?? builtIn};
+}
+
+function processQuery(process) {
+  return new URLSearchParams({process, ...processLimits(process)}).toString();
+}
+
+// Keep only known processes and usable numbers from a saved project.
+function cleanProcessLimits(value) {
+  const out = {};
+  for (const process of Object.keys(PROCESS_LIMIT_DEFAULTS)) {
+    for (const key of ["min_feature_mm", "min_slot_mm"]) {
+      const mm = value?.[process]?.[key];
+      if (Number.isFinite(mm) && mm > 0 && mm <= 10 && mm !== PROCESS_LIMIT_DEFAULTS[process]) {
+        (out[process] ??= {})[key] = mm;
+      }
+    }
+  }
+  return out;
+}
+
+function syncProcessLimits() {
+  const process = state.realizedProcess;
+  document.getElementById("plim-process").textContent = PROCESS_NAMES[process];
+  for (const [key, mm] of Object.entries(processLimits(process))) document.getElementById("plim-" + key).value = mm;
+  document.getElementById("plim-reset").hidden = !state.processLimits[process];
+}
+
+// The selected process or its limits changed: every result that used them is out of date.
+function _processChanged() {
+  freeformProject.updateStatus();
+  _resetPlateRatio();
+  _resetRobustness();
+  _resetRequirements();
+  if (!state.composition.modules.length) return;
+  if (state.realizedMode) fetchRealizedRef();
+  runValidate().catch(error => console.warn(error));
+}
+
+function setProcessLimit(key, mm) {
+  if (!Number.isFinite(mm) || mm <= 0 || mm > 10) {
+    syncProcessLimits();
+    showEditWarning("Enter a limit above 0 and at most 10 mm.");
+    return;
+  }
+  const process = state.realizedProcess;
+  state.processLimits = cleanProcessLimits({...state.processLimits,
+    [process]: {...state.processLimits[process], [key]: mm}});
+  _processChanged();
+}
+
+function resetProcessLimits() {
+  delete state.processLimits[state.realizedProcess];
+  _processChanged();
+}
+
+// One line per width below a process limit: which part, its width and the limit.
+function _limitMisses(failures, nameOf = id => id) {
+  return (failures || []).filter(f => f && f.limit_mm != null).map(f => {
+    const ids = (f.offending_ids || []).filter(Boolean).map(nameOf).join(", ");
+    const what = {min_gap: "gap", min_web: "web between cuts"}[f.check_id] || "flexure";
+    const width = f.measured_mm == null ? "" : ` ${Number(f.measured_mm.toPrecision(3))} mm`;
+    return `${ids ? ids + ": " : ""}${what}${width}, minimum ${f.limit_mm} mm`;
+  });
+}
+
+function _exportQuery(technique) {
+  return "technique=" + encodeURIComponent(technique) + "&" + processQuery(state.realizedProcess);
+}
+
+// The file is delivered either way; say so when the part is below the process limits.
+function _showExportLimits(response) {
+  const warning = response.headers.get("X-Flexure-Limit-Warning");
+  if (warning) showEditWarning("Exported with a warning. " + warning);
+}
+
 async function exportDxf() {
   // POST the current composition to the builder DXF export endpoint and
   // trigger a browser download as "flexure.dxf".
   const technique = document.getElementById("fab-technique").value;
-  const r = await fetch("/api/builder/export/dxf?technique=" + technique, {
+  const r = await fetch("/api/builder/export/dxf?" + _exportQuery(technique), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(state.composition),
@@ -8193,13 +8295,14 @@ async function exportDxf() {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+  _showExportLimits(r);
 }
 
 async function exportSvg() {
   // POST the current composition to the builder SVG export endpoint and
   // trigger a browser download as "flexure.svg".
   const technique = document.getElementById("fab-technique").value;
-  const r = await fetch("/api/builder/export/svg?technique=" + technique, {
+  const r = await fetch("/api/builder/export/svg?" + _exportQuery(technique), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(state.composition),
@@ -8218,6 +8321,7 @@ async function exportSvg() {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+  _showExportLimits(r);
 }
 
 async function exportSolid(fmt) {
@@ -8225,7 +8329,7 @@ async function exportSolid(fmt) {
   // outline extruded to the sheet thickness. The server refuses (422) mixed
   // thicknesses or materials; the file name comes from Content-Disposition.
   const technique = document.getElementById("fab-technique").value;
-  const r = await fetch("/api/builder/export/" + fmt + "?technique=" + technique, {
+  const r = await fetch("/api/builder/export/" + fmt + "?" + _exportQuery(technique), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(state.composition),
@@ -8246,6 +8350,7 @@ async function exportSolid(fmt) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+  _showExportLimits(r);
 }
 
 function techniqueProcess(technique) {
@@ -8258,9 +8363,7 @@ async function onTechniqueChange() {
   const process = techniqueProcess(technique);
   if (state.realizedProcess !== process) {
     state.realizedProcess = process;
-    freeformProject.updateStatus();
-    _resetPlateRatio();
-    if (state.composition.modules.length) runValidate().catch(error => console.warn(error));
+    _processChanged();
   }
   const note = document.getElementById("fab-note");
   if (technique !== "fdm") { note.textContent = ""; return; }
@@ -8493,6 +8596,8 @@ function _gainDirectionJudge(amp, signOk) {
 // it was solved for and is greyed out + labelled STALE the moment the composition differs.
 // ---------------------------------------------------------------------------
 const _plate = { status: "idle", res: null, key: null, err: null };
+// The plate solve also depends on the process and its limits.
+function _plateRatioKey() { return _plateKey() + processQuery(state.realizedProcess); }
 function _plateKey() { try { return JSON.stringify(state.composition); } catch (e) { return null; } }
 function _resetPlateRatio() { _refreshPlateSection(); }
 function _plateEligible() {
@@ -8504,7 +8609,7 @@ function _plateFmt(v) { return v == null ? "—" : (Math.abs(v) >= 100 ? v.toFix
 function _plateSectionHtml() {
   if (!_plateEligible()) return "";
   const busy = _plate.status === "busy";
-  const stale = _plate.status !== "idle" && !busy && _plate.key !== _plateKey();
+  const stale = _plate.status !== "idle" && !busy && _plate.key !== _plateRatioKey();
   const proc = state.realizedProcess || "wire_edm";
   const btnLabel = busy ? "solving…" : (_plate.status === "idle" ? "Run plate FEA" : "Re-run plate FEA");
   let h = `<div id="plate-ratio-section" class="vcard-plate${stale ? " pl-stale" : ""}">`;
@@ -8532,8 +8637,9 @@ function _plateSectionHtml() {
       }
       if (!r.ok) h += `<div class="vcard-plate-fail">plate FEA gave no ratio: ${r.reason || "unknown"}</div>`;
       if (r.ok && r.gate_warning) h += `<div class="vcard-plate-diff pl-warn">plate verdict gate: ${r.gate_warning} (ratio shown is the solved value)</div>`;
+      for (const miss of _limitMisses(r.limit_failures)) h += `<div class="vcard-plate-diff pl-warn">△ below the ${PROCESS_NAMES[r.process] || r.process} limits: ${_escHtml(miss)}${r.ok ? " (solved as drawn)" : ""}</div>`;
     }
-    if (stale) h += `<div class="vcard-plate-stale">STALE — the composition changed after this solve. Re-run.</div>`;
+    if (stale) h += `<div class="vcard-plate-stale">STALE — the design, process or limits changed after this solve. Re-run.</div>`;
   }
   return h + `</div>`;
 }
@@ -8544,8 +8650,9 @@ function _refreshPlateSection() {
 }
 async function runPlateRatio() {
   if (_plate.status === "busy" || !_plateEligible()) return;
-  const key = _plateKey();
-  const inputs = {composition: _deepClone(state.composition), process: state.realizedProcess || "wire_edm"};
+  const key = _plateRatioKey();
+  const inputs = {composition: _deepClone(state.composition), process: state.realizedProcess,
+                  limits: processLimits(state.realizedProcess)};
   _plate.status = "busy"; _plate.err = null; _refreshPlateSection();
   try {
     const r = await fetch("/api/builder/plate_ratio", {
@@ -8554,7 +8661,7 @@ async function runPlateRatio() {
     });
     if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0, 200));
     _plate.res = await r.json(); _plate.key = key; _plate.status = "done";
-    if (key === _plateKey()) freeformProject.record("plateRatio", inputs, _plate.res, inputs.composition);
+    if (key === _plateRatioKey()) freeformProject.record("plateRatio", inputs, _plate.res, inputs.composition);
   } catch (e) {
     _plate.res = null; _plate.key = key; _plate.err = String(e && e.message || e); _plate.status = "error";
   }
@@ -8665,6 +8772,37 @@ async function runForceCurve() {
     _fcurve.res = null; _fcurve.key = key; _fcurve.err = String(e && e.message || e); _fcurve.status = "error";
   }
   _refreshForceCurveSection();
+}
+
+// The manufacturing row of the card. The status word above it is the mechanical result; only a
+// design that passes both gets "manufacturing-ready" (issue #40).
+function _manufacturabilityHtml(audit, nameOf) {
+  const mfg = audit.manufacturability_gate;
+  const failures = Array.isArray(mfg.failures) ? mfg.failures : [];
+  const process = PROCESS_NAMES[mfg.process] || mfg.process || "process";
+  const hard = failures.filter(f => f && (f.severity === "fail" || f.severity === "error"));
+  const misses = _limitMisses(hard, nameOf);
+  const other = hard.filter(f => f.limit_mm == null);
+  const [cls, word] = audit.manufacturing_ready ? ["ok", "✓ manufacturing-ready"]
+    : mfg.passed ? ["ok", "✓ meets the limits"]
+    : misses.length && !other.length ? ["bad", "✕ below the limits"] : ["bad", "✕ not manufacturable"];
+  let html = `<div class="vcard-mfg">`;
+  html += `<div class="vcard-mfg-row"><span class="vcard-mfg-label">MANUFACTURING · ${_escHtml(process)}</span>` +
+    `<span class="mfg-chip mfg-${cls}">${word}</span></div>`;
+  for (const miss of misses) html += `<div class="vcard-mfg-miss">${_escHtml(miss)}</div>`;
+  if (other.length) {
+    const counts = {};
+    for (const f of other) counts[f.check_id || "?"] = (counts[f.check_id || "?"] || 0) + 1;
+    html += `<div class="vcard-mfg-checks">${Object.entries(counts).map(([c, n]) => n > 1 ? `${c}×${n}` : c).join(" · ")}</div>`;
+  } else if (misses.length) {
+    html += `<div class="vcard-mfg-note">The mechanical result is for the part as drawn. Simulation and export still work, with a warning.</div>`;
+  }
+  if (hard.length) {
+    html += `<button type="button" class="vcard-mfg-overlay-btn" onclick="showManufacturabilityOverlay()">view overlay ▸</button>`;
+  } else if (failures.length) {
+    html += `<div class="vcard-mfg-note">advisory: ${Array.from(new Set(failures.map(f => f.check_id))).join(" · ")}</div>`;
+  }
+  return html + `</div>`;
 }
 
 function renderValidationCard(audit, precision, buckling, modal, coupling) {
@@ -8924,27 +9062,11 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
   // The mount panels show the gate's mount findings (issue #28): refresh them on a new result.
   if (prevGate !== state.lastMfgGate && typeof _renderModuleTree === "function") _renderModuleTree();
   if (mfg && typeof mfg === "object" && ("passed" in mfg)) {
-    const mfgPassed = mfg.passed === true;
+    html += _manufacturabilityHtml(audit, id => {
+      const inst = state.composition.modules.find(m => m.instance_id === id);
+      return (inst && _instDisplayName(inst)) || id;
+    });
     const allFails = Array.isArray(mfg.failures) ? mfg.failures : [];
-    // Only fail/error severities BLOCK; warn-severity findings are advisory
-    // (e.g. an interior mount the auto-frame can't tab to, but still groundable).
-    const mfgHard = allFails.filter(f => f && (f.severity === "fail" || f.severity === "error"));
-    const mfgWarn = allFails.filter(f => f && f.severity === "warn");
-    const chip = mfgPassed
-      ? `<span class="mfg-chip mfg-ok">✓ manufacturable</span>`
-      : `<span class="mfg-chip mfg-bad">✕ not manufacturable</span>`;
-    html += `<div class="vcard-mfg">`;
-    html += `<div class="vcard-mfg-row"><span class="vcard-mfg-label">RENDERED GEOMETRY</span>${chip}</div>`;
-    if (mfgHard.length) {
-      const counts = {};
-      for (const f of mfgHard) { const c = (f && f.check_id) || "?"; counts[c] = (counts[c]||0)+1; }
-      const summary = Object.entries(counts).map(([c,n]) => n>1 ? `${c}×${n}` : c).join(" · ");
-      if (summary) html += `<div class="vcard-mfg-checks">${summary}</div>`;
-      html += `<button type="button" class="vcard-mfg-overlay-btn" onclick="showManufacturabilityOverlay()">view overlay ▸</button>`;
-    } else if (mfgWarn.length) {
-      const wc = Array.from(new Set(mfgWarn.map(f => f.check_id))).join(" · ");
-      html += `<div class="vcard-mfg-note">advisory: ${wc}</div>`;
-    }
     // Issue #28: offer each interior mount the bolted-island conversion; it opens that
     // mount's panel, where the user checks and applies it (nothing changes from here).
     const mountIds = (state.composition.anchors || []).filter(a => a.role === "mount").map(a => a.id);
@@ -8958,7 +9080,6 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
         html += `<div class="vcard-mfg-note">${_escHtml(f.message)} <button type="button" class="vcard-mfg-overlay-btn" onclick="openMountPanel(${_escAttr(JSON.stringify(id))})">mount ▸</button></div>`;
       }
     }
-    html += `</div>`;
   }
 
   // === Note ===
@@ -9363,7 +9484,8 @@ async function fetchRealizedRef() {
   try {
     const r = await fetch("/api/builder/realized_deformation", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ composition: state.composition, process: state.realizedProcess || "wire_edm" }),
+      body: JSON.stringify({ composition: state.composition, process: state.realizedProcess,
+                             limits: processLimits(state.realizedProcess) }),
     });
     const d = await r.json();
     if (token !== state._realizedToken || !state.realizedMode) return;  // stale / toggled off
@@ -9380,7 +9502,7 @@ async function fetchRealizedRef() {
     // is not a meaningful readout (reviewer F2), so show the DOF count instead.
     const ratioPart = (nIn === 1 && d.signed_ratio != null)
       ? ` · ratio ${Number(d.signed_ratio).toFixed(2)}` : "";
-    _setInfo(`${d.process} · ${d.n_nodes} nodes · ${nIn}-DOF${ratioPart}`, false);
+    _setInfo(`${d.process} · ${d.n_nodes} nodes · ${nIn}-DOF${ratioPart}${(d.limit_failures || []).length ? " · below process limits, solved as drawn" : ""}`, false);
     _renderModuleTree();   // re-render the tree so the per-input stroke sliders go live
     renderRealizedDeform();
   } catch (e) {

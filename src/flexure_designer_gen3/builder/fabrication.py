@@ -837,7 +837,7 @@ def blade_root_burial_mm(
 
 
 def refine_for_fdm(comp: "Composition", frame_width_mm: float = 8.0,
-                   frame_clearance_mm: float = 1.0):
+                   frame_clearance_mm: float = 1.0, min_slot_mm: float | None = None):
     """Mechanism outline ∪ frame, minus mounting holes — the complete FDM part.
 
     The frame ring + mount tabs are *added* material, so a tab routed to the
@@ -854,6 +854,8 @@ def refine_for_fdm(comp: "Composition", frame_width_mm: float = 8.0,
     welded. The mechanism solid (and its blades) are never cut, so the part stays
     one connected piece JOINED TO GROUND ONLY THROUGH THE FLEXING BLADES — the
     same grounding contract the wire-EDM path enforces.
+
+    ``min_slot_mm`` replaces the built-in FDM floor for that moat.
     """
     from shapely.geometry import Point
     from shapely.ops import unary_union
@@ -864,7 +866,8 @@ def refine_for_fdm(comp: "Composition", frame_width_mm: float = 8.0,
     # Separate the frame from any moving member it merely runs beside, so the
     # only frame<->mechanism welds are the intended mount-pocket roots.
     if not mech.is_empty and not frame.is_empty:
-        clearance = max(wire_edm_clearance(comp), _PROCESS_FLOOR_MM["fdm"])
+        floor = _PROCESS_FLOOR_MM["fdm"] if min_slot_mm is None else min_slot_mm
+        clearance = max(wire_edm_clearance(comp), floor)
         moat = mech.buffer(clearance).difference(mech)
         mounts = [a for a in comp.anchors if a.role == "mount"]
         if mounts:
@@ -1022,6 +1025,7 @@ def refine_slot_plate(
     frame_clearance_mm: float = 1.0,
     mounting_holes: bool = True,
     wire_start_holes: bool = False,
+    limits=None,
 ) -> "tuple[object, dict]":
     """Dense-plate fabrication output — solid stock with compliance defined by
     rounded slots carved AROUND each moving body.
@@ -1078,6 +1082,9 @@ def refine_slot_plate(
         When True (meaningful for ``process="wire_edm"``), subtract a 1.0 mm
         diameter pilot hole at the centroid of each interior slot loop whose
         area exceeds 5 mm².  EDM requires an entry hole to thread the wire.
+    limits:
+        Optional ``process_limits.ProcessLimits``. Its ``min_slot_mm`` replaces
+        the built-in process floor, also when it is smaller.
 
     Returns
     -------
@@ -1119,7 +1126,7 @@ def refine_slot_plate(
             f"refine_slot_plate: unknown process {process!r}. "
             f"Choose from {list(_PROCESS_FLOOR_MM)!r}."
         )
-    floor = _PROCESS_FLOOR_MM[process]
+    floor = limits.min_slot_mm if limits is not None else _PROCESS_FLOOR_MM[process]
     raw_clearance = clearance_mm if clearance_mm is not None else wire_edm_clearance(comp)
     slot_width = max(raw_clearance, floor, min_slot_mm or 0.0)
 
