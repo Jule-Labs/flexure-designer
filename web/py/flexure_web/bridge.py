@@ -30,16 +30,19 @@ LAZY_PACKAGES = {
 
 # Routes that start a separate program (the research-run driver, the AI proposer).
 # The bridge answers them with 501. build_dist.py also writes this table into the pages,
-# and fd-shim.js disables the matching controls (CSS selectors) with the reason as label.
+# and fd-shim.js disables the matching controls (CSS selectors), with the label as text
+# and the reason as tooltip. Label: Jule-Labs/flexure-designer#59 (comment 7840160700).
 DESKTOP_ONLY = {
     ("POST", "/api/runs"): {
         "feature": "Research runs",
         "controls": "#nr-run-btn, #wiz-run, #cv-run-btn",
+        "label": "Available in the desktop app",
         "reason": "Desktop app only: research runs start a separate program",
     },
     ("POST", "/api/generate/start"): {
         "feature": "The AI proposer",
         "controls": "#gnr-start-btn",
+        "label": "Available in the desktop app",
         "reason": "Desktop app only: AI proposals call an external service",
     },
 }

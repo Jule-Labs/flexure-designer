@@ -196,8 +196,9 @@
         el.dataset.fdDesktopOnly = entry.path;
         el.disabled = true;
         Object.defineProperty(el, "disabled", { get: () => true, set: () => {}, configurable: true });
-        el.textContent = entry.reason;
+        el.textContent = entry.label;
         el.title = entry.reason;
+        el.setAttribute("aria-label", entry.label + ". " + entry.reason);
       }
     }
   }

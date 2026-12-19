@@ -140,6 +140,7 @@ def test_the_preview_disables_the_desktop_only_buttons():
         "/api/generate/start": "#gnr-start-btn",
     }
     ai = next(e for e in table if e["path"] == "/api/generate/start")
+    assert ai["label"] == "Available in the desktop app"
     assert ai["reason"] == "Desktop app only: AI proposals call an external service"
     static = ROOT / "src/flexure_designer_gen3/static"
     for name in ("builder.html", "index.html"):  # every page that calls a listed route

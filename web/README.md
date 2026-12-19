@@ -72,8 +72,9 @@ Not available in the browser:
   plate results" below);
 * research runs (`POST /api/runs`) and the AI proposer (`POST /api/generate/start`):
   both start separate programs. They answer 501 with a short explanation. On page
-  load `fd-shim.js` disables the buttons that call them and labels them "Desktop app
-  only: …". The routes, buttons and labels are one table, `DESKTOP_ONLY` in
+  load `fd-shim.js` disables the buttons that call them, labelled "Available in the
+  desktop app" with the reason as tooltip (#59). The routes, buttons and labels are one
+  table, `DESKTOP_ONLY` in
   `web/py/flexure_web/bridge.py`; `build_dist.py` writes it into each page and fails
   the build if a page calls one of the routes without a listed button;
 * the legacy research-run viewer (`/viewer`) is not built;
