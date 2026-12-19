@@ -166,7 +166,7 @@ def plate_check(frame, label: str) -> bool:
     text = basis.text_content() or ""
     print(f"{label} plate check ({time.monotonic() - t0:.0f} s): {job.text_content()}")
     print(f"  basis: {text}")
-    return text.startswith("Recomputed locally")
+    return text.startswith("Fresh browser solve")
 
 
 if __name__ == "__main__":

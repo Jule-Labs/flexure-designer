@@ -46,6 +46,14 @@ PACK_REFUSAL = (
 )
 
 
+# For the other plate checks (Point design, stage, Freeform). The mesher comparison in
+# web/README.md does not cover those designs, so this note gives no error figure.
+PROVISIONAL_NOTE = (
+    "Provisional: solved on the browser mesher, not desktop gmsh. Verify this design "
+    "in the desktop app before cutting. Only the desktop app releases verified plate files."
+)
+
+
 def browser_signature(desktop_signature: str) -> str:
     """Plate signature of a browser solve: the desktop signature plus the mesher.
 
@@ -208,11 +216,87 @@ def _stage_check() -> None:
         except (ValueError, RuntimeError, ArithmeticError, TimeoutError) as exc:
             raise ValueError(str(exc)) from exc
         try:
-            return json.loads(json.dumps(result, allow_nan=False))
+            result = json.loads(json.dumps(result, allow_nan=False))
         except (TypeError, ValueError) as exc:  # desktop: the child exits non-zero
             raise RuntimeError("The plate solver stopped before producing a result.") from exc
+        return _provisional(result)
 
     stage_check.isolated_check = isolated_check
+
+
+def _provisional(result: dict) -> dict:
+    """Label a plate result from the browser mesher, with the note first."""
+    result["notes"] = [PROVISIONAL_NOTE, *(result.get("notes") or ())]
+    return _label(result, browser=True)
+
+
+def _point_design() -> None:
+    """A Point design that passes in the browser is ``provisional``, never ``pass``.
+
+    The verify route keeps a plate for export only when the status is ``pass``, so a
+    browser result cannot release one. ``bridge.DESKTOP_PROOF`` also refuses the export
+    routes, with the reason.
+    """
+    from flexure_designer_gen3.builder import studio
+
+    verify = studio.verify
+
+    def verify_in_browser(selection):
+        candidate, plate = verify(selection)
+        if candidate["status"] == "pass":
+            candidate["status"] = "provisional"
+        if candidate.get("scorecard"):
+            _label(candidate["scorecard"], browser=True)
+        return _provisional(candidate), plate
+
+    studio.verify = verify_in_browser
+
+
+def _freeform_plates() -> None:
+    """Label Freeform's plate results: the tuned stage plate, the plate ratio and the
+    deformation view. The routes look all three up at call time."""
+    from dataclasses import replace
+
+    from flexure_designer_gen3 import studio_routes
+    from flexure_designer_gen3.builder import realized_fea
+
+    tuned_plate = studio_routes._tuned_plate
+    verify_realized = realized_fea.verify_realized
+    realized_deformation = realized_fea.realized_deformation
+
+    def tuned_plate_in_browser(req, pattern):
+        report, polygon = tuned_plate(req, pattern)
+        # The note is already there: the report carries the stage check's notes.
+        return _label(report, browser=True), polygon
+
+    def verify_realized_in_browser(*args, **kwargs):
+        verdict = verify_realized(*args, **kwargs)
+        return replace(verdict, notes=(PROVISIONAL_NOTE, *(verdict.notes or ())))
+
+    def realized_deformation_in_browser(*args, **kwargs):
+        return _label(realized_deformation(*args, **kwargs), browser=True)
+
+    studio_routes._tuned_plate = tuned_plate_in_browser
+    realized_fea.verify_realized = verify_realized_in_browser
+    realized_fea.realized_deformation = realized_deformation_in_browser
+
+
+def label_synthesis(server) -> None:
+    """FACT synthesis runs the plate FEA, so its verdict is not a verification here.
+    The other methods use the beam model or a recorded desktop result."""
+    synth_fact = server._synth_fact
+
+    def synth_fact_in_browser(body):
+        result = synth_fact(body)
+        if result.get("synthesized"):
+            result["verified"] = False
+            result["tier"] = ("FACT correct-by-construction (screw-reciprocity); "
+                              "plate FEA on the browser mesher, provisional")
+            result["notes"] = f"{PROVISIONAL_NOTE} {result.get('notes', '')}".strip()
+            _label(result, browser=True)
+        return result
+
+    server._synth_fact = synth_fact_in_browser
 
 
 def _bounded_evaluate() -> None:
@@ -250,4 +334,6 @@ def apply() -> None:
     _indexer_plate()
     _stage_check()
     _bounded_evaluate()
+    _point_design()
+    _freeform_plates()
     _applied = True

@@ -46,6 +46,27 @@ def _footer(commit: str, source_url: str) -> str:
     )
 
 
+# Controls that only work in the desktop app, relabelled in the preview's pages. The new
+# button has no id, so the page's own lock and unlock code cannot enable it again.
+PREVIEW_EDITS = {
+    "builder.html": [(
+        '<button class="gnr-start-btn" id="gnr-start-btn" onclick="startGenerateRun()">'
+        "Start run (LLM proposer)</button>",
+        '<button class="gnr-start-btn" type="button" disabled title="The AI proposer calls an '
+        'external service from the desktop app. Use Compact (templates) here.">'
+        "AI proposer: desktop app only</button>",
+    )],
+}
+
+
+def preview_page(source: str, text: str) -> str:
+    for old, new in PREVIEW_EDITS.get(source, ()):
+        if text.count(old) != 1:
+            raise SystemExit(f"{source}: expected one {old[:60]!r}; update PREVIEW_EDITS")
+        text = text.replace(old, new)
+    return text
+
+
 def _page(text: str, footer: str) -> str:
     head = (
         '<link rel="stylesheet" href="/static/fd-web.css">\n'
@@ -93,7 +114,7 @@ def main() -> None:
         out = dist / target
         out.parent.mkdir(parents=True, exist_ok=True)
         page = (root / "src" / "flexure_designer_gen3" / "static" / source).read_text("utf-8")
-        out.write_text(_page(page, footer), "utf-8")
+        out.write_text(_page(preview_page(source, page), footer), "utf-8")
 
     data = _runtime_zip(root)
     runtime = f"flexure_web-{hashlib.sha256(data).hexdigest()[:12]}.zip"

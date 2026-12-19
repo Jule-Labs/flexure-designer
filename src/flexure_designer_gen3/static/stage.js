@@ -547,7 +547,8 @@ function plateStatus(design) {
   const checked = state.checks.get(design.id);
   if (!checked) return "";
   if (!checked.converged) return "Mesh disagreement";
-  return checked.failed.length ? "Outside plate limits" : "Within plate limits";
+  return (checked.failed.length ? "Outside plate limits" : "Within plate limits") +
+    (checked.provisional ? " · provisional" : "");
 }
 
 function renderTable() {
@@ -818,9 +819,11 @@ function renderCrosscheck() {
   panel.hidden = false;
   const status = !checked.converged ? "Plate cross-check incomplete" :
     checked.failed.length ? "Plate estimate outside limits" : "Within available plate limits";
-  const statusClass = !checked.converged ? "incomplete" : checked.failed.length ? "fails" : "";
+  const statusClass = !checked.converged ? "incomplete" : checked.failed.length ? "fails" :
+    checked.provisional ? "provisional" : "";
   panel.replaceChildren(element("div", {class: "verification-summary " + statusClass},
-    element("strong", {}, status)));
+    element("strong", {}, status + (checked.provisional ? " · provisional (browser)" : ""))));
+  if (checked.provisional) panel.append(element("p", {class: "stage-warning"}, checked.notes[0]));
   if (checked.failed.length) {
     panel.append(element("p", {class: "stage-result-note"}, "Limits exceeded for " +
       failureList(checked.failed).toLowerCase() + "."));

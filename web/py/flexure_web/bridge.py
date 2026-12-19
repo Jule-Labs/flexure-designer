@@ -34,6 +34,20 @@ DESKTOP_ONLY = {
     ("POST", "/api/generate/start"): "The AI proposer",
 }
 
+# Routes that release a drawing because a plate check passed. Browser plate checks are
+# provisional, so these answer 409 here whatever the session holds. The indexer's
+# /pack has its own rule (patches.py): a recorded desktop proof can release it.
+# Nominal outline exports never claimed a check and stay available.
+_PROOF_DETAIL = (
+    "Verified plate files need the desktop app (gmsh mesh). Browser plate results are "
+    "provisional. Save the project and verify it there."
+)
+DESKTOP_PROOF = {
+    ("POST", "/api/studio/export/svg"): _PROOF_DETAIL,
+    ("POST", "/api/studio/export/dxf"): _PROOF_DETAIL,
+    ("POST", "/api/builder/tune/dxf"): _PROOF_DETAIL,
+}
+
 _app = None
 
 
@@ -43,7 +57,9 @@ def app():
         from . import patches
 
         patches.apply()
-        _app = importlib.import_module("flexure_designer_gen3.server").app
+        server = importlib.import_module("flexure_designer_gen3.server")
+        patches.label_synthesis(server)
+        _app = server.app
     return _app
 
 
@@ -130,10 +146,12 @@ async def handle(
     headers = [(str(k), str(v)) for k, v in json.loads(headers_json)]
     body = body.to_bytes() if hasattr(body, "to_bytes") else bytes(body)
     scope = _scope(method, path, headers, body)
-    feature = DESKTOP_ONLY.get((scope["method"], scope["path"]))
-    if feature:
-        emit("start", {"status": 501, "headers": [["content-type", "application/json"]]})
-        detail = f"{feature} need the desktop install. See the project README."
+    route = (scope["method"], scope["path"])
+    feature, proof = DESKTOP_ONLY.get(route), DESKTOP_PROOF.get(route)
+    if feature or proof:
+        status = 501 if feature else 409
+        emit("start", {"status": status, "headers": [["content-type", "application/json"]]})
+        detail = f"{feature}: desktop app only. See the project README." if feature else proof
         emit("chunk", json.dumps({"detail": detail}).encode())
         emit("end", None)
         return

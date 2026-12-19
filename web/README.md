@@ -7,9 +7,9 @@ builder and stage pages talk to it instead of to the local server. Nothing is
 uploaded and there is no server to run. Proposal and discussion: issue #59.
 
 The desktop install is unchanged. gmsh, the process pool and the child-process
-solves stay as they are. The only change under `src/` is in `force-indexer.js`: it
-shows a plate result marked `provisional` as "Provisional (browser)" and keeps its
-workshop download locked. The desktop server never sets that field.
+solves stay as they are. The only changes under `src/` are in the page scripts (and a
+style for them): they show a plate result marked `provisional` as provisional and keep
+its verified downloads locked. The desktop server never sets that field.
 
 ## Build and run
 
@@ -67,8 +67,12 @@ were not all exercised in the browser.
 
 Not available in the browser:
 
+* verified plate files: the Point design SVG/DXF and the tuned stage DXF answer 409, and
+  the indexer workshop ZIP needs a recorded desktop proof (see "Browser and desktop
+  plate results" below);
 * research runs (`POST /api/runs`) and the AI proposer (`POST /api/generate/start`):
-  both start separate programs. They answer 501 with a short explanation;
+  both start separate programs. They answer 501 with a short explanation, and the
+  preview shows the proposer button disabled as "AI proposer: desktop app only";
 * the legacy research-run viewer (`/viewer`) is not built;
 * gen-1 tools that need deap or mapbox-earcut (no pure-Python wheels).
 
@@ -176,6 +180,21 @@ The indexer plate check keeps the two kinds of evidence apart (`patches._indexer
   desktop proof keeps its workshop files until a browser solve of the same cut
   replaces that result in the session.
 
+The other workspaces follow the same rule. No recorded desktop proof exists for them,
+so nothing in the browser releases their verified files:
+
+| Result | In the browser | Files |
+|---|---|---|
+| Point design, full check | Status `provisional`, never `pass`; shown as "Provisional (browser)" | `/api/studio/export/svg` and `/dxf` answer 409 |
+| Stage plate checks, slotted plates included | Labelled provisional next to the verdict | No verified file |
+| Freeform, tuned stage plate | Titled provisional, DXF button hidden | `/api/builder/tune/dxf` answers 409 |
+| Freeform, beam vs plate ratio | Marked provisional in the panel and in `notes` | none |
+| FACT synthesis | `verified` is false; the tier names the browser mesher | none |
+
+Nominal outline exports, which never claimed a plate check, stay available.
+
+`tests/web/test_web_provisional.py` runs the Point design sequence (verify a passing
+design, then export it) through the bridge and checks these labels.
 `tests/web/test_web_plate_evidence.py` switches between a recorded desktop design and a
 fresh browser solve and checks the labels, the signatures and the workshop lock.
 

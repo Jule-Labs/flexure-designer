@@ -21,3 +21,11 @@
 }
 .fd-web-footer a { color: inherit; }
 .fd-web-framed .fd-web-footer { display: none; }
+/* Freeform's beam vs plate ratio: the plate side always comes from the browser mesher. */
+#plate-ratio-section .vcard-plate-head::after {
+  content: "Provisional: browser mesher, not desktop gmsh";
+  flex-basis: 100%;
+  font: 11px/1.4 system-ui, sans-serif;
+  color: #8a5a00;
+}
+#plate-ratio-section .vcard-plate-head { flex-wrap: wrap; }
