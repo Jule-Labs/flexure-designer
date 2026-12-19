@@ -46,6 +46,25 @@ The plate check refuses an outline that is too large to mesh, and stops a mesh t
 
 Meshing takes about a second. The node count sets the cost, and it grows with span and with thinner leaves more than with perimeter. In [the benchmark on issue #8](https://github.com/Jule-Labs/flexure-designer/issues/8#issuecomment-7857814797) the finer mesh of the 3253 mm aluminium layout had 27 852 nodes and took 45 s, and a 59 222-node mesh took 87 s and 951 MiB. A plate result notes each mesh that took more than half of the time limit or used more than 90% of the node or element limit. The finer meshes of the shipped examples use 71–93% of the node limit.
 
+### Design and request size limits
+
+The server refuses a design, a search or a request that is far larger than any shipped example before any work starts. The message names the count, the limit and the variable. Set the variables before `flexure-designer serve` to change a limit.
+
+| Variable | Default | Limits |
+|---|---:|---|
+| `FLEXURE_MAX_MODULES` | 100 | modules in a Freeform composition |
+| `FLEXURE_MAX_ANCHORS` | 50 | anchors in a composition |
+| `FLEXURE_MAX_CONNECTIONS` | 200 | explicit connections in a composition |
+| `FLEXURE_MAX_GROUPS` | 100 | groups in a composition |
+| `FLEXURE_MAX_MOUNTING_HOLES` | 100 | frame mounting holes in a composition |
+| `FLEXURE_MAX_SNAP_POINTS` | 32 | extra snap points, per module |
+| `FLEXURE_MAX_BOLT_HOLES` | 32 | bolt holes, per mount anchor |
+| `FLEXURE_MAX_POP_SIZE` | 500 | population size of a search run (smallest 2) |
+| `FLEXURE_MAX_N_GEN` | 200 | generations of a search run (smallest 1) |
+| `FLEXURE_MAX_REQUEST_BYTES` | 8388608 | request body, bytes (8 MiB) |
+
+The largest shipped composition has 35 modules and is a 25 KB file. The check of a composition takes longer than in proportion to its module count: copies of those 35 modules took 12 s at 35 modules, 50 s at 100 and 209 s at 140 on a development laptop. The search limits are the ranges of the search forms.
+
 ## Design around the mounting and motion interfaces
 
 Open [Design from interfaces](http://127.0.0.1:8078/builder#interfaces) to try a 15:1 reducer. From an existing sketch in **Point design**, choose **Set interface limits**. In **Freeform builder**, choose **Interfaces** to resume a brief or import canvas anchors.

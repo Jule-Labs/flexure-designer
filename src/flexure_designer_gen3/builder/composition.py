@@ -13,6 +13,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from flexure_designer_gen3 import size_limits
 from flexure_designer_gen3.builder.user_materials import load_definitions, used_materials
 
 logger = logging.getLogger(__name__)
@@ -327,7 +328,38 @@ def composition_to_dict(c: Composition) -> dict[str, Any]:
     return out
 
 
+def _check_size(d: dict[str, Any]) -> None:
+    """Refuse a composition larger than the size limits before any of it is built (#96)."""
+    limits = size_limits.current()
+
+    def items(container: dict[str, Any], key: str) -> list:
+        value = container.get(key) or []
+        if not isinstance(value, list):
+            raise ValueError(f"{key} must be a list")
+        return value
+
+    problems = [
+        limits.excess(name, len(items(d, key)), "composition has ")
+        for name, key in (("max_modules", "modules"), ("max_anchors", "anchors"),
+                          ("max_connections", "connections"), ("max_groups", "groups"),
+                          ("max_mounting_holes", "mounting_holes"))
+    ]
+    for m in items(d, "modules"):
+        if isinstance(m, dict):
+            problems.append(limits.excess(
+                "max_snap_points", len(items(m, "extra_snap_points")),
+                f"module {m.get('instance_id')!r} has "))
+    for a in items(d, "anchors"):
+        if isinstance(a, dict):
+            problems.append(limits.excess(
+                "max_bolt_holes", len(items(a, "bolt_holes")), f"anchor {a.get('id')!r} has "))
+    problems = [p for p in problems if p]
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
 def composition_from_dict(d: dict[str, Any]) -> Composition:
+    _check_size(d)
     env_d = d["envelope"]
     modules = tuple(_module_from_dict(x) for x in d.get("modules", []))
     known_ids: set[str] = {m.instance_id for m in modules}
