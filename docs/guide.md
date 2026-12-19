@@ -130,7 +130,9 @@ In Freeform, choose a technique under **Export → For**, then **Download 3MF (3
 
 The 3MF is in millimetres. It records the material name, sheet thickness and technique, but the material name does not change the print. The STL has no unit or material, so its file name gives the thickness and material, for example `flexure-3mm-petg.stl`. Neither file contains print settings. Choose walls, infill and layer height in the slicer.
 
-Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation and does not check printability. Printed parts are anisotropic and creep, and the audit models them as isotropic. Script the routes with `POST /api/builder/export/3mf?technique=…` or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
+**Download 3MF + print notes (ZIP)** holds the same 3MF and a short `PRINT.md` for the design. The notes cover orientation, the wall loops that fill each flexure, the material values the app used, suggested settings and warnings, such as a flexure under 0.8 mm or a material that is not a print material. They are calculated from the design and no print has been tested. Enter the settings in your slicer yourself.
+
+Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation and does not check printability. Printed parts are anisotropic and creep, and the audit models them as isotropic. Script the routes with `POST /api/builder/export/3mf?technique=…`, `/api/builder/export/print?technique=…` (the ZIP) or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
 
 ## Try a moving stage
 

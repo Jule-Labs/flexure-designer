@@ -3989,6 +3989,26 @@ def builder_export_3mf(body: dict, technique: str = "raw") -> Response:
     )
 
 
+@app.post("/api/builder/export/print")
+def builder_export_print(body: dict, technique: str = "raw") -> Response:
+    """Export a ZIP for 3D printing: the 3MF of ``/export/3mf`` plus ``PRINT.md``.
+
+    PRINT.md gives the orientation, wall construction, material assumptions,
+    suggested settings and warnings for this design. The 3MF inside is the
+    standard one, without slicer settings. Same refusals as the 3MF route.
+    See ``builder/print_package.py``.
+    """
+    from flexure_designer_gen3.builder.print_package import print_package_bytes
+
+    geom, thickness, material = _builder_solid_export(body, technique)
+    data = print_package_bytes(_builder_comp_from_dict(body), geom, thickness, material, technique)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="flexure-print.zip"'},
+    )
+
+
 @app.post("/api/builder/export/stl")
 def builder_export_stl(body: dict, technique: str = "raw") -> Response:
     """Export the builder composition as a binary STL (millimetres, no material).
