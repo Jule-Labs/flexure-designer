@@ -22,6 +22,7 @@ JOURNEYS = (
     ("Self-guiding plate", "/builder#detent-plate", "#det-plate[aria-pressed=true]"),
     ("Open switching & hysteresis", "/builder#cycles", "#fc-run"),
 )
+FIRST_PART = "https://github.com/Jule-Labs/flexure-designer/blob/main/docs/quickstart/first-part.md"
 
 
 def main():
@@ -38,7 +39,15 @@ def main():
         context = browser.new_context(viewport={"width": 1440, "height": 900})
         context.on("weberror", lambda error: errors.append(str(error.error)))
         page = context.new_page()
+        page.goto(base + "/")
+        first_part = page.get_by_role("link", name="Your first part")
+        expect(first_part).to_be_visible()
+        expect(first_part).to_have_attribute("href", FIRST_PART)
+        screenshot(page, "first-part-link")
+        page.get_by_role("button", name="Dismiss the quick start link").click()
+        expect(first_part).to_have_count(0)
         page.goto(base + "/studio")
+        expect(page.get_by_role("link", name="Your first part")).to_have_count(0)
         expect(page.get_by_role("dialog", name="What are you trying to make?")).to_be_hidden()
         page.goto(base + "/studio#start")
         guide = page.get_by_role("dialog", name="What are you trying to make?")
@@ -65,7 +74,7 @@ def main():
         ).to_be_visible()
         guide.get_by_role("button", name="Close design guide").click()
         expect(start).to_be_focused()
-        ratio = page.locator("[name=ratio]")
+        ratio = page.locator("#constraints [name=ratio]")
         ratio.fill("17")
         page.evaluate("flexureWorkspace.project.rename('Guide smoke')")
 

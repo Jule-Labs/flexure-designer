@@ -72,6 +72,7 @@ POINT_UNITS = {
     "material_id": "stock material",
     "process": "cutting process",
     "stock_depth_mm": "mm, fixed sheet thickness (null searches depths)",
+    "coupler_mm": "mm, locked reducer coupler width (null searches widths)",
     "width": "mm, plate width",
     "height": "mm, plate height",
     "stroke": "mm, input stroke",
@@ -98,6 +99,7 @@ SIZE_UNITS = {
     "thickness": "mm, blade or hinge thickness",
     "depth": "mm, plate depth (sheet thickness)",
     "arm": "mm, first output arm (reducers only, null for guides)",
+    "coupler": "mm, coupler width (reducers only, null for guides)",
 }
 _SUFFIX_UNITS = {"_mm": "mm", "_n": "N", "_mpa": "MPa", "_gpa": "GPa"}
 
@@ -107,7 +109,11 @@ BriefArg = Annotated[
 ]
 SizeArg = Annotated[
     dict[str, Any],
-    Field(description="A candidate size from search_point_design: thickness, depth and arm (mm)."),
+    Field(
+        description=(
+            "A candidate size from search_point_design: thickness, depth, arm and coupler (mm)."
+        )
+    ),
 ]
 
 
@@ -161,6 +167,8 @@ def _studio_validation(candidate: dict[str, Any]) -> dict[str, str]:
 def _studio_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
     out = {k: v for k, v in candidate.items() if k not in _STUDIO_BULK}
     out["size"] = {k: candidate.get(k) for k in ("thickness", "depth", "arm")}
+    if candidate.get("coupler") is not None:
+        out["size"]["coupler"] = candidate["coupler"]
     out["validation"] = _studio_validation(candidate)
     return out
 

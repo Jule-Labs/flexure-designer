@@ -11,6 +11,7 @@ from flexure_designer_gen3.builder.compound import build_compound
 from flexure_designer_gen3.builder.design_bench.oop_payload import with_plate_depth
 from flexure_designer_gen3.builder.materials import with_material
 from flexure_designer_gen3.builder.nest import nest
+from flexure_designer_gen3.builder.point_layout import default_coupler_mm
 
 _FIRST_OUTPUT_ARM_MM = 8.0
 _FIRST_HINGE_LENGTH_MM = 6.0
@@ -38,7 +39,8 @@ def _guide(span: float, reach: float, length: float, thickness: float, laser: bo
 
 
 def _reducer(
-    span: float, reach: float, length: float, thickness: float, arm: float, laser: bool
+    span: float, reach: float, length: float, thickness: float, arm: float, laser: bool,
+    coupler_t: float | None = None,
 ) -> Composition:
     if not isfinite(arm) or not 0.0 < arm < span:
         raise ValueError(
@@ -54,7 +56,7 @@ def _reducer(
         second,
         mode="chained",
         coupler_len_mm=_COUPLER_LENGTH_MM,
-        coupler_t_mm=max(thickness, 0.6) if laser else 0.4,
+        coupler_t_mm=coupler_t if coupler_t is not None else default_coupler_mm(thickness, laser),
     )
 
 
@@ -75,6 +77,7 @@ def make_layout(
     arm: float = _FIRST_OUTPUT_ARM_MM,
     laser: bool = False,
     material_id: str = "spring_steel",
+    coupler_t: float | None = None,
 ) -> Composition:
     """Build a single-material layout in an origin-based plate envelope (mm).
 
@@ -88,6 +91,8 @@ def make_layout(
     second pivot along local X, length sizes the first input arm, and reach
     sizes the last output arm. Arm sets the first output arm and trades
     length with the second input arm while preserving the interfaces.
+    ``coupler_t`` sets the reducer's coupler width. ``None`` keeps the
+    earlier rule (``default_coupler_mm``). A guide has no coupler.
 
     X travel rotates either layout 90 degrees clockwise about its mounting
     reference, so local +Y travel maps to global +X.
@@ -110,6 +115,8 @@ def make_layout(
     }.items():
         if not isfinite(value) or value <= 0.0:
             raise ValueError(f"{name.capitalize()} must be positive and finite.")
+    if coupler_t is not None and (kind == "guide" or not isfinite(coupler_t) or coupler_t <= 0.0):
+        raise ValueError("Only a reducer takes a coupler width, and it must be positive.")
 
     if kind == "guide":
         comp = _guide(span, reach, length, thickness, laser)
@@ -120,7 +127,7 @@ def make_layout(
         local_anchors = ((0.0, span / 2.0), (0.0, -span / 2.0), (0.0, 0.0), (reach, 0.0))
         label = "Fixed-port compound guide"
     else:
-        comp = _reducer(span, reach, length, thickness, arm, laser)
+        comp = _reducer(span, reach, length, thickness, arm, laser, coupler_t)
         first = next(a for a in comp.anchors if a.role == "mount")
         origin = (first.x_mm, first.y_mm)
         lever_height = _FIRST_HINGE_LENGTH_MM + _COUPLER_LENGTH_MM

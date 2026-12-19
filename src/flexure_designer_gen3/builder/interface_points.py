@@ -38,7 +38,15 @@ from flexure_designer_gen3.builder.point_layout import (
 )
 from flexure_designer_gen3.builder.render_members import render_members
 from flexure_designer_gen3.builder.stiffness_map import stiffness_map
-from flexure_designer_gen3.builder.studio import Record, Targets, _checks, _path, _rank
+from flexure_designer_gen3.builder.studio import (
+    Record,
+    Targets,
+    _checks,
+    _path,
+    _rank,
+    coupler_check,
+    coupler_choices,
+)
 from flexure_designer_gen3.builder.supports import propose_supports
 from flexure_designer_gen3.builder.synthesis import _coarse_sizes, _Section
 from flexure_designer_gen3.nonlinear_linear_solve import LinearSolveError
@@ -423,8 +431,8 @@ class _Evaluation:
         }
 
 
-def _sizes_near(size: _Section) -> Iterator[_Section]:
-    arm, t, d = size
+def _sizes_near(size: _Section, couplers: tuple[float, ...]) -> Iterator[_Section]:
+    arm, t, d, coupler = size
     for thickness, depth in (
         (0.35, 3.0),
         (0.4, 4.0),
@@ -436,12 +444,15 @@ def _sizes_near(size: _Section) -> Iterator[_Section]:
         (0.35, 8.0),
         (0.8, 8.0),
     ):
-        yield arm, thickness, depth
+        yield arm, thickness, depth, coupler
     if arm is not None:
         for factor in (0.9, 0.95, 0.98, 1.02, 1.05, 1.1):
             trial = round(arm * factor, 4)
             if 3 <= trial <= 150:
-                yield trial, t, d
+                yield trial, t, d, coupler
+        # Issue #6: size the coupler independently of the hinges.
+        for width in couplers:
+            yield arm, t, d, width
 
 
 def _distinct(results: list[_Evaluation]) -> list[_Evaluation]:
@@ -526,13 +537,15 @@ def search(req: PointBrief) -> dict:
     def screen(layout: Layout, sizes: Iterator[_Section]) -> list[_Evaluation]:
         nonlocal solved
         rows = []
-        for arm, thickness, depth in sizes:
+        for arm, thickness, depth, coupler in sizes:
             if solved >= _MAX_SOLVES:
                 break
             if thickness < _PROCESS_FLOOR_MM[req.process]:
                 continue
             depth = req.stock_depth_mm or depth
-            size = arm, thickness, depth
+            if layout.kind == "reducer" and coupler is None:
+                coupler = coupler_choices(req)[0]
+            size = arm, thickness, depth, coupler
             trial = layout.points, size
             if trial in attempted:
                 continue
@@ -545,9 +558,10 @@ def search(req: PointBrief) -> dict:
                     stroke=req.stroke,
                     laser=req.process == "laser",
                     material_id=req.material_id,
+                    coupler_t=coupler,
                 )
                 comp = replace(comp, mounting_holes=holes)
-                key = layout.points, arm, thickness
+                key = layout.points, arm, thickness, coupler
                 if key not in geometries:
                     geometries[key] = None
                     geometries[key] = _usable_outline(comp, envelope, obstacles, req.process)
@@ -569,6 +583,8 @@ def search(req: PointBrief) -> dict:
                 for check in checks:
                     if check["source"] == "Beam at stroke":
                         check["source"] = "Freeform linear beam"
+                if coupler is not None:
+                    checks.append(coupler_check(coupler, req.process))
                 metrics = {
                     "travel_mm": motion["travel_mm"],
                     "output_sign": motion["output_sign"],
@@ -604,7 +620,7 @@ def search(req: PointBrief) -> dict:
             break
 
     for best in sorted(leaders, key=lambda row: row.rank)[:4]:
-        screen(best.layout, _sizes_near(best.size))
+        screen(best.layout, _sizes_near(best.size, coupler_choices(req)))
 
     candidates = [row.result() for row in _distinct(evaluated)]
     if not candidates:

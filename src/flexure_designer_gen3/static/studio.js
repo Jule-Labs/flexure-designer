@@ -8,7 +8,10 @@ const materials = {
   sae1008_hr: {label: "SAE 1008 hot-rolled sheet", yieldMPa: 250},
 };
 const processes = {wire_edm: "Wire EDM", laser: "Laser cutting"};
-const stockDefaults = {material_id: "spring_steel", process: "wire_edm", stock_depth_mm: null};
+const stockDefaults = {material_id: "spring_steel", process: "wire_edm", stock_depth_mm: null, coupler_mm: null};
+// The parts of a candidate that size it. A missing coupler restores the earlier fixed width.
+const sizeOf = (size) => ({thickness: size.thickness, depth: size.depth, arm: size.arm ?? null,
+  coupler: size.coupler ?? null});
 const stockLabel = spec => materials[spec.material_id].label + " · " + processes[spec.process];
 const guide = {
   ...stockDefaults,
@@ -170,9 +173,21 @@ function stockFields(spec) {
     {min: 1, max: 15, placeholder: "Auto"});
   depth.querySelector("input").required = false;
   const laser = spec.process === "laser";
+  const rows = [];
+  if (spec.kind !== "guide") {
+    // Issue #6: the search sizes the reducer's coupler. A value locks it.
+    const coupler = numberField("coupler_mm", "Coupler width", "mm", spec.coupler_mm,
+      {min: 0.2, max: 2, placeholder: "Auto"},
+      "Leave on Auto to let the search choose the coupler width. Enter a width to lock it.");
+    const input = coupler.querySelector("input");
+    input.required = false;
+    input.disabled = spec.ratio === 1;
+    rows.push(pair(coupler));
+  }
   return group("Stock & process",
     choice("material_id", "Material", materials),
     pair(choice("process", "Cutting process", processes), depth),
+    ...rows,
     make("small", {class: "stock-note"}, laser ?
       "Assumed 0.6 mm minimum web and slot. Review with your cutter. No kerf compensation." :
       "0.35 mm minimum web and slot. Nominal outline."));
@@ -481,6 +496,15 @@ form.addEventListener("input", (event) => {
     spec[collection][index][field] = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : null;
   } else if (input.name) {
     spec[input.name] = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : null;
+    const coupler = form.elements.namedItem("coupler_mm");
+    if (input.name === "ratio" && coupler) {
+      // A 1:1 point design is a guide, which has no coupler.
+      coupler.disabled = spec.ratio === 1;
+      if (spec.ratio === 1) {
+        spec.coupler_mm = null;
+        coupler.value = "";
+      }
+    }
     if (input.name === "width" || input.name === "height") {
       const coordinate = input.name === "width" ? "x" : "y";
       spec.holes.forEach((_, index) => {
@@ -626,7 +650,7 @@ async function search(mode) {
   const {kind: mechanism, points, ...constraints} = spec;
   const payload = mode === "design" ? constraints : mode === "optimize" ?
     {...constraints, input: points.input, output: points.output} : mode === "restore" ?
-      {spec, thickness: state.restoreSize.thickness, depth: state.restoreSize.depth, arm: state.restoreSize.arm ?? null} : spec;
+      {spec, ...sizeOf(state.restoreSize)} : spec;
   const autotune = mode === "optimize" || mode === "design";
   if (mode === "restore") state.restoreSize = null;
   state.message = "";
@@ -678,8 +702,7 @@ async function search(mode) {
 
 function candidatePayload(candidate, state = session()) {
   const spec = candidate.points ? {...state.evaluatedSpec, points: candidate.points} : state.evaluatedSpec;
-  return {spec, thickness: candidate.thickness, depth: candidate.depth,
-    arm: candidate.arm ?? null};
+  return {spec, ...sizeOf(candidate)};
 }
 
 function applyCandidatePoints(state, candidate) {
@@ -751,7 +774,7 @@ function downloadJSON(object, filename) {
 id("save-button").addEventListener("click", () => {
   if (!validateForm()) return;
   const selected = !isDirty() && currentCandidate();
-  const size = selected ? {depth:selected.depth, thickness:selected.thickness, arm:selected.arm} : null;
+  const size = selected ? sizeOf(selected) : null;
   downloadJSON({format: "flexure-designer-studio", version: 1, spec: session().draft, size},
     "flexure-" + kind + "-project.json");
   announce("Point design brief saved.");
@@ -777,7 +800,7 @@ function readSpec(project, allowDraft = false) {
     }
     if (key === "material_id" && Object.hasOwn(materials, spec[key])) clean[key] = spec[key];
     else if (key === "process" && Object.hasOwn(processes, spec[key])) clean[key] = spec[key];
-    else if (key === "stock_depth_mm" && (spec[key] === null || Number.isFinite(spec[key]))) clean[key] = spec[key];
+    else if ((key === "stock_depth_mm" || key === "coupler_mm") && (spec[key] === null || Number.isFinite(spec[key]))) clean[key] = spec[key];
     else if (optional.includes(key) && (spec[key] === null || Number.isFinite(spec[key]))) clean[key] = spec[key];
     else if (Number.isFinite(value) && (Number.isFinite(spec[key]) || allowDraft && spec[key] === null)) clean[key] = spec[key];
     else if (key === "axis" && ["x", "y"].includes(spec.axis)) clean.axis = spec.axis;
@@ -836,7 +859,7 @@ function capturePointProject() {
 
 function validPointSize(size) {
   return size && [size.thickness, size.depth].every(value => Number.isFinite(value) && value > 0) &&
-    (size.arm == null || Number.isFinite(size.arm) && size.arm > 0);
+    [size.arm, size.coupler].every(value => value == null || Number.isFinite(value) && value > 0);
 }
 
 function readPointRecord(record) {
@@ -873,8 +896,8 @@ function readPointSession(name, saved) {
     const savedRecord = candidate.savedRecord && (candidate.historical || !candidate.verified) ?
       readPointRecord(candidate.savedRecord) : record;
     const points = candidate.points == null ? undefined : readSpec({...evaluatedSpec, points: candidate.points}).points;
-    const {anchors, thickness, depth, arm, layout, footprint_mm2} = candidate;
-    return {...record, anchors, thickness, depth, arm, points, layout, footprint_mm2, savedRecord,
+    const {anchors, thickness, depth, arm, coupler, layout, footprint_mm2} = candidate;
+    return {...record, anchors, thickness, depth, arm, coupler, points, layout, footprint_mm2, savedRecord,
       historical: true, verified: false, status: "incomplete", scorecard: null};
   });
   const state = {...newSession(draft), evaluatedSpec, candidates: variants, selected, supportMode, tool, placingBoth};
@@ -967,8 +990,7 @@ id("load-file").addEventListener("change", async (event) => {
     old.searchRequest?.abort();
     old.verifyRequest?.abort();
     sessions[spec.kind] = newSession(spec);
-    if (Number.isFinite(project.size?.thickness) && Number.isFinite(project.size?.depth) &&
-        (project.size.arm == null || Number.isFinite(project.size.arm))) {
+    if (validPointSize(project.size)) {
       sessions[spec.kind].restoreSize = project.size;
     }
     if (spec.kind === kind) renderForm();
@@ -1413,6 +1435,8 @@ function renderAlternatives() {
   const dimensions = [state.evaluatedSpec.ratio === 1 ? "Blade (mm)" : "Hinge (mm)", "Depth (mm)"];
   const hasArm = state.candidates.some(candidate => candidate.arm != null);
   if (hasArm) dimensions.push("First output arm (mm)");
+  const hasCoupler = state.candidates.some(candidate => candidate.coupler != null);
+  if (hasCoupler) dimensions.push("Coupler (mm)");
   const hasFootprint = state.candidates.some(candidate => Number.isFinite(candidate.footprint_mm2));
   if (hasFootprint) dimensions.push("Footprint (mm²)");
   const metricHeadings = ["Ratio", "Force (N)", "Cross-axis (×)", "Out-of-plane (×)", "Drift (%)", "Stress (MPa)"];
@@ -1425,6 +1449,7 @@ function renderAlternatives() {
       "data-index": index}, "Design " + (index + 1));
     const numbers = [candidate.thickness, candidate.depth];
     if (hasArm) numbers.push(candidate.arm);
+    if (hasCoupler) numbers.push(candidate.coupler);
     if (hasFootprint) numbers.push(candidate.footprint_mm2);
     for (const key of ["ratio", "force", "cross", "z", "drift", "stress"]) {
       numbers.push(checkByKey(candidate, key)?.value);

@@ -2,7 +2,9 @@
 
 Design a mechanism from mounting and motion points, search for a stage with a full moving face, or assemble individual flexures in the Freeform builder. Point design supports verified plate export. Moving stage supports plate comparisons and nominal wire EDM drawings for review.
 
-See the [quickstart](../README.md) to install and start the local server. Example links below open in the running app.
+See the [README](../README.md#run-locally) to install and start the local server. Example links below open in the running app.
+
+New here? Start with the [quick starts](quickstart/README.md): [what a flexure is](quickstart/what-is-a-flexure.md), [your first part](quickstart/first-part.md) and [reading the checks](quickstart/reading-the-checks.md). The [glossary](glossary.md) defines the terms used below.
 
 - [Three-position indexer](#a-first-design-in-a-few-minutes)
 - [Mounting and motion interfaces](#design-around-the-mounting-and-motion-interfaces)
@@ -106,7 +108,13 @@ See [CSV examples, checks and limitations](experiments/2026-12-14-switching-cycl
 
 ### Inspect an unguided toggle
 
-[Open the legacy toggle](http://127.0.0.1:8078/builder#bistable) and toggle **2nd equilibrium**. The apex can rotate here. The default second equilibrium at 6.12 mm is unstable. To change the span or rise, open **Generate** and choose **Bistable** under **Synthesize from a goal**. See the [two-rise comparison](experiments/2026-12-14-bistable-equilibria.md) for the distinction between a peak and an unloaded position.
+[Open the legacy toggle](http://127.0.0.1:8078/builder#bistable) and toggle **2nd equilibrium**. The apex can rotate here. The default second equilibrium at 6.12 mm is unstable. To change the span or rise, open **Generate** and choose **Bistable** under **Synthesize from a goal**. See the [two-rise comparison](experiments/2026-12-14-bistable-equilibria.md) for the distinction between a peak and an unloaded position. For a script, `verify_bistable` and `/api/builder/bistable_states` also give the peak beam stress along the snap (`max_path_stress_mpa`) and the displacement where it occurs, which is usually between the two unloaded positions. `trace_end` and `traced_u_mm` name the same end: the second unloaded position when the trace reached it, otherwise the last solved state. After the second position the solver runs on to its step budget; `solver_end_u_mm` and `solver_steps` give that extent. If `trace_end` is `step_budget`, the trace stopped before a second unloaded position. Raise `max_arc_steps` (`?max_arc_steps=600` on the route). The stress has no concentration factor at the blade roots.
+
+### Trace the force against the input
+
+In Freeform, run **Validate**, then choose **Trace curve** under **FORCE · DISPLACEMENT** in the result card. The trace gives the input force at each step up to the declared stroke of the input anchor that the audit drives, or 1 mm when none is set. With several inputs, the card names the driven one; the others are left free. The output is unloaded. It uses the audit's beam model, mounts, pivots and material. An arc-length solver follows the path past a force maximum, so a snap, a flat-force band or a falling force shows up. **+** drives the input in the direction the audit uses, and **−** drives it the other way, for example towards a snap. The card shows a plot and a table and offers a CSV download. Script it with `POST /api/builder/force_curve` and `{"composition": …, "direction": 1, "n_points": 40}`.
+
+Each trace runs twice, the second time at half the step. The card warns if the peak force changes by more than 1 %, and reports the check as inconclusive if the half-step trace stops or ends before the peak. Near a force maximum the path can branch, and a coarse step can follow the other branch at both step sizes. On the [plywood switch](../examples/plywood-bistable-switch-3mm.flexure.json), driven down over 8 mm, 80 points give the 35.79 N peak and the 7.15 mm zero-force crossing that its check script reports. At 16 points both steps follow a branch with a 37.02 N peak. When the force falls, retrace with more points and compare. A zero-force point is a crossing, not a confirmed stable state. The trace models no contact, friction, hysteresis or plate effects.
 
 ## Tune an edited design
 
@@ -115,6 +123,14 @@ See [CSV examples, checks and limitations](experiments/2026-12-14-switching-cycl
 For your own design, choose **Edit in Freeform** or **Edit slotted links in Freeform**, then **Tune flexures**. The linked search accepts changes to blade thickness and keeps your original requirements. **Guide search with plate analysis** checks the original and up to two alternatives. With this off, **Verify plate** checks the quick proposal. **Download DXF** exports the checked nominal outline.
 
 For a hand-built design or changes beyond thickness, choose **Freeform beams**. Provide mounts, one input and one output. This mode adjusts guided blades and notch hinges and uses a linear point-output estimate. **Refine** remains a separate geometry optimizer. [Read about the two models, results and limitations](experiments/2026-12-14-freeform-tuning.md).
+
+## Export a Freeform design for 3D printing
+
+In Freeform, choose a technique under **Export → For**, then **Download 3MF (3D print)** or **Download STL**. The file holds the same outline as the DXF of that technique, extruded to the sheet thickness. The outline lies in XY and the thickness runs along +Z, so each blade prints as a vertical wall that bends about Z. Each separate part becomes its own object.
+
+The 3MF is in millimetres. It records the material name, sheet thickness and technique, but the material name does not change the print. The STL has no unit or material, so its file name gives the thickness and material, for example `flexure-3mm-petg.stl`. Neither file contains print settings. Choose walls, infill and layer height in the slicer.
+
+Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation and does not check printability. Printed parts are anisotropic and creep, and the audit models them as isotropic. Script the routes with `POST /api/builder/export/3mf?technique=…` or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
 
 ## Try a moving stage
 
@@ -155,6 +171,8 @@ Try **Internal piezo** to model an expanding and contracting stack between two s
 Open the [3 mm aluminum guide](http://127.0.0.1:8078/studio?example=aluminum) or load its [saved brief](../examples/guide-6061-laser.flexure.json). **Stock & process** selects spring steel, 6061-T6 aluminum, annealed 304 stainless or SAE 1008 hot-rolled sheet, wire EDM or laser cutting, and an optional fixed sheet thickness. The 304 and 1008 entries record the status (measured, published or estimated), source and test conditions of each property. Results note when the fatigue value is an estimate (304: 0.35 × minimum tensile strength) or test data valid only for its tested lives (1008: up to 8.2 × 10⁵ cycles). Point design does not check fatigue. Clear the thickness to search available depths. Older briefs default to steel and wire EDM. When changing materials, review the stress limit under **Performance limits**.
 
 Laser cutting uses an assumed 0.6 mm minimum web and slot. The outline has no kerf compensation. See the [steel comparison, width coupon and measurement protocol](experiments/2026-12-17-guide-stock.md).
+
+For a reducer, **Coupler width** under **Stock & process** sets the blade that links the two levers. Leave it on Auto and the search tries 0.4, 0.5, 0.6, 0.8 and 1.0 mm, skipping widths below the process minimum. Enter a width to lock it. The results table shows the coupler width of each design, and the checks compare it with the process minimum. A wider coupler adds stiffness in the plane faster than out of the plane, so it can raise the input force and lower the Z / Y stiffness ratio. A design saved before this option restores with its earlier coupler: 0.4 mm for wire EDM, and the hinge thickness but at least 0.6 mm for laser cutting.
 
 Open [Point design](http://127.0.0.1:8078/studio), or compare the compact [folded 10:1](http://127.0.0.1:8078/studio?example=folded10) and [folded 15:1](http://127.0.0.1:8078/studio?example=folded15) presets with the [straight 10:1](http://127.0.0.1:8078/studio?example=10to1) and [straight 15:1](http://127.0.0.1:8078/studio?example=15to1) references.
 
@@ -234,7 +252,7 @@ The guide and its Model limits are also available as the resources `flexure://do
 
 ## Model limits
 
-- A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth and the internal lever split. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.
+- A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth, the internal lever split and a reducer's coupler width. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.
 - A 15:1 reduction means 15 units of input for one unit of output in the same direction. Drift is lateral displacement divided by output travel. Stiffness is measured at the output with the drive free. Cross-axis and Z limits use multiples of travel-axis stiffness. Optional absolute limits use N/mm. Z stiffness comes from a 3D beam estimate.
 - Ground markers identify clamped regions. Bolt holes change the plate geometry. The model does not simulate bolt contact, preload or fixture compliance. The solver checks a positive input stroke, with no external payload. Motion playback interpolates the linear beam solution.
 - Verification compares nonlinear beam results at stroke with small-displacement, in-plane finite element analysis of the slotted plate. Stress is a corrected beam estimate. The actuator load uses the more demanding of the beam prediction and a plate-stiffness correction. Results are uncalibrated against physical parts. Export supplies cut outlines. Process planning, tolerances, material condition and service-life qualification remain separate.

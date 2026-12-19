@@ -2,8 +2,8 @@
 
 Both exporters emit the same monolithic 2D cut outline (the boolean union of
 all module outline polygons, minus holes). DXF is for CAD/CAM/wire-EDM; SVG is
-for browser viewing, sharing, and laser cutters. A 3D-printing slicer can
-import either and extrude it in Z, so no separate STL export is needed.
+for browser viewing, sharing, and laser cutters. The same outline extruded to
+the sheet thickness is exported as 3MF or STL by ``export_3mf.py``.
 
 Public API:
     composition_outline(comp) -> shapely.geometry.base.BaseGeometry
