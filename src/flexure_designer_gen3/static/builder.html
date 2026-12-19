@@ -2818,6 +2818,16 @@
         <span class="env-unit">mm</span>
       </div>
     </div>
+    <!-- Material of the flexures, including user-supplied materials (issue #45) -->
+    <div class="envelope-row">
+      <label for="material-select">Material</label>
+      <div class="env-inputs">
+        <select id="material-select" style="width:auto;min-width:0;max-width:100%;"></select>
+        <button type="button" class="rq-mini" id="material-edit" hidden title="Copy this definition into the form. Changed values make a new material.">Edit…</button>
+        <button type="button" class="rq-mini" id="material-new">Define…</button>
+      </div>
+    </div>
+    <p class="palette-hint" id="material-summary"></p>
 
     <div id="example-description" style="display:none;background:var(--accent-subtle);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:8px 10px;font-size:11px;color:var(--text-primary);line-height:1.55;margin-bottom:8px;"></div>
 
@@ -3059,6 +3069,30 @@
   </div>
 </div>
 
+<dialog id="user-material-dialog" class="project-dialog" aria-labelledby="user-material-title">
+  <form id="user-material-form">
+    <h2 id="user-material-title">Define a material</h2>
+    <p>Give each value its status and source. Leave a value empty if you do not know it. The results that need it are then unavailable. The model is isotropic: for wood, this suits only webs along the face grain, in the plane of the sheet.</p>
+    <div class="project-row">
+      <input name="name" required maxlength="80" placeholder="Name" aria-label="Material name">
+      <input name="stock" maxlength="500" placeholder="Grade, plies or condition" aria-label="Grade, plies or condition">
+    </div>
+    <div class="project-row">
+      <span>Values are for sheet from</span>
+      <input name="thickness_low" type="number" step="any" min="0" aria-label="Smallest sheet thickness in mm" style="width:80px">
+      <span>to</span>
+      <input name="thickness_high" type="number" step="any" min="0" aria-label="Largest sheet thickness in mm" style="width:80px">
+      <span>mm</span>
+    </div>
+    <div id="user-material-rows"></div>
+    <p><input name="note" maxlength="500" placeholder="Note" aria-label="Note" style="width:100%"></p>
+    <p id="user-material-error" role="alert" style="color:var(--error)"></p>
+    <div class="project-row">
+      <button type="submit" class="primary">Use this material</button>
+      <button type="button" id="user-material-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
 <script src="/static/stage-reference.js"></script>
 <script src="/static/freeform-tune.js"></script>
 <script src="/static/interface-editor.js"></script>
@@ -3069,6 +3103,7 @@
 <script src="/static/force-pivot.js"></script>
 <script src="/static/force-design.js"></script>
 <script src="/static/freeform-project.js"></script>
+<script src="/static/freeform-material.js"></script>
 <script src="/static/piezo-slider.js"></script>
 <script>
 // ============================================================================
@@ -3396,6 +3431,7 @@ let handleState = null;
 // Init
 // ============================================================================
 async function init() {
+  await freeformMaterial.init();
   await loadCatalog();
   await loadExamples();
   loadArchitectures();
@@ -3584,6 +3620,7 @@ async function loadArchitecture(name) {
     state.composition.connections = comp.connections || [];
     state.composition.groups = comp.groups || [];
     state.composition.mounting_holes = comp.mounting_holes || [];
+    freeformMaterial.adopt(state.composition, comp);
     state.composition.label = comp.label || name;
     state.composition.snap_tolerance_mm = comp.snap_tolerance_mm != null ? comp.snap_tolerance_mm : 0.5;
     state.composition.input_stroke_tolerance_frac = comp.input_stroke_tolerance_frac != null
@@ -4003,6 +4040,7 @@ async function onExampleSelect(exampleId) {
     state.composition.connections = comp.connections || [];
     state.composition.groups = comp.groups || [];
     state.composition.mounting_holes = comp.mounting_holes || [];
+    freeformMaterial.adopt(state.composition, comp);
     state.composition.label = comp.label || "";
     state.composition.snap_tolerance_mm = comp.snap_tolerance_mm != null
       ? comp.snap_tolerance_mm : 0.5;
@@ -4398,6 +4436,7 @@ function placeModule(catalogEntry) {
   // Default parameters from the catalog entry.
   const params = {};
   for (const p of catalogEntry.parameters) params[p.name] = p.default;
+  freeformMaterial.inherit(catalogEntry.id, params, state.composition.modules);
   const inst = {
     instance_id: id,
     module_id: catalogEntry.id,
@@ -7319,6 +7358,7 @@ function _clearHud() {
 function renderRightPane() {
   // Phase B: Update the left-panel module tree.
   _renderModuleTree();
+  freeformMaterial.refresh();
 
   // Item 6 + 5: placed modules list using _renderPlacedList helper.
   _renderPlacedList();
@@ -7677,8 +7717,10 @@ async function runRequirements() {
       const y = tolR.yield_frac * 100;
       addRow("Batch yield", y.toFixed(0) + "% (≥ " + t.min_yield_pct + "%)", y >= t.min_yield_pct);
       const st = tolR.nominal && tolR.nominal.stress_mpa;
-      addRow("Max stress", (st != null ? st.toFixed(0) : "—") + " MPa (≤ " + t.max_stress_mpa + ")",
-             st != null ? (st <= t.max_stress_mpa) : null);
+      // The server lowers the target to a user-supplied material's strength (issue #45).
+      const maxStress = tolR.spec?.max_stress_mpa ?? t.max_stress_mpa;
+      addRow("Max stress", (st != null ? st.toFixed(0) : "—") + " MPa (≤ " + Number(maxStress.toPrecision(4)) + ")",
+             st != null ? (st <= maxStress) : null);
       if (tolR.nominal && tolR.nominal.ratio != null) addRow("Ratio", tolR.nominal.ratio.toFixed(3), null, false);
     } else { addRow("Batch yield", (tolR && tolR.note) || "unavailable", null); }
     // dynamics/fatigue (#3)
@@ -7688,7 +7730,8 @@ async function runRequirements() {
       const f = dynR.fatigue || {};
       const life = f.infinite ? "∞" : (f.cycles != null ? f.cycles.toExponential(1) : "—");
       const fpass = f.infinite ? true : (f.cycles != null ? f.cycles >= t.min_fatigue_cycles : null);
-      addRow("Fatigue life", life + " cycles (≥ " + t.min_fatigue_cycles.toExponential(0) + ")", fpass);
+      const target = " (≥ " + t.min_fatigue_cycles.toExponential(0) + ")";
+      addRow("Fatigue life", dynR.user_materials?.length ? "unavailable" + target : life + " cycles" + target, fpass);
     } else { addRow("Resonance / fatigue", (dynR && dynR.note) || "unavailable", null); }
 
     // verdict: MEETS only if every TARGETED requirement was assessed AND passed.
@@ -7712,7 +7755,9 @@ async function runRequirements() {
           + '<span class="rq-name">' + r.name + '</span><span class="rq-val">' + r.val + "</span></div>";
       }).join("")
       + '<div class="rq-export"><button class="rq-mini" onclick="exportRequirementsReport()">Export report ↗</button></div>'
-      + '<div class="rb-note">linear-regime + standard-steel S-N estimates — not a validated sign-off</div>';
+      + (dynR?.user_materials?.length
+        ? '<div class="rb-note">linear-regime estimates with user-supplied material values. No fatigue-life estimate. Not a validated sign-off</div>'
+        : '<div class="rb-note">linear-regime + standard-steel S-N estimates — not a validated sign-off</div>');
   } catch (e) {
     if (myEpoch === _requirementsEpoch) out.innerHTML = '<span class="rb-note">error: ' + e + "</span>";
   } finally {
@@ -7730,6 +7775,7 @@ function exportRequirementsReport() {
     return "<tr><td>" + esc(r.name) + "</td><td>" + esc(r.val) + '</td><td style="color:' + col + ';font-weight:700">' + m + "</td></tr>";
   }).join("");
   const t = R.targets;
+  const userMaterials = R.dynamics?.user_materials || [];
   const html = "<!doctype html><html><head><meta charset='utf-8'><title>Flexure requirements report — "
     + esc(R.label) + "</title><style>body{font:13px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;color:#1a1a1a;max-width:720px;margin:32px auto;padding:0 16px}"
     + "h1{font-size:20px;margin:0 0 2px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#666;margin:22px 0 6px;border-bottom:1px solid #ddd;padding-bottom:3px}"
@@ -7748,8 +7794,11 @@ function exportRequirementsReport() {
     + "<tr><td>Min fatigue life</td><td>" + Number(t.min_fatigue_cycles).toExponential(0) + " cycles</td></tr>"
     + "<tr><td>Max stress</td><td>" + t.max_stress_mpa + " MPa</td></tr>"
     + "<tr><td>Min batch yield</td><td>" + t.min_yield_pct + " %</td></tr></table>"
-    + "<div class='caveat'><b>Fidelity:</b> beam / linear-regime physics + a standard-steel S-N fatigue estimate "
-    + "(not measured for the actual material or surface finish). This is an engineering screen, "
+    + (userMaterials.length ? "<h2>Material</h2>" + freeformMaterial.resultHtml(userMaterials) : "")
+    + "<div class='caveat'><b>Fidelity:</b> beam / linear-regime physics "
+    + (userMaterials.length ? "with user-supplied material values, which were not checked. No fatigue life is estimated. "
+      : "+ a standard-steel S-N fatigue estimate (not measured for the actual material or surface finish). ")
+    + "This is an engineering screen, "
     + "NOT a validated sign-off — confirm critical designs with high-fidelity FEA and a measured prototype.</div>"
     + "<div class='muted' style='margin-top:14px'>Generated by Flexure Designer.</div></body></html>";
   const w = window.open("", "_blank");
@@ -8308,7 +8357,7 @@ function _resolveValidationStatus(audit, precision) {
     const tier = audit.audit_tier || "coupled FE";
     return {
       statusKey: "verified",
-      methodLabel: `· ${tier}`,
+      methodLabel: `· ${tier}` + (audit.user_materials?.length ? " · user-supplied material" : ""),
       noteText: "",
       notePrecision: false,
     };
@@ -8329,6 +8378,16 @@ function _resolveValidationStatus(audit, precision) {
       statusKey: "invalid",
       methodLabel: "· coupled FE failed",
       noteText: reason,
+      notePrecision: false,
+    };
+  }
+
+  // Issue #45: the coupled solve ran, but a user-supplied material has no strength value.
+  if (badge === "preview-valid" && audit.coupled_converged && audit.stress_ceiling_mpa == null) {
+    return {
+      statusKey: "unchecked",
+      methodLabel: "· strength not checked",
+      noteText: "Motion, force and stress were solved. The user-supplied material has no yield stress or strain limit, so the design cannot be verified. Manufacturability was not checked.",
       notePrecision: false,
     };
   }
@@ -8627,22 +8686,23 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
       // audit.coupled_stroke_matched is true). Falls back to the legacy max(b, a) field.
       const stress = audit.max_sum_stress_mpa != null ? audit.max_sum_stress_mpa : audit.max_combined_stress_mpa;
       const ceiling = audit.stress_ceiling_mpa;
+      const limitWord = audit.user_materials?.length ? "user limit" : "yield";
       if (stress != null) {
         let judgeHtml = "";
         let rowClass = "";
         if (ceiling != null) {
           const pct = stress / ceiling;
           if (pct > 1.0) {
-            judgeHtml = `<span class="vj-err">✕ &gt;${Math.round(ceiling)} yield</span>`;
+            judgeHtml = `<span class="vj-err">✕ &gt;${Math.round(ceiling)} ${limitWord}</span>`;
             rowClass = "vm-err";
           } else if (pct > 0.8) {
-            judgeHtml = `<span class="vj-warn">△ &lt;${Math.round(ceiling)} yield</span>`;
+            judgeHtml = `<span class="vj-warn">△ &lt;${Math.round(ceiling)} ${limitWord}</span>`;
             rowClass = "vm-warn";
           } else {
-            judgeHtml = `<span class="vj-ok">✓ &lt;${Math.round(ceiling)} yield</span>`;
+            judgeHtml = `<span class="vj-ok">✓ &lt;${Math.round(ceiling)} ${limitWord}</span>`;
           }
         } else {
-          judgeHtml = `<span class="vj-neutral">—</span>`;
+          judgeHtml = `<span class="vj-neutral">${audit.user_materials?.length ? "not checked" : "—"}</span>`;
         }
         html += _vcMetric("MAX STRESS",
           `${Math.round(stress)}<span class="un">MPa</span>`,
@@ -8806,6 +8866,12 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
       html += `<span class="vcoup-hint">COUPLING — single input; add a 2nd input anchor to enable cross-coupling display.</span>`;
       html += `</div>`;
     }
+  }
+
+  // === User-supplied materials with their sources (issue #45) ===
+  if (hasAuditData && audit.user_materials?.length) {
+    html += `<details class="vcard-details-toggle"><summary>▸ User-supplied material</summary>` +
+      `<div class="vcard-details-body">${freeformMaterial.resultHtml(audit.user_materials)}</div></details>`;
   }
 
   // === Manufacturability gate (rendered-geometry validity) ===
@@ -9600,7 +9666,7 @@ function renderForceFeelFrame() {
   if (info) {
     info.hidden = false;
     const frac = samp.max_bend_mpa / (d.yield_mpa || 1500);
-    const tint = frac >= 1 ? "#e23b3b" : (frac >= 0.66 ? "#e0a000" : "#3abf6f");
+    const tint = d.yield_mpa == null ? "#8a8f98" : frac >= 1 ? "#e23b3b" : (frac >= 0.66 ? "#e0a000" : "#3abf6f");
     info.innerHTML = "drive " + samp.force_n.toFixed(0) + " N · avg bend "
       + samp.avg_bend_mpa.toFixed(0) + " MPa <span style=\"color:" + tint + "\">●</span>";
   }
@@ -9893,8 +9959,13 @@ function buildStressLayer() {
   }
 
   const stressRef = state.feRef.data.stress_ref || {};
+  if (stressRef.user_supplied && stressRef.yield_mpa == null) {
+    // Issue #45: no strength was given, so there is no fraction to colour by.
+    _updateStressLegend({ yieldMpa: null });
+    return;
+  }
   const yieldMpa  = stressRef.yield_mpa   || 1500.0;
-  const fatigueMpa = stressRef.fatigue_50pct_mpa || (yieldMpa * 0.5);
+  const fatigueMpa = stressRef.user_supplied ? null : stressRef.fatigue_50pct_mpa || (yieldMpa * 0.5);
 
   _updateStressLegend({ yieldMpa, fatigueMpa });
 
@@ -9951,6 +10022,7 @@ function updateStressLayer(factor) {
   if (!elements || !elements.length) return;
 
   const stressRef = state.feRef.data.stress_ref || {};
+  if (stressRef.user_supplied && stressRef.yield_mpa == null) return;
   const yieldMpa = stressRef.yield_mpa || 1500.0;
   const s0 = state.feRef.stroke;
 
@@ -10001,10 +10073,12 @@ function _updateStressLegend(info) {
   }
   legendEl.hidden = false;
   const yieldLabel = document.getElementById("stress-legend-yield");
-  if (yieldLabel) yieldLabel.textContent = `yield ${Math.round(info.yieldMpa)} MPa`;
+  if (yieldLabel) yieldLabel.textContent = info.yieldMpa == null
+    ? "no strength given" : `yield ${Math.round(info.yieldMpa)} MPa`;
   // Position the fatigue tick as a percentage of the bar.
   const tick = document.getElementById("stress-legend-tick");
-  if (tick) {
+  if (tick) tick.hidden = info.fatigueMpa == null;
+  if (tick && info.fatigueMpa != null) {
     const pct = (info.yieldMpa > 0) ? (info.fatigueMpa / info.yieldMpa * 100) : 50;
     tick.style.left = pct.toFixed(1) + "%";
     tick.setAttribute("data-label", `${Math.round(info.fatigueMpa)} MPa`);
@@ -10452,6 +10526,7 @@ function placeLeverTemplate() {
     if (leverCat) {
       const params = {};
       for (const p of leverCat.parameters) params[p.name] = p.default;
+      freeformMaterial.inherit("lever", params, state.composition.modules);
       const inst = { instance_id: `lever_${nextInstanceCounter++}`, module_id: "lever",
         x_mm: cx - 30, y_mm: cy - 20, rotation_deg: 0, parameters: params,
         sign_flip: false, label: null, extra_snap_points: [] };
@@ -10488,6 +10563,7 @@ function placeLeverTemplate() {
   //    island port_s local pos = (0, -height/2) = (0,-2); world = (cx, cy-2).
   const notchParams = {};
   for (const p of notchCat.parameters) notchParams[p.name] = p.default;
+  freeformMaterial.inherit("notch_hinge", notchParams, state.composition.modules);
   const notchId = `notch_hinge_${nextInstanceCounter++}`;
   const notchX = cx;                  // port_a world x
   const notchY = cy - 2;             // port_a world y = island port_s y
@@ -11633,6 +11709,7 @@ function _loadCompositionIntoState(comp, {stageEdit = false, preserveProject = f
   state.composition.connections    = comp.connections    || [];
   state.composition.groups         = comp.groups         || [];
   state.composition.mounting_holes = comp.mounting_holes || [];
+  freeformMaterial.adopt(state.composition, comp);
   state.composition.label          = comp.label          || "";
   state.composition.snap_tolerance_mm =
     comp.snap_tolerance_mm != null ? comp.snap_tolerance_mm : 0.5;

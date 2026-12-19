@@ -23,7 +23,7 @@ import scipy.linalg
 
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.materials import (
-    density_for_composition, dominant_material, material_props,
+    dominant_material, material_props, modal_density, uses_user_material,
 )
 from flexure_designer_gen3.builder.out_of_plane import composition_out_of_plane_report
 from flexure_designer_gen3.nonlinear import CorotationalBeamElement, NonlinearModel
@@ -403,7 +403,15 @@ def _resolve_nu(comp: Any) -> float:
     isn't registered in the materials registry (or any other lookup error),
     since this is a modelling-fidelity input, not something that should
     crash a fail-soft verifier.
+
+    Raises ValueError if a user-supplied material has no Poisson's ratio
+    (issue #45). The torsional stiffness then has no basis.
     """
+    if uses_user_material(comp):
+        nu = material_props(dominant_material(comp)).nu
+        if nu is None:
+            raise ValueError("no Poisson's ratio was given for the user-supplied material")
+        return float(nu)
     try:
         return float(material_props(dominant_material(comp)).nu)
     except Exception:  # noqa: BLE001 -- fail-soft: unknown material -> spring-steel nu
@@ -474,7 +482,7 @@ def verify_out_of_plane(
     try:
         density_kg_m3_used = (
             float(density_kg_m3) if density_kg_m3 is not None
-            else float(density_for_composition(comp))
+            else modal_density(comp, default=None)
         )
         nu_used = _resolve_nu(comp)
         lo = lower_composition_to_model(comp)
@@ -530,9 +538,13 @@ def verify_out_of_plane(
         ry = u_my[dm_my[out_node] + 4]
         tilt_k = float(1.0 / abs(ry))
 
-        oop_min_hz, oop_modes, modal_note = _oop_modes(
-            model, fixed3d, out_node, payload_kg, density_kg_m3_used, nu_used,
-        )
+        if density_kg_m3_used is None:
+            oop_min_hz, oop_modes = None, []
+            modal_note = "no density was given for the user-supplied material"
+        else:
+            oop_min_hz, oop_modes, modal_note = _oop_modes(
+                model, fixed3d, out_node, payload_kg, density_kg_m3_used, nu_used,
+            )
         oop_min_hz = float(oop_min_hz) if oop_min_hz is not None else None
         oop_modes = [(float(f), float(frac)) for f, frac in oop_modes]
 

@@ -69,7 +69,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from flexure_designer_gen3.builder.materials import MATERIALS
+from flexure_designer_gen3.builder.materials import MATERIALS, material_E_mpa
+from flexure_designer_gen3.builder.user_materials import is_user_id
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -125,7 +126,7 @@ def blade_out_of_plane_report(params: dict[str, Any]) -> dict[str, float | str]:
         E = float(params["E_mpa"])
     else:
         mat = params.get("material", "spring_steel")
-        E = _MATERIAL_E.get(mat, _DEFAULT_E_MPA)
+        E = material_E_mpa(mat) if is_user_id(mat) else _MATERIAL_E.get(mat, _DEFAULT_E_MPA)
 
     if L <= 0:
         raise ValueError(f"length_mm must be > 0; got {L}")
