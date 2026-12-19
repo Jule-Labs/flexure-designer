@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import importlib.util
 import io
 import json
 import shutil
@@ -46,30 +47,32 @@ def _footer(commit: str, source_url: str) -> str:
     )
 
 
-# Controls that only work in the desktop app, relabelled in the preview's pages. The new
-# button has no id, so the page's own lock and unlock code cannot enable it again.
-PREVIEW_EDITS = {
-    "builder.html": [(
-        '<button class="gnr-start-btn" id="gnr-start-btn" onclick="startGenerateRun()">'
-        "Start run (LLM proposer)</button>",
-        '<button class="gnr-start-btn" type="button" disabled title="The AI proposer calls an '
-        'external service from the desktop app. Use Compact (templates) here.">'
-        "AI proposer: desktop app only</button>",
-    )],
-}
+def desktop_only(root: Path) -> list[dict]:
+    """The DESKTOP_ONLY table of web/py/flexure_web/bridge.py, for fd-shim.js."""
+    path = root / "web" / "py" / "flexure_web" / "bridge.py"
+    spec = importlib.util.spec_from_file_location("fd_web_bridge", path)
+    bridge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge)
+    return [{"method": method, "path": route, **entry}
+            for (method, route), entry in bridge.DESKTOP_ONLY.items()]
 
 
-def preview_page(source: str, text: str) -> str:
-    for old, new in PREVIEW_EDITS.get(source, ()):
-        if text.count(old) != 1:
-            raise SystemExit(f"{source}: expected one {old[:60]!r}; update PREVIEW_EDITS")
-        text = text.replace(old, new)
-    return text
+def check_controls(source: str, text: str, table: list[dict]) -> None:
+    """A page that calls a desktop-only route must contain a control that the table names."""
+    for entry in table:
+        calls = any(q + entry["path"] + q in text for q in "\"'`")
+        if calls and not any(
+                f'id="{sel.strip().lstrip("#")}"' in text for sel in entry["controls"].split(",")):
+            raise SystemExit(f"{source} calls {entry['path']} but has none of "
+                             f"{entry['controls']!r}; update DESKTOP_ONLY in bridge.py")
 
 
-def _page(text: str, footer: str) -> str:
+def _page(text: str, footer: str, table: list[dict]) -> str:
+    # "</" cannot end the inline script early: json.dumps escapes no "/", so do it here.
+    data = json.dumps(table).replace("</", "<\\/")
     head = (
         '<link rel="stylesheet" href="/static/fd-web.css">\n'
+        f"<script>window.FD_DESKTOP_ONLY = {data};</script>\n"
         '<script src="/static/fd-shim.js"></script>\n'
     )
     if "<head>" not in text or "</body>" not in text:
@@ -110,11 +113,13 @@ def main() -> None:
     shutil.copytree(root / "web" / "src" / "static", static, dirs_exist_ok=True)
 
     footer = _footer(_commit(root), args.source_url)
+    table = desktop_only(root)
     for target, source in PAGES.items():
         out = dist / target
         out.parent.mkdir(parents=True, exist_ok=True)
         page = (root / "src" / "flexure_designer_gen3" / "static" / source).read_text("utf-8")
-        out.write_text(_page(preview_page(source, page), footer), "utf-8")
+        check_controls(source, page, table)
+        out.write_text(_page(page, footer, table), "utf-8")
 
     data = _runtime_zip(root)
     runtime = f"flexure_web-{hashlib.sha256(data).hexdigest()[:12]}.zip"

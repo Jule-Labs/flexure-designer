@@ -183,6 +183,30 @@
     return nativeFetch(input, init);
   };
 
+  // Mark the browser build, and disable the controls of desktop-only routes
+  // (DESKTOP_ONLY in web/py/flexure_web/bridge.py, written into the page by
+  // build_dist.py). The page's own code sets .disabled = false after a run; the
+  // instance property below ignores that, so the controls stay disabled.
+  window.FD_WEB = true;
+  document.documentElement.dataset.fdWeb = "";
+  function disableDesktopOnly() {
+    for (const entry of window.FD_DESKTOP_ONLY || []) {
+      for (const el of document.querySelectorAll(entry.controls)) {
+        if (el.dataset.fdDesktopOnly != null) continue;
+        el.dataset.fdDesktopOnly = entry.path;
+        el.disabled = true;
+        Object.defineProperty(el, "disabled", { get: () => true, set: () => {}, configurable: true });
+        el.textContent = entry.reason;
+        el.title = entry.reason;
+      }
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", disableDesktopOnly);
+  } else {
+    disableDesktopOnly();
+  }
+
   if (host) {
     document.documentElement.classList.add("fd-web-framed"); // the top page shows the footer
   } else {

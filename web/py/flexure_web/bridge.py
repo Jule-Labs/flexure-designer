@@ -29,9 +29,19 @@ LAZY_PACKAGES = {
 }
 
 # Routes that start a separate program (the research-run driver, the AI proposer).
+# The bridge answers them with 501. build_dist.py also writes this table into the pages,
+# and fd-shim.js disables the matching controls (CSS selectors) with the reason as label.
 DESKTOP_ONLY = {
-    ("POST", "/api/runs"): "Research runs",
-    ("POST", "/api/generate/start"): "The AI proposer",
+    ("POST", "/api/runs"): {
+        "feature": "Research runs",
+        "controls": "#nr-run-btn, #wiz-run, #cv-run-btn",
+        "reason": "Desktop app only: research runs start a separate program",
+    },
+    ("POST", "/api/generate/start"): {
+        "feature": "The AI proposer",
+        "controls": "#gnr-start-btn",
+        "reason": "Desktop app only: AI proposals call an external service",
+    },
 }
 
 # Routes that release a drawing because a plate check passed. Browser plate checks are
@@ -147,7 +157,8 @@ async def handle(
     body = body.to_bytes() if hasattr(body, "to_bytes") else bytes(body)
     scope = _scope(method, path, headers, body)
     route = (scope["method"], scope["path"])
-    feature, proof = DESKTOP_ONLY.get(route), DESKTOP_PROOF.get(route)
+    feature = DESKTOP_ONLY.get(route, {}).get("feature")
+    proof = DESKTOP_PROOF.get(route)
     if feature or proof:
         status = 501 if feature else 409
         emit("start", {"status": status, "headers": [["content-type", "application/json"]]})

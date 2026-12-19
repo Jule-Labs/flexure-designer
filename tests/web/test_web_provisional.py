@@ -129,16 +129,24 @@ def test_synthesis_no_go_is_unchanged(results):
     assert results["fact_no_go"] is False
 
 
-def test_the_preview_labels_the_ai_proposer_as_desktop_only():
+def test_the_preview_disables_the_desktop_only_buttons():
     path = ROOT / "web" / "tools" / "build_dist.py"
     spec = importlib.util.spec_from_file_location("fd_build_dist", path)
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
-    source = (ROOT / "src/flexure_designer_gen3/static/builder.html").read_text("utf-8")
-    page = build.preview_page("builder.html", source)
-    assert 'onclick="startGenerateRun()"' in source
-    assert 'onclick="startGenerateRun()"' not in page
-    assert "AI proposer: desktop app only" in page
-    assert 'onclick="startCompactRun()"' in page  # local generation still works
-    with pytest.raises(SystemExit):  # a changed button fails the build, not silently
-        build.preview_page("builder.html", "<button>Start</button>")
+    table = build.desktop_only(ROOT)
+    assert {e["path"]: e["controls"] for e in table} == {
+        "/api/runs": "#nr-run-btn, #wiz-run, #cv-run-btn",
+        "/api/generate/start": "#gnr-start-btn",
+    }
+    ai = next(e for e in table if e["path"] == "/api/generate/start")
+    assert ai["reason"] == "Desktop app only: AI proposals call an external service"
+    static = ROOT / "src/flexure_designer_gen3/static"
+    for name in ("builder.html", "index.html"):  # every page that calls a listed route
+        build.check_controls(name, (static / name).read_text("utf-8"), table)
+    page = build._page((static / "builder.html").read_text("utf-8"), "", table)
+    assert "window.FD_DESKTOP_ONLY = " in page and "/static/fd-shim.js" in page
+    shim = (ROOT / "web/src/static/fd-shim.js").read_text("utf-8")
+    assert "FD_DESKTOP_ONLY" in shim and "window.FD_WEB = true" in shim
+    with pytest.raises(SystemExit):  # a renamed button fails the build, not silently
+        build.check_controls("builder.html", '<button id="x">fetch("/api/generate/start")', table)

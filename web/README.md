@@ -71,8 +71,11 @@ Not available in the browser:
   the indexer workshop ZIP needs a recorded desktop proof (see "Browser and desktop
   plate results" below);
 * research runs (`POST /api/runs`) and the AI proposer (`POST /api/generate/start`):
-  both start separate programs. They answer 501 with a short explanation, and the
-  preview shows the proposer button disabled as "AI proposer: desktop app only";
+  both start separate programs. They answer 501 with a short explanation. On page
+  load `fd-shim.js` disables the buttons that call them and labels them "Desktop app
+  only: …". The routes, buttons and labels are one table, `DESKTOP_ONLY` in
+  `web/py/flexure_web/bridge.py`; `build_dist.py` writes it into each page and fails
+  the build if a page calls one of the routes without a listed button;
 * the legacy research-run viewer (`/viewer`) is not built;
 * gen-1 tools that need deap or mapbox-earcut (no pure-Python wheels).
 
