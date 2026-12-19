@@ -52,7 +52,7 @@ The server refuses a design, a search or a request that is far larger than any s
 
 | Variable | Default | Limits |
 |---|---:|---|
-| `FLEXURE_MAX_MODULES` | 100 | modules in a Freeform composition |
+| `FLEXURE_MAX_MODULES` | 300 | modules in a Freeform composition |
 | `FLEXURE_MAX_ANCHORS` | 50 | anchors in a composition |
 | `FLEXURE_MAX_CONNECTIONS` | 200 | explicit connections in a composition |
 | `FLEXURE_MAX_GROUPS` | 100 | groups in a composition |
@@ -63,7 +63,7 @@ The server refuses a design, a search or a request that is far larger than any s
 | `FLEXURE_MAX_N_GEN` | 200 | generations of a search run (smallest 1) |
 | `FLEXURE_MAX_REQUEST_BYTES` | 8388608 | request body, bytes (8 MiB) |
 
-The largest shipped composition has 35 modules and is a 25 KB file. The check of a composition takes longer than in proportion to its module count: copies of those 35 modules took 12 s at 35 modules, 50 s at 100 and 209 s at 140 on a development laptop. The search limits are the ranges of the search forms.
+Moving stage designs are the largest compositions the app makes: up to about 100 modules, 26 groups and 10 extra snap points on a module, in under 50 KB. The module limit is about three times that. A real design checks quickly (a 102-module stage takes about half a second), but a file made to be slow, for example many stacked copies of the same modules, takes longer than in proportion to its size: 50 s at 100 modules and 209 s at 140 on a development laptop. The limit bounds such a file but does not make it fast, so open design files only from people you trust. The search limits are the ranges of the search forms.
 
 ## Design around the mounting and motion interfaces
 

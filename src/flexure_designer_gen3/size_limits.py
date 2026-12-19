@@ -8,16 +8,20 @@ plate check limits in ``builder/plate_limits.py``.
 
 How the defaults were chosen (measured at the commit that added this file):
 
-* The largest shipped composition, ``static/tuning-example.json``, has 35 modules,
-  11 groups and at most 5 extra snap points on a module; the largest anchor count of
-  a shipped recipe is 8. The file is 25 KB.
-* The audit behind ``/api/builder/validate`` grows faster than linearly with the
-  module count. Copies of the 35 tuning-example modules took 12 s (35 modules),
-  29 s (70), 50 s (100) and 209 s (140) on a development laptop. 100 modules keep
-  the worst case measured under the 150 s per-mesh time limit of the plate check.
+* Moving stage designs are the largest compositions the app makes. Over 1304 stages
+  built from the search seeds (two drives, five plate sizes, four fixed faces, one
+  and two rows and banks, plain and profiled stock), the largest had 95 modules,
+  26 groups, 4 anchors and 10 extra snap points on a module, in 44.5 KB of JSON.
+  An evolved pattern in the tests has 102 modules. The largest shipped Freeform
+  example, ``static/tuning-example.json``, has 35 modules.
+* The module limit is about three times the largest real design. Real designs
+  check quickly (the 102-module stage audits in 0.5 s), but the audit of a hostile
+  file of stacked copies grows faster than the module count: 12 s for 35 modules,
+  50 s for 100 and 209 s for 140 on a development laptop. The limit bounds that
+  case but does not make it fast.
 * ``pop_size`` 2-500 and ``n_gen`` 1-200 are the ranges that the search forms in
   ``static/index.html`` already allow.
-* 8 MiB is more than 300 times the largest shipped composition file.
+* 8 MiB is more than 180 times the largest composition measured.
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ from dataclasses import dataclass, fields
 
 # Field, environment variable, default and what is counted.
 _SETTINGS = (
-    ("max_modules", "FLEXURE_MAX_MODULES", 100, "modules"),
+    ("max_modules", "FLEXURE_MAX_MODULES", 300, "modules"),
     ("max_anchors", "FLEXURE_MAX_ANCHORS", 50, "anchors"),
     ("max_connections", "FLEXURE_MAX_CONNECTIONS", 200, "connections"),
     ("max_groups", "FLEXURE_MAX_GROUPS", 100, "groups"),

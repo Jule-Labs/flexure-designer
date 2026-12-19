@@ -67,7 +67,7 @@ CASES = [
 
 
 def test_documented_defaults():
-    assert LIMITS.max_modules == 100
+    assert LIMITS.max_modules == 300
     assert LIMITS.max_anchors == 50
     assert LIMITS.max_connections == 200
     assert LIMITS.max_groups == 100

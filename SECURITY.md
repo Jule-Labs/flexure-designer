@@ -1,6 +1,6 @@
 # Security and privacy
 
-This preview is for a trusted local machine. The server can write files, start compute jobs and consume substantial memory and CPU time. Keep it bound to the default loopback address. It has no multi-user authentication, job quotas or tenant isolation. It does refuse designs, searches and request bodies above fixed size limits, listed in the [user guide](docs/guide.md#design-and-request-size-limits). Open design files only from people you trust: a design within the limits can still take about a minute to check.
+This preview is for a trusted local machine. The server can write files, start compute jobs and consume substantial memory and CPU time. Keep it bound to the default loopback address. It has no multi-user authentication, job quotas or tenant isolation. It does refuse designs, searches and request bodies above fixed size limits, listed in the [user guide](docs/guide.md#design-and-request-size-limits). Open design files only from people you trust: a file made to be slow can stay within the limits and still keep the server busy for a long time.
 
 ## What stays local
 
