@@ -20,7 +20,7 @@ Build on [guide comparison](family-library.md#fixed-interface-guide-comparison) 
 Start with the guide and a folded reducer. Carry user-defined process limits through the comparison. Keep mechanical performance, manufacturing suitability and evidence for each material property visible separately.
 
 - [#72 · Propagate process bias and dimensional tolerances](https://github.com/Jule-Labs/flexure-designer/issues/72)
-- [#73 · Rank designs by robustness](https://github.com/Jule-Labs/flexure-designer/issues/73)
+- [#73 · Rank designs by robustness](https://github.com/Jule-Labs/flexure-designer/issues/73) · [Replay the ranking reversal](width-ranking.md)
 
 **Exit check** — Recover the nominal result at zero variation. Compare two designs using identical scenarios, show a ranking reversal and repeat the study with a saved seed. Preserve locks. Distinguish a simulated pass fraction from measured production yield.
 

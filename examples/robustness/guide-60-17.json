@@ -1,0 +1,241 @@
+{
+  "selection": {
+    "thickness": 0.6,
+    "depth": 3.0,
+    "arm": null,
+    "coupler": null,
+    "spec": {
+      "material_id": "Al6061T6",
+      "process": "laser",
+      "stock_depth_mm": 3.0,
+      "coupler_mm": null,
+      "axis": "y",
+      "width": 150.0,
+      "height": 90.0,
+      "stroke": 1.0,
+      "ratio": 1.0,
+      "tolerance": 5.0,
+      "max_force": 30.0,
+      "min_cross": 50.0,
+      "min_z": 1.0,
+      "max_drift": 2.0,
+      "max_stress": 138.0,
+      "min_cross_n_mm": null,
+      "min_z_n_mm": null,
+      "max_travel_n_mm": null,
+      "max_rotation_deg": null,
+      "holes": [],
+      "kind": "auto",
+      "points": {
+        "a": {
+          "x": 100.0,
+          "y": 65.0
+        },
+        "b": {
+          "x": 100.0,
+          "y": 25.0
+        },
+        "input": {
+          "x": 70.0,
+          "y": 45.0
+        },
+        "output": {
+          "x": 125.0,
+          "y": 45.0
+        }
+      },
+      "x": null,
+      "y": null,
+      "span": null,
+      "reach": null,
+      "length": null
+    }
+  },
+  "plan": {
+    "unit": "mm",
+    "bias_mm": 0.0,
+    "variation_mm": 0.04,
+    "distribution": "uniform",
+    "samples": 2,
+    "seed": 17
+  },
+  "features": {
+    "bA": {
+      "module": "fixed_guided_blade",
+      "parameter": "thickness_mm",
+      "nominal_mm": 0.6
+    },
+    "bB": {
+      "module": "fixed_guided_blade",
+      "parameter": "thickness_mm",
+      "nominal_mm": 0.6
+    },
+    "in_cA": {
+      "module": "fixed_guided_blade",
+      "parameter": "thickness_mm",
+      "nominal_mm": 0.6
+    },
+    "in_cB": {
+      "module": "fixed_guided_blade",
+      "parameter": "thickness_mm",
+      "nominal_mm": 0.6
+    }
+  },
+  "cases": [
+    {
+      "name": "nominal",
+      "bias_mm": 0.0,
+      "offsets_mm": {},
+      "widths_mm": {
+        "bA": 0.6,
+        "bB": 0.6,
+        "in_cA": 0.6,
+        "in_cB": 0.6
+      },
+      "force_n": 1.1426934869778993,
+      "signed_input_output_ratio": 1.0001582733503533,
+      "peak_stress_mpa": 67.57773710823206,
+      "solve_error": null,
+      "gate_error": null,
+      "process_limits": {
+        "min_feature_mm": 0.6,
+        "min_slot_mm": 0.6,
+        "custom": false
+      },
+      "motion_clearance": true,
+      "slot_clearance": true,
+      "geometry_passed": true,
+      "process_limits_passed": true,
+      "failures": []
+    },
+    {
+      "name": "sample_1",
+      "bias_mm": 0.0,
+      "offsets_mm": {
+        "bA": 0.0017587127769994534,
+        "bB": 0.02453526216949433,
+        "in_cA": 0.036839581945910145,
+        "in_cB": -0.01682996977884276
+      },
+      "widths_mm": {
+        "bA": 0.6017587127769994,
+        "bB": 0.6245352621694943,
+        "in_cA": 0.6368395819459102,
+        "in_cB": 0.5831700302211572
+      },
+      "force_n": 1.2195346814708727,
+      "signed_input_output_ratio": 1.000171034549349,
+      "peak_stress_mpa": 70.25507887650666,
+      "solve_error": null,
+      "gate_error": null,
+      "process_limits": {
+        "min_feature_mm": 0.6,
+        "min_slot_mm": 0.6,
+        "custom": false
+      },
+      "motion_clearance": true,
+      "slot_clearance": true,
+      "geometry_passed": true,
+      "process_limits_passed": false,
+      "failures": [
+        {
+          "check_id": "min_web",
+          "severity": "fail",
+          "message": "Web between cuts is 0.5832 mm, below the 0.6 mm laser minimum feature.",
+          "offending_ids": [],
+          "bbox_mm": null,
+          "measured_mm": 0.5831700302211544,
+          "limit_mm": 0.6
+        },
+        {
+          "check_id": "min_feature_thickness",
+          "severity": "fail",
+          "message": "fixed_guided_blade flexure thickness_mm=0.5832 mm is below the laser minimum feature (0.6 mm). Thicken it or choose a finer process.",
+          "offending_ids": [
+            "in_cB"
+          ],
+          "bbox_mm": [
+            56.0,
+            60.70841498488942,
+            70.0,
+            61.29158501511058
+          ],
+          "measured_mm": 0.5831700302211572,
+          "limit_mm": 0.6
+        }
+      ]
+    },
+    {
+      "name": "sample_2",
+      "bias_mm": 0.0,
+      "offsets_mm": {
+        "bA": 0.02128859502383621,
+        "bB": 0.016337589347473015,
+        "in_cA": 0.01291064457790643,
+        "in_cB": -0.031187036086623057
+      },
+      "widths_mm": {
+        "bA": 0.6212885950238362,
+        "bB": 0.616337589347473,
+        "in_cA": 0.6129106445779064,
+        "in_cB": 0.5688129639133769
+      },
+      "force_n": 1.2481518958670215,
+      "signed_input_output_ratio": 1.0001607417095988,
+      "peak_stress_mpa": 69.42659773646751,
+      "solve_error": null,
+      "gate_error": null,
+      "process_limits": {
+        "min_feature_mm": 0.6,
+        "min_slot_mm": 0.6,
+        "custom": false
+      },
+      "motion_clearance": true,
+      "slot_clearance": true,
+      "geometry_passed": true,
+      "process_limits_passed": false,
+      "failures": [
+        {
+          "check_id": "min_web",
+          "severity": "fail",
+          "message": "Web between cuts is 0.5688 mm, below the 0.6 mm laser minimum feature.",
+          "offending_ids": [],
+          "bbox_mm": null,
+          "measured_mm": 0.5688129639133734,
+          "limit_mm": 0.6
+        },
+        {
+          "check_id": "min_feature_thickness",
+          "severity": "fail",
+          "message": "fixed_guided_blade flexure thickness_mm=0.5688 mm is below the laser minimum feature (0.6 mm). Thicken it or choose a finer process.",
+          "offending_ids": [
+            "in_cB"
+          ],
+          "bbox_mm": [
+            56.0,
+            60.71559351804331,
+            70.0,
+            61.28440648195669
+          ],
+          "measured_mm": 0.5688129639133769,
+          "limit_mm": 0.6
+        }
+      ]
+    }
+  ],
+  "observed_ranges": {
+    "force_n": [
+      1.1426934869778993,
+      1.2481518958670215
+    ],
+    "signed_input_output_ratio": [
+      1.0001582733503533,
+      1.000171034549349
+    ],
+    "peak_stress_mpa": [
+      67.57773710823206,
+      70.25507887650666
+    ]
+  },
+  "failed_solves": 0
+}
