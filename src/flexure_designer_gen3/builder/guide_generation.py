@@ -5,7 +5,7 @@ from .guide_search import FAMILIES, GuideSearch, build, resized
 
 
 def generation_project(
-    req: GuideSearch, rows: list[dict], *, mode: str, generation: int, budget: int
+    req: GuideSearch, rows: list[dict], *, mode: str, generation: int
 ) -> dict:
     """Create one editable builder design for each ranked search survivor."""
     if not rows:
@@ -39,7 +39,7 @@ def generation_project(
             "search": {
                 "objective": req.objective,
                 "seed": req.seed,
-                "budget": budget,
+                "budget": req.budget,
                 "min_web": req.min_web,
                 "locked": list(req.locked),
                 "process": req.process,
@@ -86,12 +86,16 @@ h3{margin:0} a{color:#1555a1} p,small{color:#476075} ol{padding:0;list-style:non
 li{border-top:1px solid #dae2e9;padding:10px 0;font-variant-numeric:tabular-nums}
 strong{color:#12654d} .failed{color:#96420c} small{display:block}
 </style><main><h1>Evolve · Parallel guide</h1>""",
-        f"<p>Seed {report['seed']} · {report['budget_per_mode']} screens per strategy · "
+        f"<p>Seed {report['seed']} · planned up to {report['budget_per_mode']} per strategy · "
         f"Locked widths: {escape(', '.join(report['locked']) or 'none')}</p>",
         "<p>Linear beam and geometry screening only. No verified designs. "
         "Open a downloaded generation with Project → Open project. "
         "IDs are local to each strategy. See <a href='run.json'>all trials</a> for details.</p>",
     ]
+    for run in report["runs"]:
+        parts.append(
+            f"<p>{escape(run['mode'].capitalize())} · {len(run['trials'])} screens completed</p>"
+        )
     for generation in range(report["generations"]):
         parts.append(f"<h2>Generation {generation}</h2><section>")
         for run in report["runs"]:

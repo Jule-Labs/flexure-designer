@@ -167,7 +167,6 @@ def main():
                             rows,
                             mode=mode,
                             generation=generation,
-                            budget=report["budget_per_mode"],
                         ),
                         indent=2,
                     )

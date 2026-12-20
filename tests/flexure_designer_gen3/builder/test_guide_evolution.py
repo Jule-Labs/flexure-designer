@@ -38,6 +38,13 @@ def test_no_resolved_parent_stops_search(monkeypatch):
     result = evolution.run(evolution.control(42), "structural", 3)
     assert result["survivors"] == [[]]
     assert len(result["trials"]) == 4
+    from flexure_designer_gen3.builder.guide_generation import gallery
+
+    html = gallery(
+        {"seed": 42, "generations": 3, "budget_per_mode": 12, "locked": [], "runs": [result]}
+    )
+    assert "Structural · 4 screens completed" in html
+    assert "planned up to 12" in html
     for row in result["trials"]:
         assert row["rank"] is None and row["status"] == "inconclusive"
         assert row["reason"] == "unresolved displacement"
@@ -55,18 +62,19 @@ def test_failed_survivors_are_editable_and_do_not_gain_evidence(tmp_path, monkey
 
     monkeypatch.setattr(evolution.guides, "_check", missed)
     out = tmp_path / "run"
-    monkeypatch.setattr(sys, "argv", ["evolve", str(out), "--generations", "2"])
+    monkeypatch.setattr(sys, "argv", ["evolve", str(out), "--generations", "7", "--lock-ba"])
     evolution.main()
     saved = json.loads((out / "run.json").read_text(encoding="utf-8"))
-    assert saved["budget_per_mode"] == 8
+    assert saved["budget_per_mode"] == 28
     html = (out / "index.html").read_text(encoding="utf-8")
-    assert html.count("Download generation") == 6 and "failed</strong> stress" in html
+    assert html.count("Download generation") == 21 and "failed</strong> stress" in html
+    assert "28 screens completed" in html
     for run in saved["runs"]:
         project = json.loads((out / f"{run['mode']}-1.flexure.json").read_text(encoding="utf-8"))
         assert [d["id"] for d in project["designs"]] == run["survivors"][1]
         for d in project["designs"]:
             assert "failed" in d["label"]
             assert "analysis" not in d["data"]
-            assert d["data"]["source"]["search"]["budget"] == 8
+            assert d["data"]["source"]["search"]["budget"] == evolution.control(42).budget
     with pytest.raises(SystemExit):
         evolution.main()

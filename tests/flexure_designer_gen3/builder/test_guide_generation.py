@@ -15,7 +15,6 @@ def test_ranked_results_become_editable_builder_designs():
         ],
         mode="protected",
         generation=1,
-        budget=8,
     )
     assert project["active"] == 10
     assert len({d["label"] for d in project["designs"]}) == len(rows)
