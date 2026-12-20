@@ -10,9 +10,10 @@ from threading import Lock
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
+from flexure_designer.page_policy import page_response
 from flexure_designer_gen3.builder import studio
 from flexure_designer_gen3.builder.export import geometry_to_dxf_bytes, geometry_to_svg_bytes
 from flexure_designer_gen3.builder.placement import PlacementRequest, placement
@@ -28,7 +29,7 @@ _plates = OrderedDict()
 
 @router.get("/studio")
 def studio_page():
-    return FileResponse(Path(__file__).parent / "static" / "studio.html")
+    return page_response(Path(__file__).parent / "static" / "studio.html")
 
 
 def _parse(model, body):
@@ -207,7 +208,7 @@ def export(fmt: Literal["svg", "dxf"], body: dict):
 
 @router.get("/stage")
 def stage_page():
-    return FileResponse(Path(__file__).parent / "static" / "stage.html")
+    return page_response(Path(__file__).parent / "static" / "stage.html")
 
 
 @router.get("/api/stage/defaults")

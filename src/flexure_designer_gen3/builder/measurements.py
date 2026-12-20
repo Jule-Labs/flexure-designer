@@ -66,8 +66,8 @@ def capture_prediction(comp: Composition, process: str = "wire_edm",
     from flexure_designer_gen3.builder.lowering import lower_composition_to_model
     from flexure_designer_gen3.builder.materials import dominant_material, modal_density
     from flexure_designer_gen3.builder.oop_frame import verify_out_of_plane
+    from flexure_designer_gen3.builder.plywood import material_reports
     from flexure_designer_gen3.builder.precision import precision_report
-    from flexure_designer_gen3.builder.user_materials import used_materials
     from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 
     in_anchor = next((a for a in comp.anchors if a.role == "input"), None)
@@ -75,7 +75,7 @@ def capture_prediction(comp: Composition, process: str = "wire_edm",
 
     material = dominant_material(comp)
     density = modal_density(comp, default=None)
-    user = used_materials(comp)  # issue #45: keep the sources with the prediction
+    user = material_reports(comp)  # issue #45: keep the sources with the prediction
 
     predicted: dict[str, Any] = {k: None for k, _ in PREDICTED_METRICS}
     try:
@@ -135,7 +135,7 @@ def capture_prediction(comp: Composition, process: str = "wire_edm",
         "rated_stroke_mm": rated,
         "material": material,
         "density_kg_m3": density,
-        **({"user_materials": [m.report() for m in user]} if user else {}),
+        **({"user_materials": user} if user else {}),
         "fidelity_note": "predicted = beam/linear + standard-steel S-N estimate; measured = "
                          "real fabricated part (to be filled by a human, units per PREDICTED_METRICS)",
         "predicted": predicted,

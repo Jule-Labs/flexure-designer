@@ -91,6 +91,28 @@ test("results show sources and gaps, and escape user text", () => {
   assert.equal(api.resultHtml(undefined), "");
 });
 
+const plywood = {id: "user-ply-1", name: "Ply", thickness_mm: [4, 4], plies: 3, sheet_plies: 3,
+  E_mpa: {value: 10000, status: "estimated", source: "Test value"}};
+
+test("plywood ply counts are sent as numbers, and left out when empty", () => {
+  const body = plain(api.definition(form({thickness_low: "4", plies: "3", sheet_plies: "5"})));
+  assert.equal(body.plies, 3);
+  assert.equal(body.sheet_plies, 5);
+  assert.equal("plies" in plain(api.definition(form({plies: "", sheet_plies: ""}))), false);
+});
+
+test("a plywood result shows its status, mismatch and limits", () => {
+  const entry = {name: "<b>Ply</b>", experimental: true, limitations: ["Face grain: assumed.", "Shear: left out."],
+    stock_problems: ["Outside the source stock: 3 mm."], grain_direction: ""};
+  const html = api.plywoodHtml([entry]);
+  for (const text of [/EXPERIMENTAL/, /Face grain: assumed/, /Shear: left out/, /Outside the source stock: 3 mm/,
+    /Strength is not checked/]) assert.match(html, text);
+  assert.doesNotMatch(html, /<b>/);
+  assert.doesNotMatch(api.plywoodHtml([{...entry, stock_problems: []}]), /not checked/);
+  assert.equal(api.plywoodHtml([{name: "Sheet"}]), "");
+  assert.equal(api.plywoodHtml(undefined), "");
+});
+
 // A small stand-in for the page, with a name and E filled in.
 function page(reply) {
   const nodes = {};
@@ -107,13 +129,14 @@ function page(reply) {
       .map(([part, text]) => ({dataset: {part}, value: text}))});
   const target = {
     elements: {name: {value: "Sheet"}, stock: {value: ""}, note: {value: ""},
-      thickness_low: {value: ""}, thickness_high: {value: ""}},
+      thickness_low: {value: ""}, thickness_high: {value: ""},
+      plies: {value: ""}, sheet_plies: {value: ""}},
     querySelectorAll: () => [property("E_mpa", "10000"), property("nu", ""),
       property("strength", "", {kind: "yield_mpa"}), property("density_kg_m3", ""),
       property("fatigue_mpa", "")],
   };
   const registry = {materials: [{id: "spring_steel", E_mpa: 200000, yield_mpa: 1500}],
-    compliant_module_ids: ["fixed_guided_blade", "notch_hinge"]};
+    compliant_module_ids: ["fixed_guided_blade", "notch_hinge"], plywood_stocks: [plywood]};
   const sandbox = {
     state, console, document: {getElementById: node}, Option: class {},
     pushHistory: () => calls.history++, _afterHistoryRestore: () => {},
@@ -146,6 +169,17 @@ test("an accepted definition is stored with the design and used by every flexure
   await submit();
   assert.equal(state.composition.user_materials.length, 1);
   assert.equal(calls.history, 1);
+});
+
+test("choosing a built-in plywood stock stores its definition with the design", async () => {
+  const {api, state, calls, node} = page();
+  await api.init();
+  node("material-select").onchange({target: {value: plywood.id}});
+  assert.deepEqual(plain(state.composition.user_materials), [plywood]);
+  assert.deepEqual(plain(api.used(state.composition.modules)), [plywood.id]);
+  assert.equal(calls.history, 1);
+  api.refresh();
+  assert.match(node("material-summary").textContent, /^Experimental\..*3-ply sheet of 4 mm/);
 });
 
 test("a refused definition changes nothing and says why", async () => {

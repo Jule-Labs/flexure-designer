@@ -21,8 +21,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: ${{ matrix.python }}
       - if: runner.os == 'Linux'
@@ -35,8 +35,12 @@ jobs:
             tests/flexure_designer_gen3/test_{generate_backend,server_generate,modal}.py \
             tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py \
             tests/flexure_designer_gen3/test_verify_on_demand_endpoint.py \
-            tests/flexure_designer_gen3/test_mcp_server.py
-      - run: node --test scripts/ui_smoke/indexer_measure_test.js scripts/ui_smoke/gain_direction_test.js scripts/ui_smoke/force_curve_test.js scripts/ui_smoke/user_material_test.js
+            tests/flexure_designer_gen3/test_server_path_containment.py \
+            tests/flexure_designer_gen3/test_size_limits.py \
+            tests/flexure_designer_gen3/test_page_policy.py \
+            tests/flexure_designer_gen3/test_mcp_server.py \
+            tests/test_workflow_pins.py
+      - run: node --test scripts/ui_smoke/indexer_measure_test.js scripts/ui_smoke/gain_direction_test.js scripts/ui_smoke/force_curve_test.js scripts/ui_smoke/user_material_test.js scripts/ui_smoke/indexer_check_message_test.js scripts/ui_smoke/process_limits_test.js scripts/ui_smoke/imported_ids_test.js
       - name: Build and verify the installed wheel
         run: |
           uv build --wheel
@@ -47,8 +51,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxft2 libxcursor1

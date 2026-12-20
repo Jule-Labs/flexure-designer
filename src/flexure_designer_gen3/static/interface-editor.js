@@ -297,7 +297,8 @@ const interfaceEditor = (() => {
     for (const [key, {input}] of Object.entries(ui.inputs)) input.value = draft[key] ?? "";
     ui.axis.input.value = draft.axis;
     ui.stock.textContent = [
-      draft.material_id === "Al6061T6" ? "6061-T6 aluminum" : "Spring steel",
+      {Al6061T6: "6061-T6 aluminum", ss304_annealed: "304 stainless, annealed",
+        sae1008_hr: "SAE 1008 hot-rolled sheet"}[draft.material_id] ?? "Spring steel",
       draft.process === "laser" ? "Laser cutting" : "Wire EDM",
       draft.stock_depth_mm ? draft.stock_depth_mm + " mm sheet" : "Automatic thickness",
     ].join(" · ");

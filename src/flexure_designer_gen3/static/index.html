@@ -4,7 +4,9 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Gen 3 Flexure Designer Viewer</title>
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"
+        integrity="sha384-Hl48Kq2HifOWdXEjMsKo6qxqvRLTYqIGbvlENBmkHAxZKIGCXv43H6W1jA671RzC"
+        crossorigin="anonymous"></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -2224,6 +2226,11 @@ function fmtElapsed(seconds) {
   return `${h}h ${remM}m`;
 }
 
+// Text from a stored run, a spec or an error goes into the markup below as text.
+function _esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
 // ---------------------------------------------------------------------------
 // Populate run dropdown (viewer)
 // ---------------------------------------------------------------------------
@@ -2246,7 +2253,7 @@ async function loadRuns() {
       sel.appendChild(opt);
     });
   } catch(e) {
-    sel.innerHTML = `<option value="">Error loading runs: ${e.message}</option>`;
+    sel.innerHTML = `<option value="">Error loading runs: ${_esc(e.message)}</option>`;
   }
 }
 
@@ -2594,31 +2601,31 @@ async function updateEvidenceRegimeBanner(oracleData) {
     banner.classList.add('regime-production');
     const seeds = best.production_seed_count || 0;
     banner.innerHTML = (
-      `<b>Production-credible:</b> <code>${best.family}</code> has ${seeds} canonical seed${seeds === 1 ? '' : 's'} clearing refined-fidelity gates. ` +
+      `<b>Production-credible:</b> <code>${_esc(best.family)}</code> has ${seeds} canonical seed${seeds === 1 ? '' : 's'} clearing refined-fidelity gates. ` +
       `This run can produce a production-class result.`
     );
   } else if (best.status === 'scaffold-tier') {
     banner.classList.add('regime-scaffold');
     banner.innerHTML = (
-      `<b>Scaffold tier:</b> <code>${best.family}</code> is admitted at surrogate fidelity only. ` +
+      `<b>Scaffold tier:</b> <code>${_esc(best.family)}</code> is admitted at surrogate fidelity only. ` +
       `Outputs are research-scaffold evidence, not refined-fidelity gate-clearing.`
     );
   } else if (best.status === 'research-scaffold') {
     banner.classList.add('regime-research');
     banner.innerHTML = (
-      `<b>Research scaffold:</b> <code>${best.family}</code> has a factory + first-experiment evidence, no canonical seed. ` +
+      `<b>Research scaffold:</b> <code>${_esc(best.family)}</code> has a factory + first-experiment evidence, no canonical seed. ` +
       `Treat outputs as exploratory.`
     );
   } else if (best.status === 'search-eligible') {
     banner.classList.add('regime-research');
     banner.innerHTML = (
-      `<b>Search-eligible:</b> <code>${best.family}</code> has no canonical seed yet. ` +
+      `<b>Search-eligible:</b> <code>${_esc(best.family)}</code> has no canonical seed yet. ` +
       `Results are valid evidence but unpromoted.`
     );
   } else if (best.status === 'unsupported') {
     banner.classList.add('regime-unsupported');
     banner.innerHTML = (
-      `<b>Unsupported:</b> <code>${best.family}</code>'s current primitive library cannot faithfully encode the intended kinematic. ` +
+      `<b>Unsupported:</b> <code>${_esc(best.family)}</code>'s current primitive library cannot faithfully encode the intended kinematic. ` +
       `Search will likely launder a kinematic bypass.`
     );
   }
@@ -2702,7 +2709,7 @@ async function renderFamilyCatalog() {
       body.appendChild(sec);
     });
   } catch(e) {
-    body.innerHTML = `<div class="error-msg">Failed to load family catalog: ${e.message}</div>`;
+    body.innerHTML = `<div class="error-msg">Failed to load family catalog: ${_esc(e.message)}</div>`;
   }
 }
 
@@ -2743,12 +2750,12 @@ function _buildFamilyCard(f) {
   const meta = document.createElement('div');
   meta.className = 'fcat-card-meta';
   if (f.ratio_band) {
-    meta.innerHTML += `<span>band <b>[${f.ratio_band[0]}, ${f.ratio_band[1]}]</b></span>`;
+    meta.innerHTML += `<span>band <b>[${_esc(f.ratio_band[0])}, ${_esc(f.ratio_band[1])}]</b></span>`;
   }
   if (f.acceptance_tier) {
-    meta.innerHTML += `<span>tier <b>${f.acceptance_tier}</b></span>`;
+    meta.innerHTML += `<span>tier <b>${_esc(f.acceptance_tier)}</b></span>`;
   }
-  meta.innerHTML += `<span>seeds <b>${f.production_seed_count}</b></span>`;
+  meta.innerHTML += `<span>seeds <b>${_esc(f.production_seed_count)}</b></span>`;
   card.appendChild(meta);
 
   // actions
@@ -3093,7 +3100,7 @@ function renderSummaryCard(spec, timestamp, archive, config) {
     ['Cleared (arch+)', nCleared],
   ];
   rows.innerHTML = fields.map(([k,v]) =>
-    `<div class="summary-row"><span class="summary-key">${k}</span><span class="summary-val">${v}</span></div>`
+    `<div class="summary-row"><span class="summary-key">${_esc(k)}</span><span class="summary-val">${_esc(v)}</span></div>`
   ).join('');
 }
 
@@ -3143,9 +3150,9 @@ function renderParetoPlot(entries) {
       ?? e.raw_metrics?.transform_input_to_output_signed_ratio;
     const hasDeformation = !!e.raw_metrics?.nonlinear_artifact_dir;
     byFamily[fid].text.push(
-      `<b>${e.candidate_id || '?'}</b>${hasDeformation ? ' &#9654;' : ''}<br>` +
-      `Family: ${fid}<br>` +
-      `Verdict: ${shortVerdict(e.verdict)}<br>` +
+      `<b>${_esc(e.candidate_id || '?')}</b>${hasDeformation ? ' &#9654;' : ''}<br>` +
+      `Family: ${_esc(fid)}<br>` +
+      `Verdict: ${_esc(shortVerdict(e.verdict))}<br>` +
       `KQ: ${fmt(kq, 4)}<br>` +
       `SR: ${fmt(sr, 4)}<br>` +
       (ratio != null ? `Ratio: ${fmt(ratio, 2)}` : '')
@@ -3225,13 +3232,13 @@ function _buildCandCard(e) {
   card.className = 'cand-card';
   card.innerHTML = `
     <div class="cand-card-header">
-      <span class="cand-id">${cid}</span>
+      <span class="cand-id">${_esc(cid)}</span>
       <span>
-        <span class="verdict-badge ${verdictClass(verdict)}">${shortVerdict(verdict)}</span>
+        <span class="verdict-badge ${_esc(verdictClass(verdict))}">${_esc(shortVerdict(verdict))}</span>
         ${hasDeformation ? '<span class="deform-badge" title="Click to view interactive deformation">&#9654; live</span>' : ''}
       </span>
     </div>
-    <div class="metric-row"><span class="metric-key">family</span><span class="metric-val">${fid}</span></div>
+    <div class="metric-row"><span class="metric-key">family</span><span class="metric-val">${_esc(fid)}</span></div>
     ${ratio != null ? `<div class="metric-row"><span class="metric-key">ratio</span><span class="metric-val">${fmt(ratio, 3)}</span></div>` : ''}
     ${stress != null ? `<div class="metric-row"><span class="metric-key">max stress (MPa)</span><span class="metric-val">${fmt(stress, 1)}</span></div>` : ''}
     <div class="metric-row"><span class="metric-key">kinematic_quality</span><span class="metric-val">${fmt(kq, 5)}</span></div>
@@ -4446,7 +4453,7 @@ async function loadRun(spec, timestamp) {
     renderTopK(archive.entries || [], _topK);
   } catch(e) {
     document.getElementById('summary-rows').innerHTML =
-      `<div class="error-msg">Failed to load run: ${e.message}</div>`;
+      `<div class="error-msg">Failed to load run: ${_esc(e.message)}</div>`;
   }
 }
 
@@ -5243,7 +5250,7 @@ const Wizard = (function () {
         const hintParts = [];
         if (data.out_of_scope_summary && data.out_of_scope_summary.length) {
           const firstReason = data.out_of_scope_summary[0].reason || '';
-          if (firstReason) hintParts.push(`First blocking reason: ${firstReason}`);
+          if (firstReason) hintParts.push(`First blocking reason: ${_esc(firstReason)}`);
         }
         const hint = hintParts.length ? `<br><span style="font-size:11px;color:#92400e">${hintParts.join('<br>')}</span>` : '';
         const empty = document.getElementById('wiz-step2-empty');
@@ -5382,11 +5389,11 @@ const Wizard = (function () {
       <div class="wiz-summary-row"><span class="wiz-summary-key">Family</span>
         <span class="wiz-summary-val">${_escapeHtml(fid)} <span style="font-weight:400;color:#16a34a">[${_escapeHtml(_state.chosen_label)}]</span></span></div>
       <div class="wiz-summary-row"><span class="wiz-summary-key">Domain</span>
-        <span class="wiz-summary-val">${w} × ${h} mm</span></div>
+        <span class="wiz-summary-val">${_esc(w)} × ${_esc(h)} mm</span></div>
       <div class="wiz-summary-row"><span class="wiz-summary-key">Target ratio</span>
-        <span class="wiz-summary-val">${ratio} (${sign} sign)</span></div>
+        <span class="wiz-summary-val">${_esc(ratio)} (${_esc(sign)} sign)</span></div>
       <div class="wiz-summary-row"><span class="wiz-summary-key">Output stroke</span>
-        <span class="wiz-summary-val">${(target.tolerance_pct != null ? '±' + target.tolerance_pct + '% on ' : '')}${(spec.motion_targets || [{}])[0].target_mm || ''} mm</span></div>
+        <span class="wiz-summary-val">${(target.tolerance_pct != null ? '±' + _esc(target.tolerance_pct) + '% on ' : '')}${_esc((spec.motion_targets || [{}])[0].target_mm || '')} mm</span></div>
       <div class="wiz-summary-row"><span class="wiz-summary-key">Spec hash</span>
         <span class="wiz-summary-val">${_escapeHtml(_state.spec_hash || '')}</span></div>
     `;
@@ -5394,7 +5401,7 @@ const Wizard = (function () {
     // Build plain-English run description
     const popVal = parseInt(document.getElementById('wiz-pop-size').value) || 12;
     const nGenVal = parseInt(document.getElementById('wiz-n-gen').value) || 8;
-    const planText = `Search ${popVal * nGenVal} candidates (${popVal} per generation, ${nGenVal} generations) in the <code>${_escapeHtml(fid)}</code> family for a ${ratio}:1 ${sign}-sign flexure in your ${w}×${h} mm domain.`;
+    const planText = `Search ${popVal * nGenVal} candidates (${popVal} per generation, ${nGenVal} generations) in the <code>${_escapeHtml(fid)}</code> family for a ${_esc(ratio)}:1 ${_esc(sign)}-sign flexure in your ${_esc(w)}×${_esc(h)} mm domain.`;
     document.getElementById('wiz-step3-plain-desc').innerHTML = planText;
 
     document.getElementById('wiz-family-override').value = fid;
@@ -6098,20 +6105,20 @@ populateFamilyFilters();
     if (el.type === 'mount_region') {
       html = `
         <div class="cv-prop-row"><span class="cv-prop-label">x (mm)</span>
-          <input class="cv-prop-input" data-field="x" type="number" value="${el.x}" step="1"/></div>
+          <input class="cv-prop-input" data-field="x" type="number" value="${_esc(el.x)}" step="1"/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">y (mm)</span>
-          <input class="cv-prop-input" data-field="y" type="number" value="${el.y}" step="1"/></div>
+          <input class="cv-prop-input" data-field="y" type="number" value="${_esc(el.y)}" step="1"/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">w (mm)</span>
-          <input class="cv-prop-input" data-field="w" type="number" value="${el.w}" step="1" min="1"/></div>
+          <input class="cv-prop-input" data-field="w" type="number" value="${_esc(el.w)}" step="1" min="1"/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">h (mm)</span>
-          <input class="cv-prop-input" data-field="h" type="number" value="${el.h}" step="1" min="1"/></div>
+          <input class="cv-prop-input" data-field="h" type="number" value="${_esc(el.h)}" step="1" min="1"/></div>
       `;
     } else if (el.type === 'input_port' || el.type === 'output_port') {
       html = `
         <div class="cv-prop-row"><span class="cv-prop-label">x (mm)</span>
-          <input class="cv-prop-input" data-field="x" type="number" value="${el.x}" step="1"/></div>
+          <input class="cv-prop-input" data-field="x" type="number" value="${_esc(el.x)}" step="1"/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">y (mm)</span>
-          <input class="cv-prop-input" data-field="y" type="number" value="${el.y}" step="1"/></div>
+          <input class="cv-prop-input" data-field="y" type="number" value="${_esc(el.y)}" step="1"/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">DOF</span>
           <select class="cv-prop-select" data-field="dof">
             <option value="x" ${el.dof==='x'?'selected':''}>x</option>
@@ -6122,20 +6129,20 @@ populateFamilyFilters();
     } else if (el.type === 'motion_arrow') {
       html = `
         <div class="cv-prop-row"><span class="cv-prop-label">from_id</span>
-          <input class="cv-prop-input" data-field="from_id" type="text" value="${el.from_id}" readonly/></div>
+          <input class="cv-prop-input" data-field="from_id" type="text" value="${_esc(el.from_id)}" readonly/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">to_x (mm)</span>
-          <input class="cv-prop-input" data-field="to_x" type="number" value="${el.to_x}" step="0.1"/></div>
+          <input class="cv-prop-input" data-field="to_x" type="number" value="${_esc(el.to_x)}" step="0.1"/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">to_y (mm)</span>
-          <input class="cv-prop-input" data-field="to_y" type="number" value="${el.to_y}" step="0.1"/></div>
+          <input class="cv-prop-input" data-field="to_y" type="number" value="${_esc(el.to_y)}" step="0.1"/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">magnitude_mm</span>
-          <input class="cv-prop-input" data-field="magnitude_mm" type="number" value="${el.magnitude_mm}" step="0.01" min="0.001"/></div>
+          <input class="cv-prop-input" data-field="magnitude_mm" type="number" value="${_esc(el.magnitude_mm)}" step="0.01" min="0.001"/></div>
         <div class="cv-prop-row"><span class="cv-prop-label">sign</span>
           <select class="cv-prop-select" data-field="sign">
             <option value="same" ${el.sign==='same'?'selected':''}>same</option>
             <option value="opposite" ${el.sign==='opposite'?'selected':''}>opposite</option>
           </select></div>
         <div class="cv-prop-row"><span class="cv-prop-label">ratio</span>
-          <input class="cv-prop-input" data-field="ratio" type="number" value="${el.ratio != null ? el.ratio : 1.0}" step="0.1" min="0.001" title="ratio_input_to_output — e.g. 100 for WLI 100:1, 1 for parallel guide"/></div>
+          <input class="cv-prop-input" data-field="ratio" type="number" value="${_esc(el.ratio != null ? el.ratio : 1.0)}" step="0.1" min="0.001" title="ratio_input_to_output — e.g. 100 for WLI 100:1, 1 for parallel guide"/></div>
       `;
     }
 

@@ -219,7 +219,7 @@ const forceIndexer = (() => {
     busy=null;
     previous?.controller.abort();
     if (!ui) return;
-    if (previous?.kind==="verify") query("job").textContent="Plate check stopped. No new result was applied.";
+    if (previous?.kind==="verify" && !previous.done) query("job").textContent="Plate check stopped. No new result was applied.";
     query("stop").hidden=query("cancel").hidden=true;
     for (const id of ["run","recheck","vary","apply","verify"]) query(id).disabled=false;
     query("pack").disabled=!(active?.passed && active?.plate?.passed);
@@ -606,6 +606,7 @@ const forceIndexer = (() => {
             measured=[];
             run.textContent="New plate comparison complete.";
             choices();summary();evidence();
+            job.done=true;
             return true;
           }
         }

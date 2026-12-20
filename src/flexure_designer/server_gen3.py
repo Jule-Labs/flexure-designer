@@ -21,6 +21,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
+from flexure_designer.page_policy import html_response, page_response
+
 router = APIRouter()
 
 # ---------------------------------------------------------------------------
@@ -305,8 +307,8 @@ def gen3_about() -> HTMLResponse:
     body_html = _md_to_html(md_text)
     page = _STATIC_DIR / "gen3_about.html"
     if page.exists():
-        return HTMLResponse(content=page.read_text(encoding="utf-8"))
-    return HTMLResponse(content=_build_about_page(body_html))
+        return page_response(page)
+    return html_response(_build_about_page(body_html))
 
 
 @router.get("/gen3/", response_class=HTMLResponse)
@@ -314,7 +316,7 @@ def gen3_index() -> HTMLResponse:
     page = _STATIC_DIR / "gen3.html"
     if not page.exists():
         raise HTTPException(status_code=404, detail="gen3.html not found")
-    return HTMLResponse(content=page.read_text(encoding="utf-8"))
+    return page_response(page)
 
 
 # ---------------------------------------------------------------------------

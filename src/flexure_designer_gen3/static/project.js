@@ -274,7 +274,7 @@
     const {anchors, modules} = data.composition;
     const brief = data.beamBrief;
     const named = Object.fromEntries((data.composition.user_materials || [])
-      .map(m => [m.id, m.name + " (user-supplied)"]));
+      .map(m => [m.id, m.name + (m.plies ? " (experimental)" : " (user-supplied)")]));
     const parts = [...new Set(modules.map(m => m.parameters?.material).filter(Boolean))].map(m => named[m] ?? m);
     const locks = data.settings.tuning.locked || [];
     el("lineage").textContent = [data.linkState, ...parts, data.settings.analysis.realizedProcess,

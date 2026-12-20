@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
-from workspace_view import workspace_view
+from workspace_view import wait_until, workspace_view
 
 
 def main():
@@ -45,7 +45,7 @@ def main():
         page.screenshot(path="/tmp/interfaces.png")
         page.locator("#interface-editor-open-result").click()
         design = workspace_view(page, 1)
-        design.wait_for_function(
+        wait_until(design,
             "location.hash === '' && typeof state !== 'undefined' && "
             "state.composition.modules.length > 0"
         )
@@ -66,7 +66,7 @@ def main():
         design = page
         expect(design.locator("#interface-new")).to_be_visible()
         design.locator("#comp-load-input").set_input_files(doc)
-        design.wait_for_function("state.composition.modules.length > 0")
+        wait_until(design, "state.composition.modules.length > 0")
         design.locator("#interface-current").click()
         design.locator("#interface-editor-select-a").click()
         expect(design.locator("#interface-editor-point-mode")).to_have_value("bounded")
@@ -87,7 +87,7 @@ def main():
             rect.locator("[name=stage-interface-" + key + "]").fill(value)
         page.screenshot(path="/tmp/interface-stage.png")
         stage.get_by_role("button", name="Apply and generate").click()
-        page.wait_for_function(
+        wait_until(page,
             "candidate()?.contacts[0].x === 54 && candidate().contacts[0].y === 9"
         )
         with page.expect_download() as save:
@@ -97,7 +97,7 @@ def main():
         page.reload()
         expect(page.locator("#stage-interface-summary")).to_contain_text("Free")
         page.locator("#load-file").set_input_files(project)
-        page.wait_for_function("candidate()?.contacts[0].x === 54")
+        wait_until(page, "candidate()?.contacts[0].x === 54")
         expect(page.locator("#stage-interface-summary")).to_contain_text("1 keep-out")
         expect(page.locator(".stage-interface-overlay .stage-interface-keepout")).to_be_visible()
         print("External placement and restore passed", errors)
@@ -112,7 +112,7 @@ def main():
             stage.locator("[name=stage-interface-" + name + "]").fill(value)
         page.screenshot(path="/tmp/interface-pair.png")
         stage.get_by_role("button", name="Apply and generate").click()
-        page.wait_for_function("candidate()?.contacts.length === 2", timeout=60000)
+        wait_until(page, "candidate()?.contacts.length === 2", timeout=60000)
         assert page.evaluate("state.result.candidates.every(c => c.name.includes('Outward'))")
         print("Outward pair passed")
         page.goto(base + "/stage?example=boundedInput")
