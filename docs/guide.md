@@ -153,7 +153,9 @@ Each trace runs twice, the second time at half the step. The card warns if the p
 
 ## Use your own material in Freeform
 
-**Material** in the left panel sets the material of every flexure. Choose **Define…** to enter your own. Only Young's modulus is required. Give each value a status (**measured**, **published** or **estimated**) and a source. Leave a value empty if you do not know it. No value from another material replaces it.
+**Material** in the left panel sets the material of every flexure. For published values of common sheet stock with their sources and test conditions, see [Sheet material data](materials.md). The fatigue values of annealed 304 and SAE 1008 sheet are shown for reference only. The app calculates no fatigue life or margin from them.
+
+Choose **Define…** to enter your own. Only Young's modulus is required. Give each value a status (**measured**, **published** or **estimated**) and a source. Leave a value empty if you do not know it. No value from another material replaces it.
 
 | Missing value | Result |
 |---|---|

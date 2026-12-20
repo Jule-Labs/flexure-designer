@@ -20,7 +20,7 @@ Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calcu
 | 7075-T651 | 71.0 | 503 typical | 572 typical | 158 (5 × 10⁸, R = −1) | 2810 | [11] p. 1, density [12] p. 1 |
 | 1095 strip, hardened and tempered, 0.4 mm | 210 | 1650 | 1850 | 680 at 0.381 mm (cycles not stated, R = −1, 5 % failure probability) | 7850 | [13] pp. 4, 5; [14] pp. 4, 5 |
 | 1095 strip, hardened and tempered, 2.5–3.5 mm | 210 | 1450 | 1600 | none published at this thickness | 7850 | [13] p. 5; [14] p. 5 |
-| Birch plywood, 4 mm nominal, 3 plies | 10.69 along face grain, 6.81 across (tension and compression) | — | 45.8 tension, 31.8 compression, along face grain (characteristic) | none found | 680 | [15] pp. 18, 19 |
+| Birch plywood, 4 mm nominal, 3 plies ([experimental model](guide.md#plywood-experimental)) | 10.69 along face grain, 6.81 across (tension and compression) | — | 45.8 tension, 31.8 compression, along face grain (characteristic) | none found | 680 | [15] pp. 18, 19 |
 
 ## Reading the table
 
@@ -30,7 +30,7 @@ Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calcu
 - **Mild steel.** No mill datasheet with a fatigue value was found, so these rows use published test data. Cycles are the source's reversals divided by two.
 - **SAE 1008.** The range covers every test in the archive file that lasted at least 2 × 10⁵ cycles: 24 of 67, six at a strain amplitude of 0.0008 (one listed as 0.00079) and 18 at 0.001. The stresses are the source's whole-MPa values, without further rounding. The 112 MPa test lasted 3.4 × 10⁵ cycles. The longest test lasted 8.2 × 10⁵ cycles, so the data supports no value at 10⁶ cycles and no endurance limit.
 - **301.** Cold rolling lowers E along the rolling direction. Blades cut along and across the sheet differ in stiffness by about 13 % at full hard.
-- **Plywood.** The panel shear modulus is 620 MPa ([15] p. 20), far below E / 2(1 + ν). An isotropic entry would overstate torsional and out-of-plane stiffness. The source has no 3 mm row.
+- **Plywood.** The source publishes two moduli for this panel: 10.69 GPa along the face grain and 6.81 GPa across it. The [experimental plywood model](guide.md#plywood-experimental) in Freeform uses only the along-grain value, as one isotropic modulus, and assumes that every flexure runs along the face grain. The across-grain value is not used. The panel shear modulus is 620 MPa ([15] p. 20), far below E / 2(1 + ν), so an isotropic model overstates torsional and out-of-plane stiffness. The model leaves those checks out. The source has no 3 mm row.
 - **Cut edges.** None of these sources tests a laser-cut edge. Recast, heat-affected zone and dross lower fatigue strength, and the heat softens cold-worked or hardened stock. Test a coupon.
 
 The sources call their data typical or informational, not design limits. Get a mill certificate for a real part.
