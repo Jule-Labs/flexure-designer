@@ -140,3 +140,12 @@ def test_all_nominal_failures_remain_visible(pair):
     assert result["selected"] is None
     assert result["nominal_order"] == []
     assert result["candidates"]["thin"]["nominal_force_n"] == pytest.approx(1.14269, abs=1e-5)
+
+
+def test_duplicate_sample_offsets_rejected(pair):
+    check = report(65, 42)
+    repeated = deepcopy(check["cases"][1])
+    repeated["name"] = "sample_2"
+    check["cases"][2] = repeated
+    with pytest.raises(ValueError, match="Duplicate sampled offset vectors"):
+        compare(pair, recheck=check)

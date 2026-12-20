@@ -26,7 +26,9 @@ def screen(case: dict, spec: Brief) -> dict:
         reasons.append(f"Missing or nonfinite {key} evidence.")
         return None
 
-    if case.get("solve_error") or case.get("gate_error"):
+    if case.get("solve_error") or case.get("gate_error") or any(
+        failure.get("severity") == "error" for failure in case.get("failures", [])
+    ):
         unresolved = True
         reasons.append("Solve or manufacturability gate reported an error.")
     force = number("force_n")

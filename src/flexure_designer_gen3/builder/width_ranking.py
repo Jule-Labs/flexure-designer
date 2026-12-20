@@ -54,6 +54,7 @@ def _scenarios(plan, ids, cases):
     if len(cases) != len(expected) or {c["name"] for c in cases} != expected.keys():
         raise ValueError("Incomplete or duplicate scenario list.")
     actual = {}
+    seen_sample_offsets = set()
     for case in cases:
         name, offsets = case["name"], case["offsets_mm"]
         if not isinstance(offsets, dict):
@@ -64,6 +65,10 @@ def _scenarios(plan, ids, cases):
         if expected[name] is None:
             if offsets.keys() != ids or not all(-band <= v <= band for v in offsets.values()):
                 raise ValueError("Invalid sampled offsets.")
+            vector = tuple((key, offsets[key]) for key in sorted(ids))
+            if vector in seen_sample_offsets:
+                raise ValueError("Duplicate sampled offset vectors.")
+            seen_sample_offsets.add(vector)
         elif expected[name] != offsets:
             raise ValueError("Inconsistent bounds or nominal offsets.")
         actual[name] = offsets

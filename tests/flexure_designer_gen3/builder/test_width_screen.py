@@ -44,3 +44,10 @@ def test_reversed_ratio_fails():
     case = _case()
     case["signed_input_output_ratio"] = -1.0
     assert screen(case, _brief())["status"] == "fail"
+
+
+def test_geometry_error_remains_unresolved_without_top_level_gate_error():
+    case = _case()
+    case["geometry_passed"] = False
+    case["failures"] = [{"severity": "error", "check_id": "crossing"}]
+    assert screen(case, _brief())["status"] == "unresolved"
