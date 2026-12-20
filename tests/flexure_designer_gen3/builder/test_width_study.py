@@ -81,3 +81,38 @@ def test_solver_failure_does_not_discard_later_cases(guide, monkeypatch):
     assert failed["solve_error"] == "Simulated solver failure"
     assert later["force_n"] is not None
     assert report["observed_ranges"]["force_n"] == sorted([nominal["force_n"], later["force_n"]])
+
+
+def test_unbuildable_plate_has_unknown_slot_and_process_checks(guide):
+    guide = Selection.model_validate(
+        {
+            **guide.model_dump(),
+            "spec": {**guide.spec.model_dump(), "holes": [{"x": 80, "y": 21.33, "diameter": 2}]},
+        }
+    )
+    nominal, biased = study(guide, WidthPlan(bias_mm=1.3))["cases"]
+    assert nominal["slot_clearance"] is True
+    assert biased["slot_clearance"] is None
+    assert biased["process_limits_passed"] is None
+    assert biased["geometry_passed"] is False
+    assert any(f["check_id"] == "plate" for f in biased["failures"])
+
+
+def test_wire_edm_web_matches_studio(guide):
+    guide = Selection.model_validate(
+        {
+            **guide.model_dump(),
+            "spec": {
+                **guide.spec.model_dump(),
+                "process": "wire_edm",
+                "holes": [{"x": 1.1, "y": 5, "diameter": 2}],
+            },
+        }
+    )
+    checks = {r["key"]: r for r in restore(guide)["candidates"][0]["checks"]}
+    (nominal,) = study(guide, WidthPlan())["cases"]
+    assert checks["web"]["ok"] is False
+    assert nominal["process_limits_passed"] is False
+    failure = next(f for f in nominal["failures"] if f["check_id"] == "min_web")
+    assert failure["measured_mm"] == pytest.approx(checks["web"]["value"])
+    assert failure["limit_mm"] == 0.35

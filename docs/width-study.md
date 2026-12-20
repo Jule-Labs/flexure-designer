@@ -26,7 +26,7 @@ The study varies fixed-guided blades (including the reducer coupler) and lever h
 
 `observed_ranges` includes every available prediction across the listed cases, including nominal and cases with geometry or process failures. These are sampled extrema. They provide no worst-case guarantee or production yield estimate. Ratio is signed input travel divided by output travel.
 
-Inspect `motion_clearance` for collisions at the sampled stroke positions and `slot_clearance` for gaps below the project's process limit. A null result means the check was unavailable or inconclusive. Inspect `failures` and `gate_error` alongside the process and geometry flags. The failed solve count includes nonpositive widths rejected before solving. Missing predictions remain null. These simulations supply no physical validation or export approval.
+Inspect `motion_clearance` for collisions at the sampled stroke positions and `slot_clearance` for gaps below the project's process limit. A null result means the check was unavailable or inconclusive, including when plate construction fails. The process limits flag also includes Studio’s minimum web between cuts (including mounting holes) for both supported processes. It is null if the plate cannot be checked and no process failure is established. Inspect `failures` and `gate_error` alongside the process and geometry flags. The failed solve count includes nonpositive widths rejected before solving. Missing predictions remain null. These simulations supply no physical validation or export approval.
 
 To repeat the study with the same software version, use the original project and save the report's `plan` object as the plan file. The report also stores the full selection for Python replay.
 

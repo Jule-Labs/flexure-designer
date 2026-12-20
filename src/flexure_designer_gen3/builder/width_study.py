@@ -11,8 +11,10 @@ from numpy.linalg import LinAlgError
 from shapely.errors import GEOSException
 
 from .audit import audit_composition
+from .fabrication import _PROCESS_FLOOR_MM, minimum_web_between_loops, refine_slot_plate
 from .lowering import compliant_body_model
-from .studio import Selection, _finite
+from .manufacturability_gate import PROCESS_LIMIT_CHECKS, GateFailure
+from .studio import Selection, _finite, _web_below_floor
 from .width_scenarios import WidthPlan, scenarios
 
 _WIDTHS = {"fixed_guided_blade": "thickness_mm", "lever": "hinge_thickness_mm"}
@@ -51,11 +53,44 @@ def _evaluate(comp, process, widths):
     row.update(
         geometry_passed=gate.get("geometry_passed"),
         process_limits_passed=gate.get("process_limits_passed"),
-        failures=gate.get("failures", []),
+        failures=list(gate.get("failures", [])),
         gate_error=gate.get("error"),
         process_limits=gate.get("limits"),
     )
+    plate_unavailable = bool(row["gate_error"]) or any(
+        f["check_id"] == "plate" and f["severity"] == "error" for f in row["failures"]
+    )
+    if gate and not plate_unavailable:
+        try:
+            plate, _ = refine_slot_plate(changed, process=process)
+            web = minimum_web_between_loops(plate)
+        except (ValueError, ArithmeticError, GEOSException) as exc:
+            plate_unavailable = True
+            row["gate_error"] = str(exc) or type(exc).__name__
+        else:
+            if _web_below_floor(web, process) and not any(
+                f["check_id"] == "min_web" for f in row["failures"]
+            ):
+                floor = _PROCESS_FLOOR_MM[process]
+                row["failures"].append(
+                    GateFailure(
+                        check_id="min_web",
+                        severity="fail",
+                        offending_ids=(),
+                        bbox_mm=None,
+                        message=f"Web {web:.4g} mm is below the {floor:g} mm {process} floor.",
+                        measured_mm=web,
+                        limit_mm=floor,
+                    ).to_dict()
+                )
+    process_failures = [f for f in row["failures"] if f["check_id"] in PROCESS_LIMIT_CHECKS]
+    if any(f["severity"] == "fail" for f in process_failures):
+        row["process_limits_passed"] = False
+    elif plate_unavailable or any(f["severity"] == "error" for f in process_failures):
+        row["process_limits_passed"] = None
     for key, check in (("motion_clearance", "motion_clearance"), ("slot_clearance", "min_gap")):
+        if plate_unavailable and key == "slot_clearance":
+            continue
         if check in gate.get("checks_run", []):
             hits = [f for f in row["failures"] if f["check_id"] == check]
             if not any(f["severity"] == "error" for f in hits):

@@ -441,6 +441,10 @@ def _status(checks, verified):
     return "pass" if verified else "candidate"
 
 
+def _web_below_floor(web, process):
+    return web is not None and web < _PROCESS_FLOOR_MM[process] - 1e-8
+
+
 def _measure(selection):
     s = selection.spec
     c = selection.build()
@@ -482,7 +486,7 @@ def _measure(selection):
     # The stock left between distinct cut loops can be narrower than a nominal
     # blade at its root. Include the frame and mounting holes in this check.
     web = minimum_web_between_loops(plate)
-    if web is not None and web < floor - 1e-8:
+    if _web_below_floor(web, s.process):
         notes.append(f"Web between cuts is {web:.4g} mm, below the {floor:g} mm {process} floor.")
         checks.append(_check("web", "Web between cuts", web, ">=", floor, "mm", process))
     coupler = selection.coupler_width
