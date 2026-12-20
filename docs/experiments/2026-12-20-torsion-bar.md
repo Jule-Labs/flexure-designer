@@ -70,3 +70,8 @@ The Python hinge check assumes small rotations and uniform isotropic bars
 with free warping away from the attachments. It excludes attachment effects,
 off-axis forces, fatigue, stress limits and physical validation. It does
 not model a complete lamina-emergent joint or an ortho-planar spring.
+
+The PLA three-fold serpentine also changes. With Poisson’s ratio fixed at
+0.36, Z stiffness falls from about 0.1577 to 0.1356 N/mm. The stiffness-map
+regression restores only the old section law to reproduce the earlier result
+and checks that both in-plane stiffnesses stay unchanged.
