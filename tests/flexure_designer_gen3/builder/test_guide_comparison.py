@@ -155,3 +155,25 @@ def test_negative_drive_preserves_force_and_displacement_signs():
     assert report["shared_stroke_mm"] == [-1, 0]
     assert report["branches"]["loading"]["mean_n"][0] == pytest.approx(-1.1)
     assert report["branches"]["unloading"]["mean_n"][-1] == pytest.approx(0.02)
+
+
+def test_narrow_axis_ticks_remain_distinct():
+    from xml.etree import ElementTree
+
+    from flexure_designer_gen3.builder.guide_plot import render_svg
+
+    report = compare_guide(STUDY, CSV)
+    for branch in report["branches"].values():
+        for key in ("input_mm", "original_n", "as_built_n", "mean_n"):
+            branch[key] = [1 + 0.004 * x for x in branch[key]]
+        for cycle, values in branch["cycles_n"].items():
+            branch["cycles_n"][cycle] = [1 + 0.004 * x for x in values]
+    chart = ElementTree.fromstring(render_svg(report))
+    for anchor in ("middle", "end"):
+        ticks = [
+            float(el.text)
+            for el in chart.findall(".//{*}text")
+            if el.get("font-size") == "11" and el.get("text-anchor") == anchor
+        ]
+        assert len(set(ticks[:5])) == 5
+        assert ticks[:5] == ticks[5:10]

@@ -6,6 +6,15 @@ import html
 import math
 
 
+def _labels(start, stop):
+    ticks = [start + (stop - start) * i / 4 for i in range(5)]
+    for precision in range(3, 18):
+        labels = [format(tick, f".{precision}g") for tick in ticks]
+        if len(set(labels)) == len(ticks):
+            return labels
+    raise ValueError("Axis range is too narrow for five distinct ticks")
+
+
 def render_svg(report: dict) -> str:
     """Render loading and unloading comparisons from a measurement report."""
     branches = report["branches"]
@@ -31,6 +40,7 @@ def render_svg(report: dict) -> str:
     yrange = ymax - ymin
     ymin -= 0.08 * yrange
     ymax += 0.08 * yrange
+    xlabels, ylabels = _labels(xmin, xmax), _labels(ymax, ymin)
     colors = {
         "original": "#667085",
         "as built": "#1677a8",
@@ -79,11 +89,10 @@ def render_svg(report: dict) -> str:
         )
         for t in range(5):
             yy = top + ph * t / 4
-            val = ymax - (ymax - ymin) * t / 4
             out.append(
                 f'<path d="M{x0:.1f} {yy:.1f}h{pw:.1f}" stroke="#e4e7ec"/>'
                 f'<text x="{x0 - 9:.1f}" y="{yy + 4:.1f}" text-anchor="end" '
-                f'font-size="11" fill="#475467">{val:.3g}</text>'
+                f'font-size="11" fill="#475467">{ylabels[t]}</text>'
             )
         out.append(f'<path d="M{x0:.1f} {top}v{ph}h{pw:.1f}" fill="none" stroke="#344054"/>')
         for t in range(5):
@@ -91,7 +100,7 @@ def render_svg(report: dict) -> str:
             px = X(xx)
             out.append(
                 f'<text x="{px:.1f}" y="{top + ph + 20}" text-anchor="middle" '
-                f'font-size="11" fill="#475467">{xx:.3g}</text>'
+                f'font-size="11" fill="#475467">{xlabels[t]}</text>'
             )
 
         def line(vals, color, thick, opacity=1, dash="none", inputs=x):
