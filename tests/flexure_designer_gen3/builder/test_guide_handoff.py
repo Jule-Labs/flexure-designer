@@ -101,3 +101,14 @@ def test_edited_drawing_rejected_before_solving(exported, monkeypatch):
     monkeypatch.setattr(studio, "verify", lambda _: pytest.fail("unexpected solve"))
     with pytest.raises(ValueError, match="DXF"):
         handoff(guide, folder, check=True)
+
+
+def test_boolean_cannot_replace_numeric_stroke(exported):
+    guide, folder = exported
+    path = folder / "manifest.json"
+    manifest = json.loads(path.read_text())
+    assert manifest["verification"]["stroke_mm"] == manifest["selection"]["spec"]["stroke"] == 1
+    manifest["verification"]["stroke_mm"] = manifest["selection"]["spec"]["stroke"] = True
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="Manifest"):
+        handoff(guide, folder, check=True)

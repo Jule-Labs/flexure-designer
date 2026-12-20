@@ -70,7 +70,10 @@ def handoff(selection: studio.Selection, directory: Path, *, check: bool = False
         if saved.get("revision") != metadata["revision"]:
             raise ValueError("Project revision differs from the handoff.")
         data = drawing.read_bytes()
-        if saved != {**metadata, "dxf_sha256": hashlib.sha256(data).hexdigest()}:
+        expected = {**metadata, "dxf_sha256": hashlib.sha256(data).hexdigest()}
+        # Compare JSON types too. Python dictionary equality accepts True as 1.
+        serialized = json.dumps(saved, sort_keys=True, allow_nan=False)
+        if serialized != json.dumps(expected, sort_keys=True):
             raise ValueError("Manifest or DXF differs from the handoff.")
     elif directory.exists():
         raise ValueError("Choose a new directory for the handoff.")
