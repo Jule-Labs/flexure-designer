@@ -1,0 +1,106 @@
+"""Linear internal actuation of two clamped leaves (#25)."""
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from flexure_designer_gen3.builder.composition import composition_from_dict
+from flexure_designer_gen3.builder.lowering import lower_composition_to_model
+from flexure_designer_gen3.builder.paired_actuator import paired_response
+
+
+@pytest.fixture
+def pair():
+    path = Path(__file__).resolve().parents[3] / "examples/paired-actuator.json"
+    return composition_from_dict(json.loads(path.read_text()))
+
+
+@pytest.mark.parametrize("stroke", [0.1, -0.1])
+def test_equal_leaves_share_relative_stroke(pair, stroke):
+    result = paired_response(pair, stroke_mm=stroke)
+    k = 3 * 200_000 * (3 * 0.8**3 / 12) / 30**3
+    low, high = result["inputs"]
+    assert low["force_n"] == pytest.approx(-k * stroke / 2)
+    assert low["force_n"] + high["force_n"] == 0
+    assert high["travel_mm"] - low["travel_mm"] == pytest.approx(stroke)
+    assert result["output_mm"] == pytest.approx(stroke / 2)
+    assert result["signed_displacement_gain"] == pytest.approx(0.5)
+    assert lower_composition_to_model(pair).input_anchor_id == "high"
+    reverse = replace(pair, anchors=pair.anchors[::-1])
+    assert lower_composition_to_model(reverse).input_anchor_id == "low"
+    assert paired_response(reverse, stroke_mm=stroke) == result
+
+
+def test_unequal_leaves_share_force_instead_of_travel(pair):
+    # Doubling the upper width multiplies stiffness by eight.
+    upper = pair.modules[-1]
+    stiff = replace(upper, parameters={**upper.parameters, "thickness_mm": 1.6})
+    comp = replace(pair, modules=(*pair.modules[:-1], stiff))
+    result = paired_response(comp, stroke_mm=0.09)
+    low, high = result["inputs"]
+    assert low["travel_mm"] == pytest.approx(-0.08)
+    assert high["travel_mm"] == pytest.approx(0.01)
+    assert result["signed_displacement_gain"] == pytest.approx(1 / 9)
+
+
+def test_rotated_pair_signed_output(pair):
+    # Rotate clockwise and read the lower-coordinate tip instead.
+    modules = tuple(
+        replace(m, x_mm=m.y_mm, y_mm=50 - m.x_mm, rotation_deg=m.rotation_deg - 90)
+        for m in pair.modules
+    )
+    anchors = tuple(
+        replace(
+            a,
+            x_mm=10 if a.role == "output" else a.y_mm,
+            y_mm=50 - a.x_mm,
+            force_axis="x",
+            motion_axis="x",
+        )
+        for a in pair.anchors
+    )
+    report = paired_response(replace(pair, modules=modules, anchors=anchors), stroke_mm=0.1)
+    assert report["drive_axis"] == report["output_axis"] == "x"
+    assert report["signed_displacement_gain"] == pytest.approx(-0.5)
+
+
+@pytest.mark.parametrize("stroke", [0, -20, -21, float("nan"), float("inf"), True])
+def test_invalid_stroke(pair, stroke):
+    with pytest.raises(ValueError):
+        paired_response(pair, stroke_mm=stroke)
+
+
+@pytest.mark.parametrize(
+    "change,reason",
+    [
+        ({"force_axis": "x"}, "same X or Y"),
+        ({"x_mm": 39}, "Snap"),
+        ({"y_mm": 30}, "distinct"),
+        ({"id": "high"}, "unique"),
+    ],
+)
+def test_invalid_ports(pair, change, reason):
+    anchors = tuple(replace(a, **change) if a.id == "low" else a for a in pair.anchors)
+    with pytest.raises(ValueError, match=reason):
+        paired_response(replace(pair, anchors=anchors), stroke_mm=0.1)
+
+
+def test_ground_constraints(pair):
+    free = tuple(a for a in pair.anchors if a.role != "mount")
+    with pytest.raises(ValueError, match="rigid-body"):
+        paired_response(replace(pair, anchors=free), stroke_mm=0.1)
+    clamp = replace(pair.anchors[0], id="blocked", x_mm=40)
+    with pytest.raises(ValueError, match="must be free"):
+        paired_response(replace(pair, anchors=(*pair.anchors, clamp)), stroke_mm=0.1)
+
+
+def test_off_axis_pair_would_also_apply_a_couple(pair):
+    # Both tips snap to real ports and share a Y axis, but their X positions differ.
+    upper = pair.modules[-1]
+    short = replace(upper, parameters={**upper.parameters, "length_mm": 25})
+    anchors = tuple(replace(a, x_mm=35) if a.id in ("high", "tip") else a for a in pair.anchors)
+    comp = replace(pair, modules=(*pair.modules[:-1], short), anchors=anchors)
+    with pytest.raises(ValueError, match="collinear"):
+        paired_response(comp, stroke_mm=0.1)
