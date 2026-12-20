@@ -322,6 +322,19 @@ function showCandidate(ts, candidateId) {
   loadCandidate(ts, candidateId);
 }
 
+// Links written by the tables below carry their target as data, not as an inline handler: the
+// page policy blocks a handler that is built from a value (page_policy.py).
+function escAttr(v) {
+  return String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
+document.addEventListener('click', e => {
+  const link = e.target.closest('[data-archive]');
+  if (!link) return;
+  e.preventDefault();
+  const {archive, candidate} = link.dataset;
+  if (candidate === undefined) showDetail(archive); else showCandidate(archive, candidate);
+});
+
 // ---- Formatting helpers ----
 function fmtNum(v, digits) {
   if (v === null || v === undefined) return '<span class="null-val">—</span>';
@@ -373,7 +386,7 @@ function renderArchiveList() {
     const famCount = a.families ? a.families.length : '?';
     const families = (a.families || []).join(', ') || '—';
     return `
-      <div class="archive-card ${a.track_a ? 'track-a' : ''}" onclick="showDetail('${a.timestamp}')">
+      <div class="archive-card ${a.track_a ? 'track-a' : ''}" data-archive="${escAttr(a.timestamp)}">
         <div class="archive-ts">${a.timestamp} ${trackABadge} ${noRerankBadge}</div>
         <div class="archive-meta">seed ${a.seed ?? '?'} · pop ${a.pop_size ?? '?'} · gen ${a.n_gen ?? '?'} · ${famCount} families</div>
         ${a.top1_candidate_id ? `
@@ -439,7 +452,7 @@ function renderTrackBLeaderboard(data, ts) {
     const ipDisp = ip != null ? `<span class="${stressClass(ip)}">${ip.toFixed(0)} MPa</span>` : '—';
     return `<tr>
       <td>${i + 1}</td>
-      <td class="cand-link"><a href="#" onclick="showCandidate('${ts}','${e.candidate_id}');return false;">${e.candidate_id}</a></td>
+      <td class="cand-link"><a href="#" data-archive="${escAttr(ts)}" data-candidate="${escAttr(e.candidate_id)}">${e.candidate_id}</a></td>
       <td>${srDisp}</td>
       <td>${fmtBool(e.finite_transform_sign_ok)}</td>
       <td>${ipDisp}</td>
@@ -541,11 +554,11 @@ function applySortAndRender(ts) {
       : '<span class="null-val" title="not yet rederived (Q44 sidecar pending)">not yet rederived</span>';
     const tbDirs = row.track_b_diagnostic_dirs || [];
     const tbCell = tbDirs.length
-      ? `<a href="#" onclick="showCandidate('${ts}','${row.candidate_id}');return false;" style="color:#818cf8;">diag (${tbDirs.length})</a>`
+      ? `<a href="#" data-archive="${escAttr(ts)}" data-candidate="${escAttr(row.candidate_id)}" style="color:#818cf8;">diag (${tbDirs.length})</a>`
       : '—';
     return `<tr>
       <td>${i + 1}</td>
-      <td class="cand-link"><a href="#" onclick="showCandidate('${ts}','${row.candidate_id}');return false;">${row.candidate_id ?? '—'}</a></td>
+      <td class="cand-link"><a href="#" data-archive="${escAttr(ts)}" data-candidate="${escAttr(row.candidate_id)}">${row.candidate_id ?? '—'}</a></td>
       <td>${row.family ?? '—'}</td>
       <td class="${closenessClass(row.closeness_to_target)}">${fmtNum(row.closeness_to_target, 4)}</td>
       <td>${srDisp}</td>

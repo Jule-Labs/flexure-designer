@@ -1,12 +1,14 @@
 # Security and privacy
 
-This preview is for a trusted local machine. The server can write files, start compute jobs and consume substantial memory and CPU time. Keep it bound to the default loopback address. It has no multi-user authentication, job quotas or tenant isolation.
+This preview is for a trusted local machine. The server can write files, start compute jobs and consume substantial memory and CPU time. Keep it bound to the default loopback address. It has no multi-user authentication, job quotas or tenant isolation. It does refuse designs, searches and request bodies above fixed size limits, listed in the [user guide](docs/guide.md#design-and-request-size-limits). Open design files only from people you trust: a file made to be slow can stay within the limits and still keep the server busy for a long time.
 
 ## What stays local
 
 Point design, Moving stage, Freeform, the beam and plate solvers, and ordinary project exports run locally. A source checkout writes generated studies to `runs_gen3/` and measurement records to `measurements/`. An installed wheel uses `~/.flexure-designer/`. Browser downloads go to your chosen location. Treat saved projects and measurements as sensitive design data.
 
-The separate legacy research viewer at `/viewer` loads Plotly from a public CDN. Earlier standalone HTML experiments can also fetch external scripts. These pages are outside the three main workspaces.
+The separate legacy research viewer at `/viewer` loads Plotly from a public CDN. Two earlier standalone pages load js-yaml from a CDN. Each of these script tags names an exact version and carries its hash, so a browser refuses a changed file. These pages are outside the three main workspaces.
+
+The local server sends a Content-Security-Policy with every page. It allows only the scripts that are in the page file, the package's own script files and those exact CDN files. FastAPI's `/docs` and `/redoc` pages are off because they load unpinned CDN scripts. `/openapi.json` still describes the API.
 
 ## Optional AI features
 

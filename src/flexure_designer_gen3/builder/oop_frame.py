@@ -26,6 +26,7 @@ from flexure_designer_gen3.builder.materials import (
     dominant_material, material_props, modal_density, uses_user_material,
 )
 from flexure_designer_gen3.builder.out_of_plane import composition_out_of_plane_report
+from flexure_designer_gen3.builder.plywood import plywood_materials
 from flexure_designer_gen3.nonlinear import CorotationalBeamElement, NonlinearModel
 from flexure_designer_gen3.nonlinear_compiler import get_pivot_grounded_dofs
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
@@ -408,6 +409,8 @@ def _resolve_nu(comp: Any) -> float:
     (issue #45). The torsional stiffness then has no basis.
     """
     if uses_user_material(comp):
+        if plywood_materials(comp):  # also when another material is dominant
+            raise ValueError("the out-of-plane stiffness of plywood is not modelled")
         nu = material_props(dominant_material(comp)).nu
         if nu is None:
             raise ValueError("no Poisson's ratio was given for the user-supplied material")

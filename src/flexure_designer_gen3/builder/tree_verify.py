@@ -183,8 +183,8 @@ class VerifyRecord:
     # verified tier (cost control). It is the sanitised dict from
     # GateResult.to_dict() ({passed, process, failures, checks_run,
     # deferred_checks, has_overlay}), or {"error": ..., "passed": False} if the
-    # gate itself raised. It does NOT affect tier/badge — the verify verdict is
-    # unchanged by this field.
+    # gate itself raised. Its geometry checks can demote tier/badge; a width below the
+    # process limits only makes ``passed`` False here.
     manufacturability_gate: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -389,7 +389,9 @@ def verify_tree(
         # dual-drive exemption just promoted) whose rendered geometry does NOT pass
         # the gate is demoted. The gate is authoritative for "verified", not
         # informational; no later promotion/exemption may bypass it.
-        if not manufacturability_gate.get("passed"):
+        # A width below the process limits is reported in the gate result, not here: "verified"
+        # is the mechanical claim, and the scoreboard counts manufacturable parts separately.
+        if not manufacturability_gate.get("geometry_passed", manufacturability_gate.get("passed")):
             badge = "audit-failed"
             tier = "verify_failed"
             _why = (manufacturability_gate.get("error")

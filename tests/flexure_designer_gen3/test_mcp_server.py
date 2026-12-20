@@ -376,12 +376,15 @@ def test_freeform_example_validates_as_in_the_builder():
     assert checked["validation"]["detail"] == checked["audit"]["audit_tier"]
     assert checked["process"] == "wire_edm"
     assert checked["precision"]["ok"] and checked["buckling"]["ok"]
-    # Its blades are below the laser minimum. The card shows PRECISION (the linear
-    # solve passes); the result is not a pass and still names the gate failure.
-    assert laser["audit"]["badge"] == "audit-failed"
-    assert laser["validation"]["label"] == "Precision"
-    assert laser["validation"]["status"] == "info"
-    assert "manufacturability gate failed" in laser["validation"]["detail"]
+    assert checked["audit"]["manufacturing_ready"] is True
+    # Its blades are below the laser minimum. Issue #40: a process limit does not change
+    # the mechanical result; the gate fails with the width and the limit instead.
+    assert laser["audit"]["badge"] == "audit-valid", laser["audit"].get("audit_tier")
+    assert laser["validation"]["label"] == "Verified"
+    assert laser["audit"]["manufacturing_ready"] is False
+    gate = laser["audit"]["manufacturability_gate"]
+    assert gate["process"] == "laser" and not gate["passed"]
+    assert any(f["limit_mm"] == 0.6 and f["measured_mm"] < 0.6 for f in gate["failures"]), gate
     assert "not found (HTTP 404)" in _error(missing)
     assert "invalid composition" in _error(broken) and "(HTTP 400)" in _error(broken)
 

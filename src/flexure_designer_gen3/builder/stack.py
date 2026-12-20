@@ -420,7 +420,9 @@ def stack_stages(base: Composition, top: Composition, *, clearance_mm: float = 4
         base, platform, top_ns, plat_bb, base_top_y,
         tm_lo_x, tm_hi_x, tm_lo_y, tm_hi_y, tm_cx, tm_cy, clearance_mm)
     primary = _finish_stack(base, top, platform, top_placed, grow_box)
-    if gate_manufacturability(primary, process, make_overlay=False).passed:
+    # Blade thickness does not depend on the placement, so it must not steer this search.
+    thickness = {"min_feature_thickness"}
+    if gate_manufacturability(primary, process, make_overlay=False).passed_except(thickness):
         return primary
 
     # --- SEARCH: obstacle-aware rectangular placements ---------------------------
@@ -430,7 +432,7 @@ def stack_stages(base: Composition, top: Composition, *, clearance_mm: float = 4
     # (validated in docs/experiments/2026-06-16-stack-placement-search.md).
     for placed, grow in _search_placements(base, platform, top_ns, plat_bb, clearance_mm):
         cand = _finish_stack(base, top, platform, placed, grow)
-        if gate_manufacturability(cand, process, make_overlay=False).passed:
+        if gate_manufacturability(cand, process, make_overlay=False).passed_except(thickness):
             return cand
 
     # No placement gate-cleared: return the primary as a graceful fallback (the

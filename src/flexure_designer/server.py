@@ -32,6 +32,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from flexure_designer.feasibility_advisor import estimate_feasibility
 from flexure_designer.geometry import fixed_hole_polygons, plate_polygon, region_polygon
+from flexure_designer.page_policy import DataPolicyMiddleware, page_response
 from flexure_designer.spec import load_spec
 
 # ---------------------------------------------------------------------------
@@ -149,7 +150,10 @@ def _spec_derived_geometry(spec) -> dict[str, Any]:
     }
 
 
-app = FastAPI(title="Flexure Designer", version="1.1.0")
+# /docs and /redoc stay off: FastAPI builds them around unpinned CDN scripts (issue #95).
+# /openapi.json still describes the API.
+app = FastAPI(title="Flexure Designer", version="1.1.0", docs_url=None, redoc_url=None)
+app.add_middleware(DataPolicyMiddleware)
 
 # Gen 2 router (density-based topology optimizer, synchronous endpoint)
 from flexure_designer.server_gen2 import router as gen2_router  # noqa: E402
@@ -169,14 +173,16 @@ def get_index() -> HTMLResponse:
     html_path = _STATIC_DIR / "index.html"
     if not html_path.exists():
         raise HTTPException(status_code=404, detail="index.html not found")
-    return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
+    return page_response(html_path)
 
 
 @app.get("/static/{filename}")
-def get_static(filename: str) -> FileResponse:
+def get_static(filename: str) -> Response:
     path = _STATIC_DIR / filename
     if not path.exists() or not path.is_file():
         raise HTTPException(status_code=404, detail=f"Static file not found: {filename}")
+    if path.suffix == ".html":
+        return page_response(path)
     return FileResponse(str(path))
 
 

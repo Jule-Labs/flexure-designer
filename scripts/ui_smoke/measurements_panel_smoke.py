@@ -19,6 +19,7 @@ import os
 import time
 
 from playwright.sync_api import sync_playwright
+from workspace_view import wait_until
 
 BASE = os.environ.get("S2R_SMOKE_BASE", "http://localhost:8083")
 URL = f"{BASE}/builder"
@@ -38,12 +39,12 @@ with sync_playwright() as p:
     time.sleep(1)
 
     # --- load a real example design onto the canvas -----------------------------------------
-    page.wait_for_function(
+    wait_until(page,
         "document.getElementById('example-select') && "
         "document.getElementById('example-select').options.length > 1",
         timeout=15000)
     page.select_option("#example-select", "single_blade_cantilever")
-    page.wait_for_function("state.composition.modules.length > 0", timeout=15000)
+    wait_until(page, "state.composition.modules.length > 0", timeout=15000)
     nmod = page.evaluate("state.composition.modules.length")
     print(f"[load] single_blade_cantilever modules on canvas={nmod}")
     assert nmod >= 1, f"expected >=1 module, got {nmod}"
@@ -56,7 +57,7 @@ with sync_playwright() as p:
     page.fill("#s2r-label", LABEL)
     page.select_option("#s2r-process", "fdm")
     page.click("#s2r-capture-btn")
-    page.wait_for_function(
+    wait_until(page,
         "label => typeof _s2rRecords !== 'undefined' && _s2rRecords.some(r => r.label === label)",
         arg=LABEL, timeout=15000)
     idx = page.evaluate(f"_s2rRecords.findIndex(r => r.label === '{LABEL}')")
@@ -73,7 +74,7 @@ with sync_playwright() as p:
     page.fill(in_sel, str(measured_val))
     page.click(f"#s2r-records .s2r-rec:nth-child({idx + 1}) button.rq-mini")
     pct_sel = f"#s2r-pct-{idx}-{METRIC}"
-    page.wait_for_function(
+    wait_until(page,
         "sel => { const el = document.querySelector(sel); "
         "return el && el.textContent.trim() !== '—' && el.textContent.includes('%'); }",
         arg=pct_sel, timeout=15000)

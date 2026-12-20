@@ -71,6 +71,7 @@ from flexure_designer_gen3.builder.composition import (
     ModuleInstance,
 )
 from flexure_designer_gen3.builder.lowering import LoweredModel, lower_composition_to_model
+from flexure_designer_gen3.nonlinear import SOLVER_CONSTANTS
 from flexure_designer_gen3.nonlinear_bistable_stroke import (
     BistableVerdict,
     verify_bistable_response,
@@ -236,13 +237,23 @@ class BistableToggleVerdict:
         Peak force (N) before the over-center limit point, or None.
     second_stable_u_mm
         Legacy name for the interpolated second unloaded displacement (mm).
-        Stability is evaluated separately.
+        Stability is evaluated separately. When the trace returns to zero load
+        more than once, this is the first stable state, or the first return if
+        none is stable.
+    bistable_result
+        ``"bistable"`` when a stable second unloaded state was found,
+        ``"not_found_within_limits"`` when the trace found none (it can have
+        found an unstable one, see ``second_state_stability``), or
+        ``"unresolved"`` when the trace failed or a state could not be
+        classified. The trace follows one path to a finite length, so no value
+        says that a design is not bistable.
     second_state_stability
         Local stability of the second unloaded equilibrium in the in-plane
         beam model, with the original supports and all other DOFs free.
     second_state_min_eigenvalue
         Smallest free tangent eigenvalue in the solver's mm/radian coordinates,
-        or None if the unloaded equilibrium could not be refined.
+        or None if the unloaded equilibrium could not be refined. Use its sign
+        only: its size depends on the mesh.
     max_path_stress_mpa
         Largest extreme-fibre beam stress (bending + |axial|) over the flexure
         elements at any traced state, from rest up to the second unloaded state,
@@ -300,6 +311,7 @@ class BistableToggleVerdict:
     traced_u_mm: float | None = None
     solver_end_u_mm: float | None = None
     solver_steps: int | None = None
+    bistable_result: str = "unresolved"
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dict.  No Inf/NaN values; None → ``null``."""
@@ -314,6 +326,7 @@ class BistableToggleVerdict:
             "has_snap_through": self.has_snap_through,
             "snap_through_force_n": _safe(self.snap_through_force_n),
             "second_stable_u_mm": _safe(self.second_stable_u_mm),
+            "bistable_result": self.bistable_result,
             "second_state_stability": self.second_state_stability,
             "second_state_min_eigenvalue": _safe(self.second_state_min_eigenvalue),
             "max_path_stress_mpa": _safe(self.max_path_stress_mpa),
@@ -377,13 +390,16 @@ def _second_state_stability(
         return "unresolved", None
     block = np.ix_(free, free)
     step_size = float(np.linalg.norm(step))
+    resolution = float(SOLVER_CONSTANTS["noise_floor_du_mm"])
 
     try:
         for _ in range(8):
             force, tangent = corotational_internal_force_and_tangent(lowered.model, displacement)
-            free_force = force[free]
             free_tangent = tangent[block]
-            if np.linalg.norm(free_force) <= 1e-7:
+            correction = np.linalg.solve(free_tangent, force[free])
+            # Test the correction, not the force. With rigid parts the force left by
+            # rounding alone can stay above any fixed limit (see SOLVER_CONSTANTS).
+            if np.max(np.abs(correction)) <= resolution:
                 eigenvalues = np.linalg.eigvalsh(free_tangent)
                 if not np.all(np.isfinite(eigenvalues)):
                     break
@@ -392,13 +408,54 @@ def _second_state_stability(
                 if abs(lowest) <= tolerance:
                     return "unresolved", lowest
                 return ("stable" if lowest > 0 else "unstable"), lowest
-            displacement[free] -= np.linalg.solve(free_tangent, free_force)
+            displacement[free] -= correction
             # Keep Newton on the interpolated branch, away from other unloaded equilibria.
             if not np.all(np.isfinite(displacement)) or np.linalg.norm(displacement - interpolated) > step_size:
                 break
     except (LinearSolveError, np.linalg.LinAlgError):
         pass
     return "unresolved", None
+
+
+def _second_state(
+    lowered: LoweredModel, verdict: BistableVerdict, output_index: int,
+) -> tuple[tuple[int, float, float] | None, str, float | None]:
+    """Choose the second unloaded state: ``(crossing, stability, eigenvalue)``.
+
+    The path can return to zero load at an unstable state and pass a stable one
+    later. Take the first stable return, then the first unresolved one, then the
+    first unstable one.
+    """
+    first = _second_unloaded_crossing(verdict, output_index)
+    if not verdict.converged or first is None:
+        return first, "unresolved", None
+    ar = verdict.arc_length_result
+    crossings = [first]
+    for i in range(first[0] + 1, len(ar.trajectory) - 1):
+        l0, l1 = ar.lambda_trajectory[i], ar.lambda_trajectory[i + 1]
+        if l0 < 0.0 <= l1:
+            weight = -l0 / (l1 - l0)
+            state = ar.trajectory[i] + weight * (ar.trajectory[i + 1] - ar.trajectory[i])
+            # A path that closes on itself comes back to rest, which is not a second state.
+            if np.linalg.norm(state) > np.linalg.norm(ar.trajectory[i + 1] - ar.trajectory[i]):
+                crossings.append((i, weight, float(state[output_index])))
+    states = [(c, *_second_state_stability(lowered, verdict, c)) for c in crossings]
+    return min(states, key=lambda s: ("stable", "unresolved", "unstable").index(s[1]))
+
+
+def _bistable_result(verdict: BistableVerdict, stability: str) -> str:
+    """The ``bistable_result`` value, see :class:`BistableToggleVerdict`."""
+    if not verdict.converged:
+        return "unresolved"
+    if verdict.second_stable_u_mm is None or stability == "unstable":
+        return "not_found_within_limits"
+    return "bistable" if stability == "stable" else "unresolved"
+
+
+_UNSTABLE_NOTE = (
+    "This does not show that the design is not bistable: the trace follows one path to a "
+    "finite length. Raise max_arc_steps, or in Python lower arc_length_ds, to look further."
+)
 
 
 def _path_stresses(model, arc_length_result, last: int) -> list[float]:
@@ -578,8 +635,8 @@ def verify_bistable(
     stability, eigenvalue = "unresolved", None
     crossing = None
     if v.converged and v.second_stable_u_mm is not None:
-        crossing = _second_unloaded_crossing(v, v.arc_length_result.dof_map[in_node][1])
-        stability, eigenvalue = _second_state_stability(lowered, v, crossing)
+        crossing, stability, eigenvalue = _second_state(
+            lowered, v, v.arc_length_result.dof_map[in_node][1])
     path = _path_report(comp, lowered, v, crossing, max_arc_steps)
     notes = [v.failure_reason or "ok"]
     if path.get("trace_end") == "step_budget":
@@ -587,10 +644,12 @@ def verify_bistable(
             f"The trace used its {max_arc_steps} arc steps at {path['traced_u_mm']:.2f} mm "
             "without reaching a second unloaded state. Raise max_arc_steps to trace further."
         )
+    if stability == "unstable":
+        notes.append(f"The second unloaded state found is unstable. {_UNSTABLE_NOTE}")
     return BistableToggleVerdict(
         has_snap_through=v.has_snap_through,
         snap_through_force_n=v.snap_through_force_n,
-        second_stable_u_mm=v.second_stable_u_mm,
+        second_stable_u_mm=v.second_stable_u_mm if crossing is None else crossing[2],
         energy_barrier_n_mm=v.energy_barrier_n_mm,
         n_negative_stiffness_steps=len(v.negative_stiffness_steps),
         converged=v.converged,
@@ -599,6 +658,7 @@ def verify_bistable(
         notes=(*notes, _FIDELITY_NOTE),
         second_state_stability=stability,
         second_state_min_eigenvalue=eigenvalue,
+        bistable_result=_bistable_result(v, stability),
         **path,
     )
 
@@ -624,7 +684,8 @@ def compute_bistable_states(
          "snapped": [[[x,y],[x,y]], ...] | None,   # at the second equilibrium (TRUE scale)
          "fd_curve": [[output_disp_mm, force_n], ...],
          "metrics": {snap_through_force_n, second_stable_u_mm, energy_barrier_n_mm,
-                     has_snap_through, second_state_stability, second_state_min_eigenvalue,
+                     has_snap_through, bistable_result, second_state_stability,
+                     second_state_min_eigenvalue,
                      max_path_stress_mpa, max_path_stress_u_mm, path_stress_limit_mpa,
                      trace_end, traced_u_mm, solver_end_u_mm, solver_steps},
          "note": str}
@@ -636,6 +697,7 @@ def compute_bistable_states(
     """
     out: dict = {"has_snap": False, "rest": [], "snapped": None,
                  "fd_curve": [], "metrics": {
+                     "bistable_result": "unresolved",
                      "second_state_stability": "unresolved",
                      "second_state_min_eigenvalue": None,
                  }, "note": ""}
@@ -673,6 +735,7 @@ def compute_bistable_states(
         "second_stable_u_mm": v.second_stable_u_mm,
         "energy_barrier_n_mm": v.energy_barrier_n_mm,
         "has_snap_through": v.has_snap_through,
+        "bistable_result": _bistable_result(v, "unresolved"),
     })
     # Force-displacement curve: output-DOF displacement vs force (ref load = 1 N → λ is N).
     if in_node in ar.dof_map and ar.trajectory:
@@ -698,9 +761,12 @@ def compute_bistable_states(
     target = v.second_stable_u_mm
     lam = ar.lambda_trajectory
     traj = ar.trajectory
-    crossing = _second_unloaded_crossing(v, oy)
-    stability, eigenvalue = _second_state_stability(lowered, v, crossing)
+    crossing, stability, eigenvalue = _second_state(lowered, v, oy)
+    if crossing is not None:
+        target = crossing[2]
     out["metrics"].update(
+        second_stable_u_mm=target,
+        bistable_result=_bistable_result(v, stability),
         second_state_stability=stability,
         second_state_min_eigenvalue=eigenvalue,
         **_path_report(comp, lowered, v, crossing, max_arc_steps),
@@ -729,7 +795,8 @@ def compute_bistable_states(
     out["snapped"] = [[_deformed(e.node_a), _deformed(e.node_b)] for e in model.elements]
     out["has_snap"] = True
     if stability == "unstable":
-        out["note"] = "The second unloaded equilibrium is unstable in the in-plane beam model."
+        out["note"] = ("The second unloaded equilibrium is unstable in the in-plane beam model. "
+                       + _UNSTABLE_NOTE)
     elif stability == "unresolved":
         out["note"] = "Stability of the second unloaded equilibrium is unresolved."
     else:

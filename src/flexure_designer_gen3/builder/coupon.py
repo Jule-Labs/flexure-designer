@@ -713,6 +713,16 @@ def _manufacturing_warning_block(facts: dict) -> str:
     )
 
 
+def _endurance_text(facts: dict) -> str:
+    """The registry's endurance value for the push-test caveat, or that there is none (#22)."""
+    if facts["fatigue_endurance_mpa"] is None:
+        return (f"the material registry has no supported\nendurance value for "
+                f"{facts['material']}. ")
+    return (f"the material registry's own PLACEHOLDER fatigue\n(endurance) strength for "
+            f"{facts['material']} is only {facts['fatigue_endurance_mpa']:.0f} MPa,\n"
+            "well below that full-stroke stress. ")
+
+
 def _render_protocol_md(facts: dict) -> str:
     shim_list_str = ", ".join(f"{t:.1f}" for t in facts["shims_mm"])
     # Staged-loading order (Codex M6): thickest shim (smallest deflection) first.
@@ -800,9 +810,7 @@ permanent set, not elastic noise. Record all {len(facts['stops'])} points:
 **Sacrificial first coupon**: at the full rated deflection this coupon reaches
 {facts['peak_stress_mpa']:.1f} MPa -- {facts['stress_fraction_of_yield']:.0%} of
 {facts['material']}'s nominal, uncalibrated isotropic yield strength
-({facts['yield_mpa']:.0f} MPa) -- and the material registry's own PLACEHOLDER fatigue
-(endurance) strength for {facts['material']} is only {facts['fatigue_endurance_mpa']:.0f} MPa,
-well below that full-stroke stress. Repeated full-stroke loading has **not** been established
+({facts['yield_mpa']:.0f} MPa) -- and {_endurance_text(facts)}Repeated full-stroke loading has **not** been established
 as safe on this part. Measure each point **once**; treat this coupon as sacrificial, not as a
 fixture to load over and over.
 
