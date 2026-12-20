@@ -35,10 +35,18 @@ from flexure_designer_gen3.builder.connectivity import (
     build_connectivity_graph,
     check_port_connectivity,
 )
+from flexure_designer_gen3.builder.manufacturability_gate import PROCESS_LIMIT_CHECKS
+from flexure_designer_gen3.builder.plywood import (
+    material_reports,
+    plywood_materials,
+    stock_problems,
+    warning_text,
+)
 from flexure_designer_gen3.builder.registry import (
     MODULE_REGISTRY,
     resolve_model,
 )
+from flexure_designer_gen3.builder.user_materials import used_materials
 
 
 @dataclass(frozen=True)
@@ -93,12 +101,22 @@ class CompositionAuditResult:
     # Fatigue reporting (additive; does not change badge logic).
     fatigue_ceiling_mpa: float | None = None  # min fatigue_50pct_mpa across blade materials (None if no blades)
     fatigue_margin_ok: bool | None = None  # True if max stress ≤ fatigue ceiling, False if above, None if no ceiling
-    # Manufacturability-gate result (Phase 3a, INFORMATIONAL ONLY — does NOT
-    # change the badge; Phase 3b will make the badge depend on it). None when the
+    fatigue_basis: list | None = None  # per-material status and source of the fatigue value (#22)
+    # Flexures whose material has no supported endurance value, which make the fatigue
+    # ceiling and margin None (second review on #68). Rows from fatigue_unavailable().
+    fatigue_unavailable: list | None = None
+    # Issue #45: user-supplied materials in this design, with each property's status and
+    # source. Empty when every material comes from the registry.
+    user_materials: tuple[dict, ...] = ()
+    # Manufacturability-gate result. Its geometry checks can demote the badge; its
+    # process-limit checks cannot (see manufacturing_ready). None when the
     # coupled tier did not run (placement-only / preview-only / unchecked).
     # The dict is GateResult.to_dict() {passed, process, failures, checks_run,
     # deferred_checks, has_overlay}, or {"error": ..., "passed": False} on failure.
     manufacturability_gate: dict | None = None
+    # True only when the mechanical audit AND the whole gate, including the selected
+    # process limits, pass. None when the gate did not run.
+    manufacturing_ready: bool | None = None
     # --- Stroke-matching / extreme-fibre additions (additive; defaults keep old behaviour) ---
     max_axial_stress_mpa: float | None = None       # max |N|/A over flexure elements at the audited state
     max_sum_stress_mpa: float | None = None         # max over elements of bending + |axial| (extreme fibre)
@@ -438,7 +456,7 @@ def _declared_stroke_mm(anchor) -> float:
 _GAIN_MISMATCH_WARN_FRAC = 0.25
 
 
-def _stress_ceiling_mpa(comp: Composition) -> float:
+def _stress_ceiling_mpa(comp: Composition) -> float | None:
     """Static-failure gate = the minimum yield among the composition's
     compliant materials (rigid primitives don't bend). Defaults to
     spring-steel yield if no compliant module's material is resolvable.
@@ -449,42 +467,90 @@ def _stress_ceiling_mpa(comp: Composition) -> float:
     "material" param directly, so a single-notch_hinge composition tagged
     with a soft material is gated against ITS yield, not spring steel's.
 
+    Returns None if any of those materials is user-supplied without a yield
+    stress or strain limit (issue #45): strength is then unavailable. The same
+    applies to plywood when the design does not match the stock its limit belongs to.
+
     NOTE: this is a static (won't-yield) gate. Cyclic fatigue
     (fatigue_50pct_mpa, which is lower than yield) is a future refinement —
     see the review-findings note in
     docs/experiments/2026-05-28-builder-coupled-fe-compound-parallelogram.md.
     """
-    from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, MATERIALS
+    from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, find_material
+    if stock_problems(comp):
+        return None
     yields: list[float] = []
     for m in comp.modules:
         params = m.parameters or {}
         if m.module_id in COMPLIANT_MODULE_IDS or "material" in params:
-            info = MATERIALS.get(params.get("material", "spring_steel"))
+            info = find_material(params.get("material", "spring_steel"))
             if info:
+                if info.yield_mpa is None:
+                    return None
                 yields.append(float(info.yield_mpa))
     return min(yields) if yields else 1500.0
+
+
+def _user_material_mismatches(comp: Composition) -> list[str]:
+    """Warnings for a design with a user-supplied material (issue #45): compliant parts in
+    another material, or a sheet thickness outside the range the values belong to."""
+    from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS
+    out = []
+    names = {(m.parameters or {}).get("material", "spring_steel")
+             for m in comp.modules if m.module_id in COMPLIANT_MODULE_IDS}
+    if len(names) > 1:
+        out.append("Flexures use more than one material: " + ", ".join(sorted(names)) + ".")
+    for user in used_materials(comp):
+        if not user.thickness_mm or user.is_plywood:  # plywood: see builder/plywood.py
+            continue
+        low, high = user.thickness_mm
+        sheets = sorted({float(m.parameters.get("out_of_plane_thickness_mm", 3.0))
+                         for m in comp.modules
+                         if (m.parameters or {}).get("material") == user.id})
+        off = [t for t in sheets if not low - 1e-9 <= t <= high + 1e-9]
+        if off:
+            out.append(f"{user.name}: its values are for {user.thickness_text} sheet, but the "
+                       f"design uses {', '.join(f'{t:g}' for t in off)} mm.")
+    return out
 
 
 def _fatigue_ceiling_mpa(comp: Composition) -> float | None:
     """Fatigue-failure ceiling = the minimum fatigue_50pct_mpa (endurance limit,
     R=-1 conservative estimate) among the composition's compliant materials.
     Returns None if no compliant module's material is resolvable (i.e., no
-    compliant modules present).
+    compliant modules present), or if any of them is user-supplied (issue #45),
+    because user fatigue data is for reference only.
 
     Scans every module whose module_id is in COMPLIANT_MODULE_IDS, or that
     carries a "material" param directly -- see _stress_ceiling_mpa.
 
     This is a reporting field only; fatigue verdict does NOT affect badge.
+    Issue #22: also None when any of those materials has no supported endurance value
+    (a fatigue_reference does not count), so fatigue reads as unavailable instead of
+    using the other materials' value. fatigue_unavailable(comp) names those flexures.
     """
-    from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, MATERIALS
-    fatigues: list[float] = []
-    for m in comp.modules:
-        params = m.parameters or {}
-        if m.module_id in COMPLIANT_MODULE_IDS or "material" in params:
-            info = MATERIALS.get(params.get("material", "spring_steel"))
-            if info:
-                fatigues.append(float(info.fatigue_50pct_mpa))
+    from flexure_designer_gen3.builder.materials import find_material, flexure_materials
+    if fatigue_unavailable(comp):
+        return None
+    fatigues = [float(info.fatigue_50pct_mpa) for name in flexure_materials(comp)
+                if (info := find_material(name)) is not None]
     return min(fatigues) if fatigues else None
+
+
+def fatigue_unavailable(comp: Composition) -> list[dict]:
+    """The flexures whose material has no supported endurance value (second review on
+    #68), one row per material; see materials.fatigue_unavailable."""
+    from flexure_designer_gen3.builder.materials import fatigue_unavailable as rows
+    return rows(comp)
+
+
+def fatigue_basis(comp: Composition) -> list[dict]:
+    """How each compliant material's fatigue value may be read (issue #22): its value and
+    status (measured, published, estimated, unavailable or not recorded), source and
+    conditions. One row per distinct material, sorted by name."""
+    from flexure_designer_gen3.builder.materials import MATERIALS, flexure_materials
+    return [MATERIALS[n].fatigue_basis() for n in sorted(flexure_materials(comp))
+            if n in MATERIALS]
 
 
 def _force_and_output_fields(lo, cr, summary: dict, fs) -> dict:
@@ -589,7 +655,8 @@ def _match_stroke_multiplier(solve, input_dof, target_in_mm: float):
     return best
 
 
-def audit_composition(comp: Composition, *, match_stroke: bool = True, process: str = "wire_edm") -> CompositionAuditResult:
+def audit_composition(comp: Composition, *, match_stroke: bool = True, process: str = "wire_edm",
+                      limits=None) -> CompositionAuditResult:
     """V1 alpha audit. See module docstring.
 
     ``match_stroke`` (default True since 2026-11-11, Q-AUDIT-STROKE-MATCH): iterate the load until the
@@ -613,6 +680,10 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
                           modules reachable from input anchor; no out-of-band
                           parameters; PRBM chain runs successfully.
     - "failed"          : out-of-band parameters or PRBM chain error.
+
+    The badge is the mechanical result. A width below the process limits (``limits``, or the
+    built-in limits of ``process``) leaves the badge alone: it fails ``manufacturability_gate``,
+    adds a warning and keeps ``manufacturing_ready`` False (issue #40).
     """
     per_module: list[PerModuleAuditResult] = [_audit_module(m) for m in comp.modules]
 
@@ -686,6 +757,10 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
         badge = "preview-valid"
 
     # --- Coupled FE solve (runs only when composition reached "preview-valid") ---
+    user_materials = tuple(material_reports(comp))
+    warnings.extend(warning_text(m) for m in user_materials)
+    if user_materials:
+        warnings.extend(_user_material_mismatches(comp))
     _STRESS_CEILING_MPA = _stress_ceiling_mpa(comp)   # min blade-material yield (static-failure gate)
     _FATIGUE_CEILING_MPA = _fatigue_ceiling_mpa(comp)  # min blade-material fatigue limit (reporting only)
     coupled = None
@@ -900,10 +975,14 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
                 )
         coupled["fatigue_margin_ok"] = _fatigue_margin_ok
 
-        if coupled["converged"] and (_verdict_stress or 0.0) <= _STRESS_CEILING_MPA \
+        if coupled["converged"] \
+                and (_STRESS_CEILING_MPA is None
+                     or (_verdict_stress or 0.0) <= _STRESS_CEILING_MPA) \
                 and coupled["sign_ok"] is not False \
                 and coupled.get("input_stroke_ok") is not False:
-            badge = "audit-valid"
+            # Issue #45: without a strength value the motion and force stand, but the
+            # design cannot be audit-valid.
+            badge = "audit-valid" if _STRESS_CEILING_MPA is not None else "preview-valid"
         else:
             badge = "audit-failed"
 
@@ -929,11 +1008,18 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
                 gate_manufacturability,
             )
             mfg_gate_dict = gate_manufacturability(
-                comp, process=process, make_overlay=False
+                comp, process=process, make_overlay=False, limits=limits
             ).to_dict()
         except Exception as exc:
             mfg_gate_dict = {"error": str(exc), "passed": False}
-        if badge == "audit-valid" and not mfg_gate_dict.get("passed"):
+        # A width below the process limits does not change the mechanics of the drawn part.
+        # Report it next to the badge and keep the part from being manufacturing-ready.
+        for f in mfg_gate_dict.get("failures", []):
+            if f["check_id"] in PROCESS_LIMIT_CHECKS and f["severity"] in ("fail", "error"):
+                ids = ", ".join(i for i in f["offending_ids"] if i)
+                warnings.append("not manufacturing-ready: " + (f"{ids}: " if ids else "") + f["message"])
+        if badge == "audit-valid" and not mfg_gate_dict.get(
+                "geometry_passed", mfg_gate_dict.get("passed")):
             badge = "audit-failed"
             if "error" in mfg_gate_dict:
                 issues.append(
@@ -941,10 +1027,17 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
                     "— rendered-geometry validity unverified; not audit-valid")
             else:
                 _mfg_checks = sorted({
-                    f["check_id"] for f in mfg_gate_dict.get("failures", [])})
+                    f["check_id"] for f in mfg_gate_dict.get("failures", [])
+                    if f["severity"] in ("fail", "error") and f["check_id"] not in PROCESS_LIMIT_CHECKS})
                 issues.append(
                     "manufacturability gate failed (" + ", ".join(_mfg_checks) + ") "
                     "— the rendered part is not buildable as drawn; not audit-valid")
+
+    # Issue #45, stage 2: plywood is an experimental approximation. The stress and
+    # manufacturability results stand, but the design cannot be audit-valid.
+    coupled_verdict = badge in ("audit-valid", "audit-failed")
+    if badge == "audit-valid" and plywood_materials(comp):
+        badge = "preview-valid"
 
     # Connectivity issues appear in composition_issues for placement-only state
     # so the frontend can surface them to the user.
@@ -981,11 +1074,17 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
         coupled_actuation_force_n=(coupled or {}).get("actuation_force_n"),
         coupled_force_ratio_to_linear=(coupled or {}).get("force_ratio_to_linear"),
         coupled_output_displacement_mm=(coupled or {}).get("output_displacement_mm"),
-        stress_ceiling_mpa=_STRESS_CEILING_MPA if badge in ("audit-valid", "audit-failed") else None,
+        stress_ceiling_mpa=_STRESS_CEILING_MPA if coupled_verdict else None,
         output_is_rotary=(coupled or {}).get("output_is_rotary"),
-        fatigue_ceiling_mpa=_FATIGUE_CEILING_MPA if badge in ("audit-valid", "audit-failed") else None,
+        fatigue_ceiling_mpa=_FATIGUE_CEILING_MPA if coupled_verdict else None,
         fatigue_margin_ok=(coupled or {}).get("fatigue_margin_ok"),
+        fatigue_basis=fatigue_basis(comp) if badge in ("audit-valid", "audit-failed") else None,
+        fatigue_unavailable=(fatigue_unavailable(comp)
+                             if badge in ("audit-valid", "audit-failed") else None),
         manufacturability_gate=mfg_gate_dict,
+        manufacturing_ready=(None if mfg_gate_dict is None
+                             else badge == "audit-valid" and bool(mfg_gate_dict.get("passed"))),
+        user_materials=user_materials,
     )
 
 
@@ -1028,8 +1127,12 @@ def audit_to_dict(r: CompositionAuditResult) -> dict[str, Any]:
         # Fatigue reporting fields (additive; do not change badge logic).
         "fatigue_ceiling_mpa": r.fatigue_ceiling_mpa,
         "fatigue_margin_ok": r.fatigue_margin_ok,
-        # Manufacturability-gate result (Phase 3a; informational, does not change badge).
+        "fatigue_basis": r.fatigue_basis,
+        "fatigue_unavailable": r.fatigue_unavailable,
+        # User-supplied materials with their sources (issue #45).
+        "user_materials": [dict(m) for m in r.user_materials],
         "manufacturability_gate": r.manufacturability_gate,
+        "manufacturing_ready": r.manufacturing_ready,
         "per_module": [
             {
                 "instance_id": m.instance_id,

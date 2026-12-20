@@ -22,9 +22,10 @@ from typing import Any
 
 import numpy as np
 from fastapi import APIRouter, Body, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from PIL import Image, ImageDraw
 
+from flexure_designer.page_policy import page_response
 from flexure_designer_next.run_v1 import run_v1_smoke
 
 router = APIRouter()
@@ -49,19 +50,19 @@ def _png_b64(rho: np.ndarray, *, upscale: int = 8) -> str:
 
 
 @router.get("/v2a/")
-def v2a_index() -> FileResponse:
+def v2a_index() -> HTMLResponse:
     page = STATIC_DIR / "v2a.html"
     if not page.exists():
         raise HTTPException(status_code=404, detail="v2a.html not found")
-    return FileResponse(page)
+    return page_response(page)
 
 
 @router.get("/gen2/")
-def gen2_index() -> FileResponse:
+def gen2_index() -> HTMLResponse:
     page = STATIC_DIR / "gen2.html"
     if not page.exists():
         raise HTTPException(status_code=404, detail="gen2.html not found")
-    return FileResponse(page)
+    return page_response(page)
 
 
 @router.post("/gen2/run")

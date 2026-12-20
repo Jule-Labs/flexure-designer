@@ -173,6 +173,8 @@ def verify_modal(
     mesh_size: float | None = None,
     n_modes: int = 6,
     material=None,
+    limits=None,
+    enforce_limits: bool = True,
 ) -> ModalVerdict:
     """Realized-continuum modal analysis of a flexure mount carrying a payload.
 
@@ -207,6 +209,8 @@ def verify_modal(
     material
         Optional ``PlaneStressMaterial`` (E, nu, out-of-plane depth). Default is
         the gen3 spring-steel default (E=200 GPa, nu=0.3, depth=3 mm).
+    limits, enforce_limits
+        See ``realized_fea._acquire_manufacturable_geometry``.
 
     Returns
     -------
@@ -241,7 +245,7 @@ def verify_modal(
 
     # --- step 1: acquire the realized per-process slot-plate geometry --------
     # (acquisition / fail-closed slot-plate; NOT the authoritative gate_manufacturability)
-    polygon, fail_reason = _acquire_manufacturable_geometry(comp, process)
+    polygon, fail_reason = _acquire_manufacturable_geometry(comp, process, limits, enforce_limits)
     if fail_reason is not None or polygon is None:
         return _fail(fail_reason or REASON_GEOMETRY_FAILED)
 

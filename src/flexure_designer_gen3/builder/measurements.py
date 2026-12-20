@@ -64,8 +64,9 @@ def capture_prediction(comp: Composition, process: str = "wire_edm",
         fatigue_life_cycles, resonance_hz,
     )
     from flexure_designer_gen3.builder.lowering import lower_composition_to_model
-    from flexure_designer_gen3.builder.materials import density_for_composition, dominant_material
+    from flexure_designer_gen3.builder.materials import dominant_material, modal_density
     from flexure_designer_gen3.builder.oop_frame import verify_out_of_plane
+    from flexure_designer_gen3.builder.plywood import material_reports
     from flexure_designer_gen3.builder.precision import precision_report
     from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 
@@ -73,7 +74,8 @@ def capture_prediction(comp: Composition, process: str = "wire_edm",
     rated = float(getattr(in_anchor, "max_stroke_mm", 0.0) or 1.0)
 
     material = dominant_material(comp)
-    density = density_for_composition(comp)
+    density = modal_density(comp, default=None)
+    user = material_reports(comp)  # issue #45: keep the sources with the prediction
 
     predicted: dict[str, Any] = {k: None for k, _ in PREDICTED_METRICS}
     try:
@@ -133,6 +135,7 @@ def capture_prediction(comp: Composition, process: str = "wire_edm",
         "rated_stroke_mm": rated,
         "material": material,
         "density_kg_m3": density,
+        **({"user_materials": user} if user else {}),
         "fidelity_note": "predicted = beam/linear + standard-steel S-N estimate; measured = "
                          "real fabricated part (to be filled by a human, units per PREDICTED_METRICS)",
         "predicted": predicted,

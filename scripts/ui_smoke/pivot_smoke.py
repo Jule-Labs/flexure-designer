@@ -5,7 +5,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 from project_smoke import BASE
-from workspace_view import workspace_view
+from workspace_view import wait_until, workspace_view
 
 
 def main():
@@ -26,7 +26,7 @@ def main():
 
         def scrub(value):
             slider.fill(f"{value:g}")
-            frame.wait_for_function("v => state.inputStroke === v", arg=value, timeout=3000)
+            wait_until(frame, "v => state.inputStroke === v", arg=value, timeout=3000)
             frame.evaluate(
                 "() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))"
             )

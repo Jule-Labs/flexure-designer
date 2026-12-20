@@ -4,7 +4,7 @@ Design a mechanism from mounting and motion points, search for a stage with a fu
 
 See the [README](../README.md#run-locally) to install and start the local server. Example links below open in the running app.
 
-New here? Start with the [quick starts](quickstart/README.md): [what a flexure is](quickstart/what-is-a-flexure.md), [your first part](quickstart/first-part.md) and [reading the checks](quickstart/reading-the-checks.md). The [glossary](glossary.md) defines the terms used below.
+New here? Start with the [quick starts](quickstart/README.md): [what a flexure is](quickstart/what-is-a-flexure.md), [your first part](quickstart/first-part.md), [reading the checks](quickstart/reading-the-checks.md), the [Force & travel indexer](quickstart/indexer.md), [a small X stage](quickstart/x-stage.md) and [from file to part](quickstart/from-file-to-part.md). The [glossary](glossary.md) defines the terms used below.
 
 - [Three-position indexer](#a-first-design-in-a-few-minutes)
 - [Mounting and motion interfaces](#design-around-the-mounting-and-motion-interfaces)
@@ -27,8 +27,43 @@ For a hands-on example, open the [one-piece indexer](http://127.0.0.1:8078/build
 3. Try **Test both limits** at ±0.015 mm, then **Compare with this error**. The narrow design exceeds the example stress limit. **±15 µm example** loads a wider design that meets the same motion and force brief at the three sampled widths.
 4. To try your own dimensions, set your sheet, step and force, expand **Material, tolerances & cutting limits** and enter a stress limit appropriate to your material. Compare again. **Check finalists until one passes** runs any missing whole-plate comparisons in order of blank width. A custom solve can take several minutes per width. The Stop button cancels it.
 5. The workshop ZIP includes a review drawing, nominal millimetre DXF, model data and a CSV template. **Project** keeps editable settings. Reopened designs need a fresh check. Measurements stay in your browser.
+6. If the beam check passes but the plate check was not run or could not finish, **Download unverified outline** gives the nominal DXF with a notice that the plate check has not verified it. A plate check that finished and missed the brief gives no download.
 
 The [study and controls](experiments/2026-12-15-series-indexer.md) explain what the simulations can establish. The design has no physical test data yet. Width limits represent a uniform bias across all leaves. Review individual variations, corner geometry, mounting, material, fatigue and out-of-plane behaviour separately.
+
+### Plate check limits
+
+The plate check refuses an outline that is too large to mesh, and stops a mesh that is too large or too slow to solve. The reason names the limit, the value and the environment variable. Set the variables before `flexure-designer serve` to raise or lower a limit on your own computer. A limit only decides whether a check runs, so changing one never changes a finished result or the recorded examples.
+
+| Variable | Default | Limits |
+|---|---:|---|
+| `FLEXURE_PLATE_MAX_EXTENT_MM` | 300 | largest outline width or height, mm |
+| `FLEXURE_PLATE_MAX_VERTICES` | 3000 | outline vertices |
+| `FLEXURE_PLATE_MAX_PERIMETER_MM` | 5000 | outline perimeter, mm |
+| `FLEXURE_PLATE_MAX_NODES` | 36000 | mesh nodes, per mesh |
+| `FLEXURE_PLATE_MAX_ELEMENTS` | 17500 | mesh elements, per mesh |
+| `FLEXURE_PLATE_MAX_SECONDS` | 150 | solve time, seconds per mesh |
+
+Meshing takes about a second. The node count sets the cost, and it grows with span and with thinner leaves more than with perimeter. In [the benchmark on issue #8](https://github.com/Jule-Labs/flexure-designer/issues/8#issuecomment-7857814797) the finer mesh of the 3253 mm aluminium layout had 27 852 nodes and took 45 s, and a 59 222-node mesh took 87 s and 951 MiB. A plate result notes each mesh that took more than half of the time limit or used more than 90% of the node or element limit. The finer meshes of the shipped examples use 71–93% of the node limit.
+
+### Design and request size limits
+
+The server refuses a design, a search or a request that is far larger than any shipped example before any work starts. The message names the count, the limit and the variable. Set the variables before `flexure-designer serve` to change a limit.
+
+| Variable | Default | Limits |
+|---|---:|---|
+| `FLEXURE_MAX_MODULES` | 300 | modules in a Freeform composition |
+| `FLEXURE_MAX_ANCHORS` | 50 | anchors in a composition |
+| `FLEXURE_MAX_CONNECTIONS` | 200 | explicit connections in a composition |
+| `FLEXURE_MAX_GROUPS` | 100 | groups in a composition |
+| `FLEXURE_MAX_MOUNTING_HOLES` | 100 | frame mounting holes in a composition |
+| `FLEXURE_MAX_SNAP_POINTS` | 32 | extra snap points, per module |
+| `FLEXURE_MAX_BOLT_HOLES` | 32 | bolt holes, per mount anchor |
+| `FLEXURE_MAX_POP_SIZE` | 500 | population size of a search run (smallest 2) |
+| `FLEXURE_MAX_N_GEN` | 200 | generations of a search run (smallest 1) |
+| `FLEXURE_MAX_REQUEST_BYTES` | 8388608 | request body, bytes (8 MiB) |
+
+Moving stage designs are the largest compositions the app makes: up to about 100 modules, 26 groups and 10 extra snap points on a module, in under 50 KB. The module limit is about three times that. A real design checks quickly (a 102-module stage takes about half a second), but a file made to be slow, for example many stacked copies of the same modules, takes longer than in proportion to its size: 50 s at 100 modules and 209 s at 140 on a development laptop. The limit bounds such a file but does not make it fast, so open design files only from people you trust. The search limits are the ranges of the search forms.
 
 ## Design around the mounting and motion interfaces
 
@@ -108,13 +143,58 @@ See [CSV examples, checks and limitations](experiments/2026-12-14-switching-cycl
 
 ### Inspect an unguided toggle
 
-[Open the legacy toggle](http://127.0.0.1:8078/builder#bistable) and toggle **2nd equilibrium**. The apex can rotate here. The default second equilibrium at 6.12 mm is unstable. To change the span or rise, open **Generate** and choose **Bistable** under **Synthesize from a goal**. See the [two-rise comparison](experiments/2026-12-14-bistable-equilibria.md) for the distinction between a peak and an unloaded position. For a script, `verify_bistable` and `/api/builder/bistable_states` also give the peak beam stress along the snap (`max_path_stress_mpa`) and the displacement where it occurs, which is usually between the two unloaded positions. `trace_end` and `traced_u_mm` name the same end: the second unloaded position when the trace reached it, otherwise the last solved state. After the second position the solver runs on to its step budget; `solver_end_u_mm` and `solver_steps` give that extent. If `trace_end` is `step_budget`, the trace stopped before a second unloaded position. Raise `max_arc_steps` (`?max_arc_steps=600` on the route). The stress has no concentration factor at the blade roots.
+[Open the legacy toggle](http://127.0.0.1:8078/builder#bistable) and toggle **2nd equilibrium**. The apex can rotate here. The default second equilibrium at 6.12 mm is unstable. To change the span or rise, open **Generate** and choose **Bistable** under **Synthesize from a goal**. See the [two-rise comparison](experiments/2026-12-14-bistable-equilibria.md) for the distinction between a peak and an unloaded position. For a script, `verify_bistable` and `/api/builder/bistable_states` also give the peak beam stress along the snap (`max_path_stress_mpa`) and the displacement where it occurs, which is usually between the two unloaded positions. `trace_end` and `traced_u_mm` name the same end: the second unloaded position when the trace reached it, otherwise the last solved state. After the second position the solver runs on to its step budget; `solver_end_u_mm` and `solver_steps` give that extent. If `trace_end` is `step_budget`, the trace stopped before a second unloaded position. Raise `max_arc_steps` (`?max_arc_steps=600` on the route). `bistable_result` sums up the search: `bistable` when a stable second position was found, `not_found_within_limits` when the trace found none, and `unresolved` when the trace failed or a position could not be classified. When the path returns to zero force more than once, the first stable position is reported. `not_found_within_limits` does not show that a design is not bistable, because the trace follows one path to a finite length. Raise `max_arc_steps`, or in Python lower `arc_length_ds`, to look further. The stress has no concentration factor at the blade roots.
 
 ### Trace the force against the input
 
 In Freeform, run **Validate**, then choose **Trace curve** under **FORCE · DISPLACEMENT** in the result card. The trace gives the input force at each step up to the declared stroke of the input anchor that the audit drives, or 1 mm when none is set. With several inputs, the card names the driven one; the others are left free. The output is unloaded. It uses the audit's beam model, mounts, pivots and material. An arc-length solver follows the path past a force maximum, so a snap, a flat-force band or a falling force shows up. **+** drives the input in the direction the audit uses, and **−** drives it the other way, for example towards a snap. The card shows a plot and a table and offers a CSV download. Script it with `POST /api/builder/force_curve` and `{"composition": …, "direction": 1, "n_points": 40}`.
 
 Each trace runs twice, the second time at half the step. The card warns if the peak force changes by more than 1 %, and reports the check as inconclusive if the half-step trace stops or ends before the peak. Near a force maximum the path can branch, and a coarse step can follow the other branch at both step sizes. On the [plywood switch](../examples/plywood-bistable-switch-3mm.flexure.json), driven down over 8 mm, 80 points give the 35.79 N peak and the 7.15 mm zero-force crossing that its check script reports. At 16 points both steps follow a branch with a 37.02 N peak. When the force falls, retrace with more points and compare. A zero-force point is a crossing, not a confirmed stable state. The trace models no contact, friction, hysteresis or plate effects.
+
+## Use your own material in Freeform
+
+**Material** in the left panel sets the material of every flexure. Choose **Define…** to enter your own. Only Young's modulus is required. Give each value a status (**measured**, **published** or **estimated**) and a source. Leave a value empty if you do not know it. No value from another material replaces it.
+
+| Missing value | Result |
+|---|---|
+| Yield stress or strain limit | Motion, force and stress are solved. The design stays unchecked, and manufacturability is not run |
+| Poisson's ratio | No 3D out-of-plane, plate modal or coupling check |
+| Density | No natural frequencies |
+
+Strength is a yield stress, or a strain limit in percent. With a strain limit the stress limit is E × strain. A fatigue stress needs its conditions (cycles, stress ratio, specimen). It is shown for reference only, and no life or fatigue margin is calculated for a user-supplied material. Enter the sheet thickness that the values belong to, and the result warns when the design uses another thickness.
+
+**Validate** lists the values with their status and source under **User-supplied material**. The designer does not check them. The model is isotropic and linear elastic, so it does not cover grain, ply layup, creep or moisture.
+
+The definition is saved with the project. Its id includes a hash of the values, so **Edit…** makes a new material and leaves other designs unchanged. A file whose definition was edited by hand is refused. For a script, `POST /api/builder/materials` checks a definition and returns it with its id:
+
+```json
+{"name": "Test sheet",
+ "E_mpa": {"value": 10000, "status": "estimated", "source": "example only"},
+ "strain_limit_percent": {"value": 0.5, "status": "estimated", "source": "example only"}}
+```
+
+Put the returned `definition` in the composition's `user_materials` list and its `id` in each flexure's `parameters.material`. In Python, use `user_material` from `flexure_designer_gen3.builder.user_materials`. Point design, the linked-stage tuner and the MCP server do not accept user-supplied materials.
+
+### Plywood (experimental)
+
+**Birch plywood 4 mm, 3-ply (experimental)** in the **Material** list is a first estimate for in-plane motion, force and stress. It treats the sheet as one isotropic material with the modulus along the face grain. The values come from the *Handbook of Finnish Plywood* (Finnish Forest Industries Federation, 2002):
+
+| Property | Value | Status and source |
+|---|---|---|
+| Young's modulus, along the face grain | 10,694 MPa | Published mean, tension and compression, Table 3-2, p. 19 |
+| Stress limit, along the face grain | 31.8 MPa | Published characteristic compression strength, Table 3-2, p. 19. Not a design value |
+| Density | 680 kg/m³ | Published mean, Table 3-1, p. 18 |
+| Panel shear modulus | 620 MPa | Published mean, Table 3-7, p. 20. For reference only |
+| Poisson's ratio, fatigue | Unknown | No value is used |
+
+- **Stock.** The values belong to 3-ply sheet from 3.5 to 4.1 mm thick (Table 2-3, p. 16). Set the sheet thickness of each flexure to the measured value. The mean is 3.6 mm. With another thickness or ply count, the result warns that motion and force are extrapolated, and strength is not checked. Nothing is scaled. There are no values for 3 mm sheet.
+- **Face grain.** Every flexure is assumed to run along the face grain. The result gives the direction to cut the sheet. If the flexures run in more than one direction, as in a crossed pivot, they cannot all follow the grain, and strength is not checked.
+- **Shear and out of plane.** The beam model leaves out shear deflection, which matters more in plywood than in metal. The 3D out-of-plane, plate ratio, plate modal and coupling checks are unavailable.
+- **Life.** No fatigue life or margin is given. Creep and moisture changes are not modelled.
+
+A plywood design is never **verified**. The status stays **unchecked**, also when the stress is below the limit. No plywood part has been measured against this model.
+
+For another plywood, choose **Define…** and enter the ply count that the values belong to and the ply count of your sheet. Poisson's ratio is refused for plywood.
 
 ## Tune an edited design
 
@@ -124,13 +204,45 @@ For your own design, choose **Edit in Freeform** or **Edit slotted links in Free
 
 For a hand-built design or changes beyond thickness, choose **Freeform beams**. Provide mounts, one input and one output. This mode adjusts guided blades and notch hinges and uses a linear point-output estimate. **Refine** remains a separate geometry optimizer. [Read about the two models, results and limitations](experiments/2026-12-14-freeform-tuning.md).
 
+## Set your process limits
+
+In Freeform, the process follows **Export → For**. Under the **Validation** card, **Limits** shows the narrowest feature and the narrowest slot that process is assumed to make:
+
+| Process | Built-in minimum feature and slot |
+|---|---:|
+| Wire EDM | 0.35 mm |
+| Laser | 0.6 mm |
+| FDM | 0.8 mm |
+
+These are nominal screening values, not the limits of your machine. Enter your own, for example from a test coupon. **Reset** restores the built-in values. The limits are kept per process and saved with the project.
+
+The card reports two separate results. The status word is the mechanical result for the part as drawn. The **MANUFACTURING** row compares the part with the limits. **✕ below the limits** lists each blade, hinge or gap with its width and the limit. Only a design that passes both reads **✓ manufacturing-ready**. The slots of a slot plate are never drawn narrower than **min slot**.
+
+You can continue below a limit. **Run plate FEA**, the **Realized FEA** view and the first-mode estimate solve the plate as drawn and say so. Remember that a blade your process cannot make may fuse or drop out, so the real part can behave differently from that solve.
+
+To script it, add `process`, `min_feature_mm` and `min_slot_mm` to the query of `/api/builder/validate` or `/api/builder/export/{dxf,svg,3mf,stl}`. The validate response has `badge`, `manufacturing_ready` and `manufacturability_gate`. An export below the limits has an `X-Flexure-Limit-Warning` header. `/api/builder/plate_ratio` takes `"limits": {"min_feature_mm": …, "min_slot_mm": …}` in its body and returns `limit_failures`.
+
 ## Export a Freeform design for 3D printing
 
 In Freeform, choose a technique under **Export → For**, then **Download 3MF (3D print)** or **Download STL**. The file holds the same outline as the DXF of that technique, extruded to the sheet thickness. The outline lies in XY and the thickness runs along +Z, so each blade prints as a vertical wall that bends about Z. Each separate part becomes its own object.
 
 The 3MF is in millimetres. It records the material name, sheet thickness and technique, but the material name does not change the print. The STL has no unit or material, so its file name gives the thickness and material, for example `flexure-3mm-petg.stl`. Neither file contains print settings. Choose walls, infill and layer height in the slicer.
 
-Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation and does not check printability. Printed parts are anisotropic and creep, and the audit models them as isotropic. Script the routes with `POST /api/builder/export/3mf?technique=…` or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
+**Download 3MF + print notes (ZIP)** holds the same 3MF and a short `PRINT.md` for the design. The notes cover orientation, the wall loops that fill each flexure, the material values the app used, suggested settings and warnings, such as a flexure under 0.8 mm or a material that is not a print material. They are calculated from the design and no print has been tested. Enter the settings in your slicer yourself.
+
+Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation. If a blade or gap is below your [process limits](#set-your-process-limits), you still get the file, with a warning that names the width and the limit. Printed parts are anisotropic and creep, and the audit models them as isotropic. Script the routes with `POST /api/builder/export/3mf?technique=…`, `/api/builder/export/print?technique=…` (the ZIP) or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
+
+### Bolt an interior mount to the base
+
+A mechanism grounded at an interior point, such as a central post, has no frame tab route. On a slot plate the piece around that mount is cut free and dropped, so **Validate** reports `mount_tab_blocked` and `dropped_piece`. The result card then offers **bolt it as an island?** for each such mount. It opens the mount's row under **Anchors**. Enter the hole diameter, the bolt head or washer diameter and the material to keep round each hole, then choose **Suggest holes**. The proposal changes nothing until you choose **Convert … to a bolted island** for that mount. To start with a bolted mount, use **Bolted mount** in the toolbar or set **Ground** to **bolted island** in the mount's row. You can also type, add or remove holes there. They move with the mount.
+
+The slot plate keeps the island, cut as a separate piece with its holes, only when every hole passes these checks:
+
+- the edge distance you set is solid island material all round the hole, away from slots and moving parts;
+- the head or washer stays at least one slot width from every moving part at rest, the clearance the slots give;
+- holes keep the edge distance from each other and from the frame holes. This includes the holes of other bolted mounts on the same island, where the larger of the two edge distances counts. Holes that overlap or touch always fail, also with an edge distance of 0.
+
+Otherwise the plate drops the piece as before. The gate keeps `dropped_piece` and adds `bolted_ground` with the failed checks. An accepted island is an advisory `bolted_ground` note. The suggestion needs ground material near the mount. Blade roots that meet at a single point leave none. Script it with `POST /api/builder/bolted_island/suggest` and `{"composition": …, "anchor_id": "mount_1", "process": "laser", "head_diameter_mm": …}`. The defaults are a 3.2 mm hole, as the frame holes, and an edge distance of 2.4 mm, the ligament of those holes in the 8 mm frame band. They are not a fastener rule. Use the values of your bolt, washer and sheet.
 
 ## Try a moving stage
 
@@ -168,7 +280,7 @@ Try **Internal piezo** to model an expanding and contracting stack between two s
 
 ## Try a point design
 
-Open the [3 mm aluminum guide](http://127.0.0.1:8078/studio?example=aluminum) or load its [saved brief](../examples/guide-6061-laser.flexure.json). **Stock & process** selects spring steel or 6061-T6 aluminum, wire EDM or laser cutting, and an optional fixed sheet thickness. Clear the thickness to search available depths. Older briefs default to steel and wire EDM. When changing materials, review the stress limit under **Performance limits**.
+Open the [3 mm aluminum guide](http://127.0.0.1:8078/studio?example=aluminum) or load its [saved brief](../examples/guide-6061-laser.flexure.json). **Stock & process** selects spring steel, 6061-T6 aluminum, annealed 304 stainless or SAE 1008 hot-rolled sheet, wire EDM or laser cutting, and an optional fixed sheet thickness. The 304 and 1008 entries record the status (measured, published or estimated), source and test conditions of each property. Neither has a supported endurance value, so fatigue life and the audit's fatigue margin are unavailable. This also applies to a design in which only one flexure uses one of them or a user-supplied material, and the result names those flexures. Static checks still run. Results show the fatigue data for reference only: 180 MPa for 304, an estimate (0.35 × minimum tensile strength), and 112 MPa for 1008, the lowest stress among tests that lasted 2 × 10⁵ to 8.2 × 10⁵ cycles. Point design does not check fatigue. Clear the thickness to search available depths. Older briefs default to steel and wire EDM. When changing materials, review the stress limit under **Performance limits**.
 
 Laser cutting uses an assumed 0.6 mm minimum web and slot. The outline has no kerf compensation. See the [steel comparison, width coupon and measurement protocol](experiments/2026-12-17-guide-stock.md).
 
@@ -222,11 +334,11 @@ if result["status"] == "pass":
 - Export answers 409 unless the exact same body passed verification in the same server process. The server keeps the last 32 passing designs, and a restart clears them, so verify again after a restart.
 - Request bodies are strict. An unknown or misspelt key is rejected with 422, and the message names the field.
 
-The indexer uses `{"family": …, "brief": {…}, "geometry": {…}}`, the same fields that **Project** saves for the Force & travel indexer study. POST it to `/api/builder/indexer` for the beam check, then to `/api/builder/indexer/plate`. The plate route streams one JSON object per line: progress lines with `status`, then the result in `plate`. `/api/builder/indexer/pack` returns the workshop ZIP only after the beam check and both plate meshes pass for that request. Otherwise it answers 409.
+The indexer uses `{"family": …, "brief": {…}, "geometry": {…}}`, the same fields that **Project** saves for the Force & travel indexer study. POST it to `/api/builder/indexer` for the beam check, then to `/api/builder/indexer/plate`. The plate route streams one JSON object per line: progress lines with `status`, then the result in `plate`. `/api/builder/indexer/pack` returns the workshop ZIP only after the beam check and both plate meshes pass for that request. Otherwise it answers 409. `/api/builder/indexer/unverified` returns a ZIP with `UNVERIFIED.txt`, `unverified-nominal-mm.dxf` and `recipe.json` when the beam check passes and the plate check was not run or did not finish. It answers 409 after a plate pass or a finished plate miss.
 
 ## Use with an AI assistant (MCP)
 
-`flexure-designer mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio. An assistant such as Claude Code can then run the Point design search, verification and export and the indexer beam check for you. The server calls the routes above inside its own process, so no `serve` process is needed and the results match the workspaces. Install the optional extra, then register the server from the project directory:
+`flexure-designer mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio. An assistant such as Claude Code can then run the Point design search, verification and export, the indexer beam check, the Moving stage search and plate cross-check, and Freeform validation for you. The server calls the routes above inside its own process, so no `serve` process is needed and the results match the workspaces. Install the optional extra, then register the server from the project directory:
 
 ```sh
 uv sync --locked --extra mcp
@@ -235,26 +347,33 @@ claude mcp add flexure -- uv run --directory "$PWD" --extra mcp flexure-designer
 
 | Tool | Route |
 |---|---|
-| `list_families`, `describe_brief` | Kinds, materials, processes and every brief field with its unit and limits |
+| `list_families`, `describe_brief` | Kinds, materials, processes and every brief and stage field with its unit and limits |
 | `search_point_design(brief)` | `/api/studio/search` |
 | `verify_point_design(brief, size)` | `/api/studio/verify`, with progress notifications |
 | `export_plate(brief, size, format, path)` | `/api/studio/export/{svg,dxf}`; writes the file |
 | `check_indexer(family, brief, geometry)` | `/api/builder/indexer` |
+| `moving_stage_plan(spec)` | `/api/stage/plan` |
+| `moving_stage_search(spec)` | `/api/stage/search`, with progress notifications |
+| `moving_stage_check(spec, id)` | `/api/stage/check`, with progress notifications |
+| `freeform_example(example_id)` | `/api/builder/examples` |
+| `validate_freeform(composition, process)` | `/api/builder/validate`, `/precision` and `/buckling`, as the builder's **Validate** |
 | `model_limits()` | The Model limits section below |
 
 The guide and its Model limits are also available as the resources `flexure://docs/guide` and `flexure://docs/model-limits`.
 
-- Each result has a `validation` entry with the tier (**Beam estimate**, **Simulation**, **Beam check** or **Reference**), the status and the workspace label, and a `caveat` that results must be confirmed before cutting.
+- Each result has a `validation` entry with the tier (**Beam estimate**, **Simulation**, **Beam check**, **Plate cross-check**, **Coupled beam audit**, **Linear precision** or **Reference**), the status and the workspace label, and a `caveat` that results must be confirmed before cutting.
 - Export follows the rule above: it succeeds only after the exact same brief and size passed verification in the same MCP server process. Otherwise the tool returns the 409 message. Use an absolute `path`. The tool will not overwrite a file unless `overwrite` is true.
 - Invalid briefs return the route's 422 message, which names the field.
 - Results omit the drawing data used by the workspaces: the outline path, composition and motion frames. Open the saved brief in Point design to inspect the geometry.
-- The indexer tool runs the beam check only. Run the plate check on both meshes in the Force & travel workspace. Moving stages and Freeform are not yet available through MCP.
+- The indexer tool runs the beam check only. Run the plate check on both meshes in the Force & travel workspace.
+- A Moving stage candidate `id` works only with the exact settings of the search that returned it, in the same MCP server process. Otherwise the check returns the 409 "Regenerate the stage" message. The slotted stock plate, its optimisation and the drawings stay in the Moving stage workspace.
+- `validate_freeform` reports the builder's Validation card word (**Verified**, **Precision**, **Placement only**, **Invalid** or **Unchecked**). The modal and coupled-drive checks, the plate ratio and the force curve stay in the builder.
 
 ## Model limits
 
 - A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth, the internal lever split and a reducer's coupler width. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.
 - A 15:1 reduction means 15 units of input for one unit of output in the same direction. Drift is lateral displacement divided by output travel. Stiffness is measured at the output with the drive free. Cross-axis and Z limits use multiples of travel-axis stiffness. Optional absolute limits use N/mm. Z stiffness comes from a 3D beam estimate.
-- Ground markers identify clamped regions. Bolt holes change the plate geometry. The model does not simulate bolt contact, preload or fixture compliance. The solver checks a positive input stroke, with no external payload. Motion playback interpolates the linear beam solution.
+- Ground markers identify clamped regions. Bolt holes change the plate geometry. The model does not simulate bolt contact, preload or fixture compliance. A bolted ground island is checked as geometry only. The beam audit still clamps the mount point, and the realized plate solve declines a plate with a bolted island. The solver checks a positive input stroke, with no external payload. Motion playback interpolates the linear beam solution.
 - Verification compares nonlinear beam results at stroke with small-displacement, in-plane finite element analysis of the slotted plate. Stress is a corrected beam estimate. The actuator load uses the more demanding of the beam prediction and a plate-stiffness correction. Results are uncalibrated against physical parts. Export supplies cut outlines. Process planning, tolerances, material condition and service-life qualification remain separate.
 
 For the evidence behind the checks and the remaining physical uncertainties, see [Validation](validation.md).

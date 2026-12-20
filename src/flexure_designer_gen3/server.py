@@ -35,12 +35,14 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 
+from flexure_designer.page_policy import DataPolicyMiddleware, page_response
 from flexure_designer_gen3 import __version__
+from flexure_designer_gen3 import size_limits as _size_limits
 from flexure_designer_gen3.studio_routes import router as studio_router
 
 logger = logging.getLogger(__name__)
@@ -72,8 +74,77 @@ GENERATE_RUNS_ROOT: Path = _PROJECT_ROOT / "runs_gen3" / ".compositions"
 MEASUREMENTS_BASE_DIR: Path = Path(
     os.environ.get("FLEXURE_MEASUREMENTS_DIR", str(_PROJECT_ROOT / "measurements")))
 
-app = FastAPI(title="Flexure Designer", version=__version__)
+# /docs and /redoc stay off: FastAPI builds them around unpinned CDN scripts (issue #95).
+# /openapi.json still describes the API.
+app = FastAPI(title="Flexure Designer", version=__version__, docs_url=None, redoc_url=None)
+app.add_middleware(DataPolicyMiddleware)
 app.include_router(studio_router)
+
+
+class _RequestSizeLimit:
+    """Refuse a request body larger than FLEXURE_MAX_REQUEST_BYTES with 413 (issue #96).
+
+    A declared Content-Length is checked before the body is read. A body without one
+    (chunked) is read up to the limit and then handed on, so the route never sees
+    more than the limit either way."""
+
+    def __init__(self, asgi_app):
+        self.app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = _size_limits.current().max_request_bytes
+        declared = dict(scope.get("headers") or ()).get(b"content-length")
+        if declared is not None:
+            try:
+                size = int(declared)
+            except ValueError:
+                size = -1
+            if size > limit:
+                await self._refuse(send, f"{size} bytes", limit)
+                return
+            await self.app(scope, receive, send)
+            return
+        if scope.get("method") in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        chunks, size = [], 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                break
+            chunks.append(message.get("body", b""))
+            size += len(chunks[-1])
+            if size > limit:
+                await self._refuse(send, f"more than {limit} bytes", limit)
+                return
+            if not message.get("more_body", False):
+                break
+        body, delivered = b"".join(chunks), False
+
+        async def replay():
+            nonlocal delivered
+            if delivered:
+                return await receive()
+            delivered = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)
+
+    @staticmethod
+    async def _refuse(send, size: str, limit: int) -> None:
+        detail = (f"request body of {size} is larger than the limit of {limit} bytes"
+                  f" ({_size_limits.ENVIRONMENT['max_request_bytes']})")
+        payload = json.dumps({"detail": detail}).encode()
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"content-length", str(len(payload)).encode())]})
+        await send({"type": "http.response.body", "body": payload})
+
+
+app.add_middleware(_RequestSizeLimit)
 
 # ---------------------------------------------------------------------------
 # Server-version probe — captured once at import time so the value is stable
@@ -190,10 +261,37 @@ def _load_json(path: Path) -> Any:
         return None
 
 
+def _path_inside(root: Path, *parts: str) -> Path | None:
+    """Join request-supplied ``parts`` onto ``root``; None if the result leaves it.
+
+    The joined path is fully resolved (``..``, absolute parts, symlinks) and
+    must stay inside the resolved ``root``. The unresolved joined path is
+    returned so callers keep their usual path strings.
+    """
+    joined = root.joinpath(*parts)
+    try:
+        inside = joined.resolve().is_relative_to(root.resolve())
+    except (OSError, ValueError):  # e.g. embedded NUL byte
+        return None
+    return joined if inside else None
+
+
+def _is_plain_name(name: object) -> bool:
+    """True for a single, visible path component such as ``parallel_guide_1``."""
+    return (
+        isinstance(name, str)
+        and bool(name)
+        and not name.startswith(".")
+        and "/" not in name
+        and "\\" not in name
+        and "\x00" not in name
+    )
+
+
 def _run_dir(spec: str, timestamp: str) -> Path:
     """Resolve the run directory and 404 if missing."""
-    p = _GEN3_BASE / spec / timestamp
-    if not p.is_dir():
+    p = _path_inside(_GEN3_BASE, spec, timestamp)
+    if p is None or not p.is_dir():
         raise HTTPException(status_code=404, detail=f"Run not found: {spec}/{timestamp}")
     return p
 
@@ -201,8 +299,8 @@ def _run_dir(spec: str, timestamp: str) -> Path:
 def _candidate_dir(run_path: Path, cand_id: str) -> Path:
     """Resolve candidate directory inside a run and 404 if missing."""
     # Candidates live in run_path/candidates/<cand_id>
-    p = run_path / "candidates" / cand_id
-    if not p.is_dir():
+    p = _path_inside(run_path / "candidates", cand_id)
+    if p is None or not p.is_dir():
         raise HTTPException(
             status_code=404, detail=f"Candidate not found: {cand_id}"
         )
@@ -276,6 +374,21 @@ def _spec_hash(spec_dict: dict) -> str:
     canonical = json.dumps(spec_dict, sort_keys=True, separators=(",", ":"))
     digest = hashlib.blake2b(canonical.encode("utf-8"), digest_size=6).hexdigest()
     return digest  # 12 hex chars
+
+
+def _spec_path(spec_hash: object) -> Path:
+    """Return ``.specs/<hash>.json``; 400 if the hash is not a plain file name."""
+    path = (
+        _path_inside(_SPECS_DIR, f"{spec_hash}.json")
+        if _is_plain_name(spec_hash) else None
+    )
+    if path is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid spec_hash {spec_hash!r}: use the hash returned by "
+                   f"POST /api/specs/synthesize (no '/', '\\' or leading '.').",
+        )
+    return path
 
 
 def _load_index() -> dict:
@@ -758,7 +871,7 @@ def get_index() -> HTMLResponse:
     html_path = _STATIC_DIR / "builder.html"
     if not html_path.exists():
         raise HTTPException(status_code=404, detail="builder.html not found")
-    return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
+    return page_response(html_path)
 
 
 @app.get("/viewer", response_class=HTMLResponse)
@@ -767,18 +880,18 @@ def get_legacy_viewer() -> HTMLResponse:
     html_path = _STATIC_DIR / "index.html"
     if not html_path.exists():
         raise HTTPException(status_code=404, detail="index.html not found")
-    html = html_path.read_text(encoding="utf-8")
     # Substitute the SHA placeholder so the browser can compare against
     # /api/version and warn when the server process pre-dates the HTML.
-    html = html.replace("__SERVER_GIT_SHA__", _SERVER_GIT_SHA)
-    return HTMLResponse(content=html)
+    return page_response(html_path, {"__SERVER_GIT_SHA__": _SERVER_GIT_SHA})
 
 
 @app.get("/static/{path:path}")
-def get_static(path: str) -> FileResponse:
-    full = _STATIC_DIR / path
-    if not full.exists() or not full.is_file():
+def get_static(path: str) -> Response:
+    full = _path_inside(_STATIC_DIR, path)
+    if full is None or not full.is_file():
         raise HTTPException(status_code=404, detail=f"Static file not found: {path}")
+    if full.suffix == ".html":
+        return page_response(full)
     return FileResponse(str(full))
 
 
@@ -1060,7 +1173,7 @@ def list_specs() -> dict[str, Any]:
 @app.get("/api/specs/{hash}")
 def get_spec(hash: str) -> dict[str, Any]:
     """Return the full spec dict for a given hash. 404 if missing."""
-    spec_path = _SPECS_DIR / f"{hash}.json"
+    spec_path = _spec_path(hash)
     if not spec_path.exists():
         raise HTTPException(status_code=404, detail=f"Spec not found: {hash}")
     data = _load_json(spec_path)
@@ -1113,6 +1226,25 @@ def _build_driver_argv(
     return cmd
 
 
+def _search_size(config: dict) -> tuple[int, int]:
+    """``pop_size`` and ``n_gen`` of a run config, refused with 422 outside the limits (#96)."""
+    limits = _size_limits.current()
+    values = []
+    for key, default, low, high in (
+        ("pop_size", 12, _size_limits.MIN_POP_SIZE, limits.max_pop_size),
+        ("n_gen", 8, _size_limits.MIN_N_GEN, limits.max_n_gen),
+    ):
+        value = config.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise HTTPException(
+                status_code=422,
+                detail=(f"{key} must be a whole number from {low} to {high}, not {value!r}"
+                        f" ({_size_limits.ENVIRONMENT['max_' + key]} sets the upper limit)"),
+            )
+        values.append(value)
+    return values[0], values[1]
+
+
 @app.post("/api/runs")
 def start_run(body: dict) -> dict[str, str]:
     """Spawn a driver subprocess for a given spec_hash.
@@ -1146,11 +1278,14 @@ def start_run(body: dict) -> dict[str, str]:
             ),
         )
 
+    config = body.get("config") or {}
+    pop_size, n_gen = _search_size(config)
+
     spec_hash = body.get("spec_hash")
     if not spec_hash:
         raise HTTPException(status_code=422, detail="spec_hash is required")
 
-    spec_path = _SPECS_DIR / f"{spec_hash}.json"
+    spec_path = _spec_path(spec_hash)
     if not spec_path.exists():
         raise HTTPException(status_code=404, detail=f"Spec not found: {spec_hash}")
 
@@ -1160,16 +1295,27 @@ def start_run(body: dict) -> dict[str, str]:
         raise HTTPException(status_code=500, detail="Spec file unreadable")
     spec_name = spec_data.get("name", spec_hash)
 
-    config = body.get("config") or {}
-    pop_size = int(config.get("pop_size", 12))
-    n_gen = int(config.get("n_gen", 8))
     seed = int(config.get("seed", 42))
     family_filter: list[str] | None = config.get("family_filter") or None
     # max_wall_seconds is reserved for future use — the driver doesn't yet
     # honour a wall-time limit, so we record it but don't wire it.
 
     timestamp = dt.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
-    run_dir = _GEN3_BASE / spec_name / timestamp
+    # The spec name becomes a folder under runs_gen3/: it must be one visible
+    # path component, and the run folder must resolve inside runs_gen3/.
+    run_dir = (
+        _path_inside(_GEN3_BASE, spec_name, timestamp)
+        if _is_plain_name(spec_name) else None
+    )
+    if run_dir is None:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Spec name {spec_name!r} cannot be used as a run folder name: "
+                f"use a single name without '/', '\\' or a leading '.', "
+                f"e.g. 'parallel_guide_1'."
+            ),
+        )
     run_dir.mkdir(parents=True, exist_ok=True)
 
     progress_path = run_dir / "progress.json"
@@ -1261,7 +1407,10 @@ def get_run_progress(spec: str, timestamp: str) -> Any:
     else:
         # Fall back to the filesystem path (run may have completed before the
         # registry entry was cleaned, or server was restarted).
-        progress_path = _GEN3_BASE / spec / timestamp / "progress.json"
+        run_path = _path_inside(_GEN3_BASE, spec, timestamp)
+        if run_path is None:
+            raise HTTPException(status_code=404, detail=f"Run not found: {spec}/{timestamp}")
+        progress_path = run_path / "progress.json"
 
     if not progress_path.exists():
         raise HTTPException(
@@ -1590,7 +1739,7 @@ def spec_family_applicability(hash: str, body: dict | None = None) -> dict[str, 
 
     # Check index.json first.
     index = _load_index()
-    spec_path = _SPECS_DIR / f"{hash}.json"
+    spec_path = _spec_path(hash)
     if hash not in index and not spec_path.exists():
         raise HTTPException(status_code=404, detail=f"Spec not found: {hash}")
 
@@ -2535,6 +2684,10 @@ def composer_export_stl(body: dict) -> Response:
 from flexure_designer_gen3 import builder as _builder  # noqa: E402
 from flexure_designer_gen3.builder.audit import audit_composition as _builder_audit  # noqa: E402
 from flexure_designer_gen3.builder.audit import audit_to_dict as _builder_audit_to_dict  # noqa: E402
+from flexure_designer_gen3.builder.process_limits import (  # noqa: E402
+    MAX_LIMIT_MM as _MAX_LIMIT_MM,
+    resolve_limits as _resolve_limits,
+)
 from flexure_designer_gen3.builder.composition import (  # noqa: E402
     composition_from_dict as _builder_comp_from_dict,
 )
@@ -2619,8 +2772,7 @@ def get_builder_page() -> HTMLResponse:
     html_path = _STATIC_DIR / "builder.html"
     if not html_path.exists():
         raise HTTPException(status_code=404, detail="builder.html not found")
-    html = html_path.read_text(encoding="utf-8")
-    return HTMLResponse(content=html)
+    return page_response(html_path)
 
 
 @app.get("/api/builder/catalog")
@@ -2636,6 +2788,40 @@ def builder_catalog() -> dict:
         ),
         "modules": [_serialize_catalog_entry(e) for e in _builder_list_catalog()],
     }
+
+
+@app.get("/api/builder/materials")
+def builder_materials() -> dict:
+    """Materials a Freeform design can use, and the modules that take one (issue #45)."""
+    from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, MATERIALS
+    from flexure_designer_gen3.builder.plywood import stocks
+    return {
+        "materials": [
+            {"id": m.name, "E_mpa": m.E_mpa, "nu": m.nu, "yield_mpa": m.yield_mpa,
+             "density_kg_m3": m.density_kg_m3, "note": m.source}
+            for m in MATERIALS.values()
+        ],
+        "compliant_module_ids": sorted(COMPLIANT_MODULE_IDS),
+        # Experimental plywood stocks, as definitions to store in user_materials.
+        "plywood_stocks": [m.definition() for m in stocks()],
+    }
+
+
+@app.post("/api/builder/materials")
+def builder_user_material(body: dict) -> dict:
+    """Check a user-supplied material and give it an id (issue #45).
+
+    Body: a definition as described in ``builder/user_materials.py``. Returns the
+    ``definition`` to store in the composition's ``user_materials`` and a ``report`` with
+    the stress limit and the results it cannot support. Nothing is saved: the definition
+    travels with the design. 422 for an invalid definition.
+    """
+    from flexure_designer_gen3.builder.user_materials import user_material
+    try:
+        material = user_material(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"definition": material.definition(), "report": material.report()}
 
 
 @app.get("/api/builder/examples")
@@ -2866,7 +3052,8 @@ def builder_tolerance(body: dict) -> dict:
     """Manufacturing-yield (tolerance/robustness) analysis for a composition.
 
     Body: {"composition": <Composition>, "process": "wire_edm"|"fdm"?, "n_samples": int?,
-    "seed": int?, "spec": {...}?, "require_gate": bool?}. Monte-Carlo perturbs the flexure
+    "seed": int?, "spec": {...}?, "require_gate": bool?, "limits": {"min_feature_mm"?,
+    "min_slot_mm"?}?}. Monte-Carlo perturbs the flexure
     blades' dimensional params within the process tolerance band, re-runs the fast linear
     metrics + gate + a min-feature printability check, and reports a yield fraction + per-metric
     distributions + a sensitivity ranking. Fail-closed: no input / failed nominal solve →
@@ -2877,9 +3064,11 @@ def builder_tolerance(body: dict) -> dict:
         comp = _builder_comp_from_dict(comp_dict)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
+    process = str(body.get("process", "wire_edm"))
     return tolerance_analysis(
         comp,
-        str(body.get("process", "wire_edm")),
+        process,
+        limits=_body_limits(body, process) if body.get("limits") is not None else None,
         n_samples=int(body.get("n_samples", 200)),
         seed=int(body.get("seed", 0)),
         spec=body.get("spec"),
@@ -3135,18 +3324,48 @@ def _rotate_translate_rings(rings: list, world_x: float, world_y: float,
     return out
 
 
+_ProcessName = Literal["wire_edm", "fdm", "laser"]
+# One editable process limit in mm. Omitted = the built-in limit of the process.
+_LimitMm = Annotated[float | None, Query(gt=0, le=_MAX_LIMIT_MM)]
+
+
+def _body_limits(body: dict, process: str):
+    """``ProcessLimits`` from a body's optional ``limits: {min_feature_mm?, min_slot_mm?}``."""
+    given = body.get("limits")
+    if given is None:
+        given = {}
+    if not isinstance(given, dict):
+        raise HTTPException(status_code=422, detail="limits must be an object")
+    try:
+        return _resolve_limits(process, given.get("min_feature_mm"), given.get("min_slot_mm"))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _limit_failures(comp, process: str, limits) -> list[dict]:
+    from flexure_designer_gen3.builder.manufacturability_gate import process_limit_failures
+    return [f.to_dict() for f in process_limit_failures(comp, process, limits)]
+
+
 @app.post("/api/builder/validate")
-def builder_validate(body: dict, process: Literal["wire_edm", "fdm", "laser"] = "wire_edm") -> dict:
+def builder_validate(body: dict, process: _ProcessName = "wire_edm",
+                     min_feature_mm: _LimitMm = None,
+                     min_slot_mm: _LimitMm = None) -> dict:
+    """Audit a composition. ``badge`` is the mechanical result. ``manufacturability_gate`` and
+    ``manufacturing_ready`` say whether the part also meets the limits of ``process``."""
     try:
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    result = _builder_audit(comp, process=process)
+    result = _builder_audit(comp, process=process,
+                            limits=_resolve_limits(process, min_feature_mm, min_slot_mm))
     return _builder_audit_to_dict(result)
 
 
 @app.post("/api/builder/manufacturability_overlay")
-def builder_manufacturability_overlay(body: dict, process: Literal["wire_edm", "fdm", "laser"] = "wire_edm"):
+def builder_manufacturability_overlay(body: dict, process: _ProcessName = "wire_edm",
+                                      min_feature_mm: _LimitMm = None,
+                                      min_slot_mm: _LimitMm = None):
     """Annotated SVG of the manufacturability-gate failures for a composition,
     or HTTP 204 when the gate passes (no overlay)."""
     # ``Response`` is already imported at module scope (from fastapi.responses).
@@ -3156,7 +3375,8 @@ def builder_manufacturability_overlay(body: dict, process: Literal["wire_edm", "
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
     try:
         from flexure_designer_gen3.builder.manufacturability_gate import gate_manufacturability  # noqa: PLC0415
-        res = gate_manufacturability(comp, process=process, make_overlay=True)
+        res = gate_manufacturability(comp, process=process, make_overlay=True,
+                                     limits=_resolve_limits(process, min_feature_mm, min_slot_mm))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"manufacturability gate failed: {e}")
     if res.overlay_svg is None:
@@ -3226,7 +3446,9 @@ def builder_buckling(body: dict) -> dict:
 
 
 @app.post("/api/builder/modal")
-async def builder_modal(body: dict) -> dict:
+async def builder_modal(body: dict, process: _ProcessName = "wire_edm",
+                        min_feature_mm: _LimitMm = None,
+                        min_slot_mm: _LimitMm = None) -> dict:
     """Realized-continuum modal analysis for a composed flexure carrying a payload.
 
     Solves K φ = ω² M φ on the realized ACQUIRED per-process slot-plate solid
@@ -3245,25 +3467,39 @@ async def builder_modal(body: dict) -> dict:
     translations and in-plane rotation. Out-of-plane piston/rocking/torsion
     are ABSENT (often the lowest physical modes of a real mount).
 
+    A width below the process limits does not stop the solve: the plate is solved as drawn and
+    ``limit_failures`` lists each miss with its width and limit (issue #40).
+
     Returns:
         {ok, frequencies_hz, mode_dominant_axis, n_nodes, payload_kg,
-         reason, notes}
+         reason, notes, limit_failures}
 
     On any exception returns {ok: false, note: "<error>"} — never 500s the UI.
     """
+    from flexure_designer_gen3.builder.materials import modal_density, user_plate_material
     from flexure_designer_gen3.builder.modal_realized import verify_modal
     try:
         payload_kg = float(body.pop("payload_kg", 0.5))
         comp = _builder_comp_from_dict(body)
-        verdict = verify_modal(comp, payload_kg)
+        # Issue #45: a user-supplied material replaces the solver's steel default.
+        density = modal_density(comp)
+        if density is None:
+            return {"ok": False, "note": "no density was given for the user-supplied material"}
+        limits = _resolve_limits(process, min_feature_mm, min_slot_mm)
+        verdict = verify_modal(comp, payload_kg, process=process, density_kg_m3=density,
+                               material=user_plate_material(comp),
+                               limits=limits, enforce_limits=False)
         result = verdict.to_dict()
+        result["limit_failures"] = _limit_failures(comp, process, limits)
         return result
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "note": str(exc)}
 
 
 @app.post("/api/builder/coupling")
-async def builder_coupling(body: dict) -> dict:
+async def builder_coupling(body: dict, process: _ProcessName = "wire_edm",
+                           min_feature_mm: _LimitMm = None,
+                           min_slot_mm: _LimitMm = None) -> dict:
     """Open-loop compliance coupling matrix for a multi-DOF flexure composition.
 
     Requires ≥2 ``input``-role anchors in the composition. For each input
@@ -3282,11 +3518,15 @@ async def builder_coupling(body: dict) -> dict:
     and is NOT called here; that 3×3 variant is a future extension once
     XYθ compositions are loadable from the builder catalog.
 
+    A width below the process limits does not stop the solve: the plate is solved as drawn and
+    ``limit_failures`` lists each miss with its width and limit (issue #40).
+
     Returns {ok, n_drives, n_nodes, patch_nodes, matrix, drive_boundary_mode,
     notes} where ``matrix`` is a dict keyed by "<anchor_id>/<axis>", each value
     having "out_x" and "out_y" (mm per N).  Returns {ok: false, note: ...}
     on any error or when <2 input anchors exist.
     """
+    from flexure_designer_gen3.builder.materials import user_plate_material
     from flexure_designer_gen3.builder.realized_fea import verify_coupling
     try:
         comp = _builder_comp_from_dict(body)
@@ -3309,10 +3549,14 @@ async def builder_coupling(body: dict) -> dict:
             (a.id, a.force_axis if a.force_axis else "x")
             for a in input_anchors
         ]
-        result = verify_coupling(comp, drives=drives, output_id=output_id)
+        limits = _resolve_limits(process, min_feature_mm, min_slot_mm)
+        result = verify_coupling(comp, drives=drives, output_id=output_id, process=process,
+                                 material=user_plate_material(comp),
+                                 limits=limits, enforce_limits=False)
         if "error" in result:
             return {"ok": False, "note": result["error"]}
         result["ok"] = True
+        result["limit_failures"] = _limit_failures(comp, process, limits)
         result["n_drives"] = len(drives)
         result["notes"] = [
             "Open-loop compliance: only mount anchors clamped; all other "
@@ -3754,9 +3998,14 @@ async def builder_plate_ratio(body: dict) -> dict:
     the manufacturable geometry; docs/experiments/2026-11-11-beam-flexure-overlap-census.md), so
     the builder shows both and the disagreement.
 
-    Body: {composition: {...}, process: "wire_edm"|"fdm"} (a bare composition dict also works).
-    Returns {ok, process, beam_ratio, plate_ratio, difference_pct, reason, gate_warning, notes,
-    wall_seconds}.
+    Body: {composition: {...}, process: "wire_edm"|"fdm"|"laser", limits?: {min_feature_mm?,
+    min_slot_mm?}} (a bare composition dict also works).
+    Returns {ok, process, limits, limit_failures, beam_ratio, plate_ratio, difference_pct, reason,
+    gate_warning, notes, wall_seconds}.
+
+    A width below the process limits does not stop the solve: the plate is solved as drawn and
+    ``limit_failures`` lists each miss with its width and limit (issue #40).
+
     Ratios are SIGNED input/output (an inverting lever reads negative); ``difference_pct`` is
     100 * (|plate| - |beam|) / |beam|, or None when either ratio is missing. Fails closed: if the
     plate FEA cannot produce a ratio, ``ok`` is false, ``plate_ratio`` is None and ``reason``
@@ -3766,6 +4015,7 @@ async def builder_plate_ratio(body: dict) -> dict:
     ``async`` for the same reason as /realized_deformation: gmsh needs the main thread.
     """
     import time as _time
+    from flexure_designer_gen3.builder.plywood import plywood_materials
     from flexure_designer_gen3.builder.realized_fea import verify_realized as _vr
     comp_payload = body.get("composition", body)
     try:
@@ -3775,20 +4025,26 @@ async def builder_plate_ratio(body: dict) -> dict:
     process = str(body.get("process", "wire_edm"))
     if process not in ("wire_edm", "fdm", "laser"):
         process = "wire_edm"
-    out: dict = {"ok": False, "process": process, "beam_ratio": None, "plate_ratio": None,
+    limits = _body_limits(body, process)
+    out: dict = {"ok": False, "process": process, "limits": limits.to_dict(),
+                 "limit_failures": _limit_failures(comp, process, limits),
+                 "beam_ratio": None, "plate_ratio": None,
                  "difference_pct": None, "reason": None, "gate_warning": None, "notes": [],
                  "wall_seconds": None}
     try:
-        ad = _builder_audit_to_dict(_builder_audit(comp, process=process))
+        ad = _builder_audit_to_dict(_builder_audit(comp, process=process, limits=limits))
         if ad.get("coupled_converged") is True and ad.get("coupled_signed_ratio") is not None:
             out["beam_ratio"] = float(ad["coupled_signed_ratio"])
         else:
             out["notes"].append("beam ratio unavailable: the coupled beam audit did not converge")
     except Exception as e:  # noqa: BLE001
         out["notes"].append(f"beam audit raised {type(e).__name__}: {e}")
+    if plywood_materials(comp):  # issue #45: the plate model is isotropic
+        out["reason"] = "plywood: the plate model is isotropic and does not cover its shear stiffness"
+        return out
     t0 = _time.monotonic()
     try:
-        v = _vr(comp, process)
+        v = _vr(comp, process, limits=limits, enforce_limits=False)
     except Exception as e:  # noqa: BLE001
         out["reason"] = f"plate_fea_raised: {type(e).__name__}: {e}"
         out["wall_seconds"] = round(_time.monotonic() - t0, 2)
@@ -3846,13 +4102,17 @@ def builder_force_curve(body: dict) -> dict:
 async def builder_realized_deformation(body: dict) -> dict:
     """Realized-FEA deformation of the REALIZED per-process slot-plate solid, for the live viewer.
 
-    Body: {composition: {...}, process: "wire_edm"|"fdm"}
+    Body: {composition: {...}, process: "wire_edm"|"fdm"|"laser", limits?: {min_feature_mm?,
+    min_slot_mm?}}
     Returns the rest mesh (points/triangles) + a displacement field normalized to a
     1 mm input stroke (`displacement_per_mm`), so the UI scales it client-side per the
     slider (linear solve, one server round-trip). On geometry/patch/solve failure it
     returns {"error": <reason>} (fails closed, same reasons as verify_realized) — a
     200 with an error field, so the UI can show a labeled "not previewable" message
     rather than a hard HTTP error.
+
+    A width below the process limits does not stop the solve: the plate is solved as drawn and
+    ``limit_failures`` lists each miss with its width and limit (issue #40).
 
     MUST be ``async`` (runs on the event-loop MAIN thread): the realized solve meshes
     via gmsh, whose ``initialize()`` installs signal handlers that only work in the
@@ -3868,17 +4128,53 @@ async def builder_realized_deformation(body: dict) -> dict:
     process = str(body.get("process", "wire_edm"))
     if process not in ("wire_edm", "fdm", "laser"):
         process = "wire_edm"
-    return _rd(comp, process)
+    limits = _body_limits(body, process)
+    result = _rd(comp, process, limits=limits, enforce_limits=False)
+    result["limit_failures"] = _limit_failures(comp, process, limits)
+    return result
 
 
-def _builder_fab_geometry(comp, technique: str):
+_TECHNIQUE_PROCESS = {"fdm": "fdm", "slot_plate_fdm": "fdm", "wire_edm": "wire_edm",
+                      "slot_plate_edm": "wire_edm", "slot_plate_laser": "laser"}
+
+
+def _export_limits(comp, technique: str, process: str | None,
+                   min_feature_mm: float | None, min_slot_mm: float | None):
+    """``(limits, headers)`` of an export. The technique sets the process. A raw outline has
+    none, so there the caller's ``process`` counts, and without one nothing is checked.
+
+    An export below the limits is allowed. The ``X-Flexure-Limit-Warning`` header then names
+    each width and its limit, so the client can show it (issue #40).
+    """
+    process = _TECHNIQUE_PROCESS.get(technique, process)
+    if process is None:
+        return None, {}
+    limits = _resolve_limits(process, min_feature_mm, min_slot_mm)
+    misses = []
+    for f in _limit_failures(comp, process, limits):
+        ids = ", ".join(i for i in f["offending_ids"] if i)
+        misses.append((f"{ids}: " if ids else "") + f["message"])
+    if technique == "wire_edm":   # this skeleton sizes its slot from the motion alone
+        from flexure_designer_gen3.builder.fabrication import wire_edm_clearance
+        slot = wire_edm_clearance(comp)
+        if slot < limits.min_slot_mm:
+            misses.append(f"slot of {slot:.3g} mm is below the wire_edm minimum slot "
+                          f"({limits.min_slot_mm:g} mm)")
+    if not misses:
+        return limits, {}
+    text = "Not manufacturing-ready. " + " ".join(m.rstrip(".") + "." for m in misses)
+    text = "".join(c if " " <= c <= "~" else "?" for c in text)   # header-safe
+    return limits, {"X-Flexure-Limit-Warning": text[:2000]}
+
+
+def _builder_fab_geometry(comp, technique: str, limits=None):
     """Resolve export geometry: 'raw' (outline), 'fdm' (frame+mounting),
     'wire_edm' (motion-sized slots around the flexure),
     'slot_plate_fdm' (dense slot-plate at FDM process floor),
     or 'slot_plate_edm' (dense slot-plate at wire-EDM process floor)."""
     from flexure_designer_gen3.builder.export import composition_outline as _outline
     if technique == "fdm":
-        return _builder_refine_for_fdm(comp)
+        return _builder_refine_for_fdm(comp, min_slot_mm=limits.min_slot_mm if limits else None)
     if technique == "wire_edm":
         return _builder_refine_for_wire_edm(comp)
     if technique in ("slot_plate_fdm", "slot_plate_edm", "slot_plate_laser"):
@@ -3886,7 +4182,7 @@ def _builder_fab_geometry(comp, technique: str):
 
         process = "wire_edm" if technique == "slot_plate_edm" else technique.removeprefix("slot_plate_")
         try:
-            geom, report = refine_slot_plate(comp, process=process)
+            geom, report = refine_slot_plate(comp, process=process, limits=limits)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         if report.get("fusing_gaps"):
@@ -3896,7 +4192,9 @@ def _builder_fab_geometry(comp, technique: str):
 
 
 @app.post("/api/builder/export/dxf")
-def builder_export_dxf(body: dict, technique: str = "raw") -> Response:
+def builder_export_dxf(body: dict, technique: str = "raw", process: _ProcessName | None = None,
+                       min_feature_mm: _LimitMm = None,
+                       min_slot_mm: _LimitMm = None) -> Response:
     """Export the builder composition as a cuttable DXF outline file.
 
     Body: the serialised Composition dict (same shape as /api/builder/validate).
@@ -3910,16 +4208,19 @@ def builder_export_dxf(body: dict, technique: str = "raw") -> Response:
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    data = _builder_geom_to_dxf(_builder_fab_geometry(comp, technique))
+    limits, warning = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
+    data = _builder_geom_to_dxf(_builder_fab_geometry(comp, technique, limits))
     return Response(
         content=data,
         media_type="application/dxf",
-        headers={"Content-Disposition": 'attachment; filename="flexure.dxf"'},
+        headers={"Content-Disposition": 'attachment; filename="flexure.dxf"', **warning},
     )
 
 
 @app.post("/api/builder/export/svg")
-def builder_export_svg(body: dict, technique: str = "raw") -> Response:
+def builder_export_svg(body: dict, technique: str = "raw", process: _ProcessName | None = None,
+                       min_feature_mm: _LimitMm = None,
+                       min_slot_mm: _LimitMm = None) -> Response:
     """Export the builder composition as an SVG outline file.
 
     Body: the serialised Composition dict (same shape as /api/builder/validate).
@@ -3934,18 +4235,20 @@ def builder_export_svg(body: dict, technique: str = "raw") -> Response:
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    data = _builder_geom_to_svg(_builder_fab_geometry(comp, technique))
+    limits, warning = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
+    data = _builder_geom_to_svg(_builder_fab_geometry(comp, technique, limits))
     return Response(
         content=data,
         media_type="image/svg+xml",
-        headers={"Content-Disposition": 'attachment; filename="flexure.svg"'},
+        headers={"Content-Disposition": 'attachment; filename="flexure.svg"', **warning},
     )
 
 
-def _builder_solid_export(body: dict, technique: str):
+def _builder_solid_export(body: dict, technique: str, process: str | None = None,
+                          min_feature_mm: float | None = None, min_slot_mm: float | None = None):
     """Shared input handling for the 3MF and STL routes.
 
-    Returns (geometry, thickness_mm, material). Refuses (422) a composition
+    Returns (geometry, thickness_mm, material, warning_headers). Refuses (422) a composition
     whose modules disagree on sheet thickness or material, or whose outline is
     empty, instead of guessing.
     """
@@ -3963,14 +4266,17 @@ def _builder_solid_export(body: dict, technique: str):
         material = composition_sheet_material(comp)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    geom = _builder_fab_geometry(comp, technique)
+    limits, warning = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
+    geom = _builder_fab_geometry(comp, technique, limits)
     if geom.is_empty:
         raise HTTPException(status_code=422, detail="the outline is empty; there is nothing to export")
-    return geom, thickness, material
+    return geom, thickness, material, warning
 
 
 @app.post("/api/builder/export/3mf")
-def builder_export_3mf(body: dict, technique: str = "raw") -> Response:
+def builder_export_3mf(body: dict, technique: str = "raw", process: _ProcessName | None = None,
+                       min_feature_mm: _LimitMm = None,
+                       min_slot_mm: _LimitMm = None) -> Response:
     """Export the builder composition as a 3MF mesh for 3D printing.
 
     The same outline as the DXF and SVG exports of ``technique``, extruded along
@@ -3980,17 +4286,49 @@ def builder_export_3mf(body: dict, technique: str = "raw") -> Response:
     """
     from flexure_designer_gen3.builder.export_3mf import geometry_to_3mf_bytes
 
-    geom, thickness, material = _builder_solid_export(body, technique)
+    from flexure_designer_gen3.builder.user_materials import find_user_material
+
+    geom, thickness, material, warning = _builder_solid_export(
+        body, technique, process, min_feature_mm, min_slot_mm)
+    user = find_user_material(material)
+    if user:
+        material = f"{user.name} ({'experimental' if user.is_plywood else 'user-supplied'})"
     data = geometry_to_3mf_bytes(geom, thickness, material, technique=technique)
     return Response(
         content=data,
         media_type="model/3mf",
-        headers={"Content-Disposition": 'attachment; filename="flexure.3mf"'},
+        headers={"Content-Disposition": 'attachment; filename="flexure.3mf"', **warning},
+    )
+
+
+@app.post("/api/builder/export/print")
+def builder_export_print(body: dict, technique: str = "raw", process: _ProcessName | None = None,
+                         min_feature_mm: _LimitMm = None,
+                         min_slot_mm: _LimitMm = None) -> Response:
+    """Export a ZIP for 3D printing: the 3MF of ``/export/3mf`` plus ``PRINT.md``.
+
+    PRINT.md gives the orientation, wall construction, material assumptions,
+    suggested settings and warnings for this design. The 3MF inside is the
+    standard one, without slicer settings. Same refusals, process limits and
+    ``X-Flexure-Limit-Warning`` header as the 3MF route.
+    See ``builder/print_package.py``.
+    """
+    from flexure_designer_gen3.builder.print_package import print_package_bytes
+
+    geom, thickness, material, warning = _builder_solid_export(
+        body, technique, process, min_feature_mm, min_slot_mm)
+    data = print_package_bytes(_builder_comp_from_dict(body), geom, thickness, material, technique)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="flexure-print.zip"', **warning},
     )
 
 
 @app.post("/api/builder/export/stl")
-def builder_export_stl(body: dict, technique: str = "raw") -> Response:
+def builder_export_stl(body: dict, technique: str = "raw", process: _ProcessName | None = None,
+                       min_feature_mm: _LimitMm = None,
+                       min_slot_mm: _LimitMm = None) -> Response:
     """Export the builder composition as a binary STL (millimetres, no material).
 
     Same solid as the 3MF export. STL has no unit or material field, so the file
@@ -3998,14 +4336,15 @@ def builder_export_stl(body: dict, technique: str = "raw") -> Response:
     """
     from flexure_designer_gen3.builder.export_3mf import geometry_to_stl_bytes
 
-    geom, thickness, material = _builder_solid_export(body, technique)
+    geom, thickness, material, warning = _builder_solid_export(
+        body, technique, process, min_feature_mm, min_slot_mm)
     data = geometry_to_stl_bytes(geom, thickness)
     safe_material = "".join(c if c.isalnum() or c in "_-" else "-" for c in material)
     filename = f"flexure-{thickness:g}mm-{safe_material}.stl"
     return Response(
         content=data,
         media_type="model/stl",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', **warning},
     )
 
 
@@ -4021,6 +4360,36 @@ def builder_default_holes(body: dict) -> dict:
         {"id": h.id, "x_mm": h.x_mm, "y_mm": h.y_mm, "diameter_mm": h.diameter_mm}
         for h in holes
     ]}
+
+
+@app.post("/api/builder/bolted_island/suggest")
+def builder_bolted_island_suggest(body: dict) -> dict:
+    """Propose bolt holes that turn one mount into a bolted ground island (issue #28).
+
+    Body: {"composition": <Composition>, "anchor_id": str, "process": "wire_edm"|"fdm"|"laser",
+    "hole_diameter_mm": float?, "head_diameter_mm": float, "edge_mm": float?, "count": 1|2?}.
+    Changes nothing: the builder shows the proposal and applies it only when the user
+    approves it for that mount. Returns ``fabrication.suggest_bolt_holes``.
+    """
+    from flexure_designer_gen3.builder.fabrication import suggest_bolt_holes
+    try:
+        comp = _builder_comp_from_dict(body.get("composition") or {})
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"invalid composition: {e}") from e
+    process = str(body.get("process", "wire_edm"))
+    if process not in ("wire_edm", "fdm", "laser"):
+        raise HTTPException(status_code=400, detail=f"unknown process {process!r}")
+    try:
+        edge = body.get("edge_mm")
+        return suggest_bolt_holes(
+            comp, str(body.get("anchor_id", "")), process=process,
+            hole_diameter_mm=float(body.get("hole_diameter_mm", 3.2)),
+            head_diameter_mm=float(body.get("head_diameter_mm") or 0.0),
+            edge_mm=None if edge is None else float(edge),
+            count=int(body.get("count", 2)),
+        )
+    except (TypeError, ValueError) as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
 
 
 # ---------------------------------------------------------------------------

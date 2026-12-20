@@ -25,6 +25,18 @@ _STRESS_REF = {
     "fatigue_50pct_mpa": _SPRING_STEEL.fatigue_50pct_mpa,
 }
 
+
+def _stress_ref(comp) -> dict:
+    """The preview's colour reference. With a user-supplied material (issue #45) it is the
+    audit's stress limit, None when no strength was given, and no fatigue value."""
+    from flexure_designer_gen3.builder.audit import _stress_ceiling_mpa  # noqa: PLC0415
+    from flexure_designer_gen3.builder.materials import uses_user_material  # noqa: PLC0415
+    if not uses_user_material(comp):
+        return _STRESS_REF
+    return {"yield_mpa": _stress_ceiling_mpa(comp), "fatigue_50pct_mpa": None,
+            "user_supplied": True}
+
+
 # Modules whose meaningful output is a ROTATION (angle), not a translation. The
 # frontend reads `output_is_rotary` to show OUTPUT as an angle + drop the
 # meaningless translation "gain ×" (UX reality pass P0-B). Extend as rotary
@@ -200,7 +212,7 @@ def _prbm_fallback(comp, input_stroke_mm, reason):
     prbm["audit_badge"] = "preview-fallback"     # reviewer P2: never preview-valid
     prbm["failure_reason"] = reason
     prbm.setdefault("elements", [])
-    prbm["stress_ref"] = _STRESS_REF
+    prbm["stress_ref"] = _stress_ref(comp)
     return prbm
 
 
@@ -499,7 +511,7 @@ def fe_preview(comp, input_stroke_mm: float) -> dict:
             "per_module": per_module,
             "warnings": warnings, "failure_reason": None,
             "elements": elements_payload,
-            "stress_ref": _STRESS_REF,
+            "stress_ref": _stress_ref(comp),
         }
     except Exception as e:
         return _prbm_fallback(comp, input_stroke_mm, f"{type(e).__name__}: {e}")

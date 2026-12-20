@@ -51,6 +51,10 @@ REASON_MESH_UNDER_RESOLVED = "realized_mesh_under_resolved"
 # arms sit within one slot width of the root plane). The plate then has no such mechanism, so any
 # number read from it would describe frame nodes, not the design: fail closed, no ratio.
 REASON_MECHANISM_DROPPED = "mechanism_dropped_from_plate"
+# The slot plate kept a bolted ground island (issue #28): the mechanism hangs off a separate
+# plate piece held by bolts, which this solve does not model (it meshes one polygon and clamps
+# the mount patches). Fail closed rather than solve the frame piece alone.
+REASON_BOLTED_ISLAND = "bolted_ground_island_not_modelled"
 # The realized solid's frame outer boundary fell back from the declared envelope
 # to the mechanism bbox + margin — only a failure when the caller asserts a
 # fixed-area / fixed-footprint claim (verify_realized(..., fixed_area=True)).
@@ -212,7 +216,7 @@ def _has_subfloor_flexure(comp, floor: float) -> bool:
     return False
 
 
-def _acquire_manufacturable_geometry(comp, process: str):
+def _acquire_manufacturable_geometry(comp, process: str, limits=None, enforce_limits: bool = True):
     """Solve the ACTUAL per-process manufacturable solid, failing CLOSED.
 
     Returns ``(polygon, fail_reason)``:
@@ -229,19 +233,27 @@ def _acquire_manufacturable_geometry(comp, process: str):
       return ``(polygon, None)``.
     * If the plate dropped part of the mechanism (``report["dropped_mechanism_ids"]``
       non-empty) → ``(None, REASON_MECHANISM_DROPPED)`` (review 2026-11-10 finding 3).
+    * If the plate kept a bolted ground island → ``(None, REASON_BOLTED_ISLAND)`` (issue #28).
+
+    ``limits`` (``process_limits.ProcessLimits``) replaces the built-in process limits.
+    ``enforce_limits=False`` solves the plate AS DRAWN when a width misses a limit, instead of
+    the second case above. The caller must then report
+    ``manufacturability_gate.process_limit_failures`` next to the result (issue #40).
     """
     try:
-        geometry, report = refine_slot_plate(comp, process=process)
+        geometry, report = refine_slot_plate(comp, process=process, limits=limits)
     except Exception:
         return None, REASON_GEOMETRY_FAILED
 
-    floor = _PROCESS_FLOOR_MM.get(process)
-    if floor is not None and _has_subfloor_flexure(comp, floor):
+    floor = limits.min_feature_mm if limits is not None else _PROCESS_FLOOR_MM.get(process)
+    if enforce_limits and floor is not None and _has_subfloor_flexure(comp, floor):
         return None, REASON_GEOMETRY_UNREALIZABLE
-    if report.get("fusing_gaps"):
+    if enforce_limits and report.get("fusing_gaps"):
         return None, REASON_GEOMETRY_UNREALIZABLE
     if report.get("dropped_mechanism_ids"):
         return None, REASON_MECHANISM_DROPPED
+    if any(e.get("status") == "bolted" for e in report.get("ground_islands") or ()):
+        return None, REASON_BOLTED_ISLAND
 
     if geometry is None or getattr(geometry, "is_empty", True):
         return None, REASON_GEOMETRY_FAILED
@@ -912,7 +924,8 @@ def _finite_or_none(x):
         return None
 
 
-def realized_deformation(comp, process: str = "wire_edm", *, mesh_size=None):
+def realized_deformation(comp, process: str = "wire_edm", *, mesh_size=None,
+                         limits=None, enforce_limits: bool = True):
     """Realized-FEA deformation field of the MANUFACTURABLE solid, for the UI viewer.
 
     Runs the same acquire → mesh → patch → solve pipeline as ``verify_realized`` (on
@@ -934,7 +947,7 @@ def realized_deformation(comp, process: str = "wire_edm", *, mesh_size=None):
     if mesh_size is None:
         mesh_size = _VIEWER_MESH_SIZE_MM
 
-    polygon, fail_reason = _acquire_manufacturable_geometry(comp, process)
+    polygon, fail_reason = _acquire_manufacturable_geometry(comp, process, limits, enforce_limits)
     if fail_reason is not None or polygon is None:
         return {"error": fail_reason or REASON_GEOMETRY_FAILED}
     try:
@@ -1041,7 +1054,8 @@ def _boundary_edges(triangles):
 
 
 def verify_realized(comp, process: str, *, target_ratio=None, mesh_size=None,
-                    fixed_area=False, flexure_mesh=None, ground="mount_discs", material=None) -> RealizedVerdict:
+                    fixed_area=False, flexure_mesh=None, ground="mount_discs", material=None,
+                    limits=None, enforce_limits: bool = True) -> RealizedVerdict:
     """Top-level realized-geometry verdict via an EXPLICIT ORDERED gate.
 
     Threads Tasks 2→3→4→5 (→ optional ratio-vs-target). The FIRST gate that
@@ -1086,6 +1100,8 @@ def verify_realized(comp, process: str, *, target_ratio=None, mesh_size=None,
     outer rim of the ground-connected frame away from flexure roots instead of the mount discs; see
     ``realized_mesh.frame_held_ground_nodes``). ``"frame_held"`` fails closed with reason
     ``frame_held_ground_unavailable`` when it cannot be evaluated, including in the legacy mode.
+
+    ``limits`` / ``enforce_limits``: see ``_acquire_manufacturable_geometry``.
     """
     if ground != "mount_discs" and flexure_mesh is False:
         return RealizedVerdict(process=process, ok=False, reason="frame_held_ground_unavailable")
@@ -1100,7 +1116,7 @@ def verify_realized(comp, process: str, *, target_ratio=None, mesh_size=None,
         spec = realized_mesh.resolve_flexure_mesh(True if flexure_mesh is None else flexure_mesh)
         return realized_mesh.verify_realized_graded(
             comp, process, spec=spec, target_ratio=target_ratio, fixed_area=fixed_area, ground=ground,
-            material=material)
+            material=material, limits=limits, enforce_limits=enforce_limits)
 
     if mesh_size is None:
         mesh_size = _DEFAULT_MESH_SIZE
@@ -1115,7 +1131,7 @@ def verify_realized(comp, process: str, *, target_ratio=None, mesh_size=None,
                                geometry_provenance=prov, **ro, **kw)
 
     # --- Gate 1: acquire the actual per-process manufacturable solid -----------
-    polygon, fail_reason = _acquire_manufacturable_geometry(comp, process)
+    polygon, fail_reason = _acquire_manufacturable_geometry(comp, process, limits, enforce_limits)
     if fail_reason is not None or polygon is None:
         # geometry not acquirable -> no meaningful frame provenance yet.
         return _v(ok=False, reason=fail_reason or REASON_GEOMETRY_FAILED)
@@ -1234,7 +1250,7 @@ def _resolve_patch(points, x, y, radius=_PATCH_RADIUS_MM):
 
 
 def verify_coupling(comp, *, drives, output_id, process="wire_edm", mesh_size=None,
-                    material=None):
+                    material=None, limits=None, enforce_limits: bool = True):
     """Realized OPEN-LOOP COMPLIANCE coupling matrix for a multi-DOF mechanism.
 
     For each (anchor_id, axis) in ``drives``, apply a unit load along that axis on
@@ -1269,7 +1285,7 @@ def verify_coupling(comp, *, drives, output_id, process="wire_edm", mesh_size=No
         return {"error": f"missing_anchor: {missing}"}
     if not any(a.role == "mount" for a in comp.anchors):
         return {"error": "no_mount_anchors"}
-    poly, reason = _acquire_manufacturable_geometry(comp, process)
+    poly, reason = _acquire_manufacturable_geometry(comp, process, limits, enforce_limits)
     if reason:
         return {"error": f"acquire_fail:{reason}"}
     points, triangles = _mesh_solid(poly, mesh_size)

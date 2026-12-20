@@ -6,16 +6,16 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 from project_smoke import BASE
-from workspace_view import workspace_view
+from workspace_view import wait_until, workspace_view
 
 
 def check_motion(frame, comp, i):
-    frame.wait_for_function("state.feRef?.data.preview_model === 'linear_fe'", timeout=15000)
+    wait_until(frame, "state.feRef?.data.preview_model === 'linear_fe'", timeout=15000)
     slider = frame.locator("#input-slider")
 
     def pose(value):
         slider.fill(f"{value:g}")
-        frame.wait_for_function(
+        wait_until(frame,
             "v => state.inputStroke === v && Math.abs(state.feRefFactor*state.feRef.stroke-v)<1e-6",
             arg=value,
             timeout=5000,
@@ -111,7 +111,7 @@ def main():
             assert paths.last.get_attribute("d") == driven
             panel.locator(".lib-edit").click()
             frame = workspace_view(page, 1)
-            frame.wait_for_function(
+            wait_until(frame,
                 "window.flexureWorkspace?.project?.current()?.adapter && "
                 "!flexureWorkspace.project.current().restoring"
             )

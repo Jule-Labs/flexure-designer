@@ -80,4 +80,4 @@ A pass is a prediction for the model, not a measured part.
 - Fixture compliance, bolt preload and out-of-plane modes are not simulated.
 - Cut one part and measure its travel and force before you rely on it.
 
-See [What a passing design means](../validation.md) for the evidence behind the checks.
+[From file to part](from-file-to-part.md) covers the coupon, kerf and material. See [What a passing design means](../validation.md) for the evidence behind the checks.

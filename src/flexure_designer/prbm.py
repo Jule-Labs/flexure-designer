@@ -1,13 +1,25 @@
 """Pseudo-Rigid-Body Model (PRBM) kinetostatic solver.
 
-Implements PRB-3R for fixed-guided beams (both ends clamped in rotation).
-The energy-minimization approach uses SLSQP to find the equilibrium
-configuration subject to boundary constraints.
+Models
+------
+``PrbModel.prb_3r``
+    Legacy model, kept for reproducibility. The energy-minimization helpers
+    (SLSQP) and the pipeline use it. A fixed-guided beam comes out 11 % too
+    compliant at small deflection (issue #2).
+``PrbModel.prb_2r_fixed_guided``
+    Fixed-guided beam with two pivots. Solved by ``prbm_2r_fixed_guided``.
+``PrbModel.prb_1r``
+    Cantilever with a transverse end force.
 
 References
 ----------
-Howell et al., "Pseudo-Rigid-Body Model for the Fixed-Guided Compliant Beam"
-(see references/SYNTHESIS.md for coefficients).
+L. L. Howell, *Compliant Mechanisms*, Wiley, 2001: Table 5.1 (p. 151) and
+eq. (5.72) (p. 157) for PRB-1R.
+
+P. Liu and P. Yan, "A modified pseudo-rigid-body modeling approach for compliant
+mechanisms with fixed-guided beam flexures", Mech. Sci. 8:359-368, 2017,
+doi:10.5194/ms-8-359-2017: eqs. (12), (15) (p. 361) and (23) (p. 363) for the
+fixed-guided model.
 """
 
 from __future__ import annotations
@@ -21,24 +33,55 @@ import scipy.optimize
 @dataclass
 class PrbModel:
     """PRB matrix Ω: each row = [gamma_i, k_ex_i, k_theta_i].
-    Use np.inf for absent springs (rigid segment)."""
+    Use np.inf for absent springs (rigid segment).
+
+    k_theta_i is the whole dimensionless spring constant: the spring is
+    k_theta_i·EI/L. Howell's stiffness coefficient K_Θ is defined without the
+    factor γ, so a model in his notation stores γ·K_Θ here."""
     segments: np.ndarray  # shape (n, 3)
 
     @classmethod
     def prb_1r(cls) -> "PrbModel":
-        """Cantilever, end load. γ=0.8517, K_Θ=2.6762."""
-        return cls(np.array([[1 - 0.8517, np.inf, np.inf],
-                              [0.8517,     np.inf, 2.6762]]))
+        """Cantilever with a transverse end force (Howell's n = 0).
+
+        γ = 0.8517 and K_Θ = 2.67617 (Howell 2001, Table 5.1, p. 151). The pivot
+        spring is K = γ·K_Θ·EI/l (eq. 5.72, p. 157). The constants are fitted over
+        a large deflection range, up to a pivot angle of 58.5° for K_Θ, so the
+        small-deflection stiffness is K_Θ/γ = 3.14 EI/l³, 4.7 % above 3EI/l³."""
+        gamma, k_big_theta = 0.8517, 2.67617
+        return cls(np.array([[1 - gamma, np.inf, np.inf],
+                              [gamma,     np.inf, gamma * k_big_theta]]))
 
     @classmethod
     def prb_3r(cls) -> "PrbModel":
-        """Fixed-guided beam. 4 segments, 3 torsion springs.
+        """Legacy model. 4 segments, 3 torsion springs.
         Segment lengths sum to ~1.01 (published coefficients from DAS-2D paper Fig. 2).
-        K_theta values are dimensionless (multiply by EI/L to get N·mm/rad)."""
+        K_theta values are dimensionless (multiply by EI/L to get N·mm/rad).
+
+        Known offset (issue #2): with both end angles held, the small-deflection
+        compliance is 1.111·L³/(12EI). The coefficients are unchanged so that
+        earlier results can be reproduced. For a fixed-guided beam use
+        :meth:`prb_2r_fixed_guided`."""
         return cls(np.array([[0.11, np.inf, np.inf],
                               [0.40, np.inf, 3.51],
                               [0.35, np.inf, 2.99],
                               [0.15, np.inf, 2.58]]))
+
+    @classmethod
+    def prb_2r_fixed_guided(cls) -> PrbModel:
+        """Fixed-guided beam. 3 segments, 2 equal torsion springs.
+
+        The beam is two cantilevers of length L/2 joined at the inflection point
+        (Liu and Yan 2017, Fig. 4). Their load-dependent coefficients are used at
+        zero load: eq. (12) gives γ = 5/6, and eqs. (15) and (23) give a spring of
+        2·k_θ = 25/6 (times EI/L) at each pivot. The pivots are γL apart.
+
+        Only for an end that translates without rotating. An end moment turns this
+        model by 0.48·ML/EI, a beam by ML/EI. Use :func:`prbm_2r_fixed_guided`."""
+        gamma, k_theta = 5.0 / 6.0, 25.0 / 12.0
+        return cls(np.array([[(1 - gamma) / 2, np.inf, np.inf],
+                              [gamma,           np.inf, 2 * k_theta],
+                              [(1 - gamma) / 2, np.inf, 2 * k_theta]]))
 
 
 @dataclass
@@ -98,15 +141,92 @@ class PrbBeamState:
         return H
 
 
+@dataclass(frozen=True)
+class FixedGuided2rResult:
+    """Guided-end motion from :func:`prbm_2r_fixed_guided`."""
+
+    transverse_mm: float    # along the transverse force
+    axial_mm: float         # along the beam, negative = toward the fixed end
+    pivot_angle_rad: float  # rotation of the link between the pivots
+
+
+def prbm_2r_fixed_guided(
+    length_mm: float,
+    EI_n_mm2: float,
+    transverse_n: float,
+    axial_n: float = 0.0,
+) -> FixedGuided2rResult:
+    """Guided-end motion of a fixed-guided beam (``PrbModel.prb_2r_fixed_guided``).
+
+    Moment balance of the link between the pivots, with K the spring at each pivot:
+
+        2·K·Θ = γL·(F·cosΘ − P·sinΘ)
+
+    Parameters
+    ----------
+    length_mm : beam length (mm)
+    EI_n_mm2 : bending stiffness E·I (N·mm²)
+    transverse_n : force F on the guided end, perpendicular to the undeflected beam (N)
+    axial_n : force P on the guided end along the undeflected beam (N), tension positive
+
+    Accuracy
+    --------
+    At small deflection the stiffness is 12EI/L³ + 1.2·P/L. Against the elastica
+    (tests/flexure_designer_gen3/builder/test_prbm_fixed_guided.py):
+
+    - P = 0: deflection within 0.1 % to 0.1 L and 1.1 % to 0.66 L, shortening
+      within 0.2 % and 4.3 %.
+    - −5 ≤ P·L²/EI ≤ 10, to 0.28 L: deflection within 1 %, shortening within 3 %.
+    - Outside that axial range the error grows: 4 % at −8, 3 % at +40.
+
+    The beam is inextensible (no P·L/EA stretch) and has no shear deformation.
+
+    Raises
+    ------
+    ValueError
+        If length or EI is not positive, if a force is not finite, or if the
+        compression reaches the model's buckling load 10·EI/L² (a beam buckles
+        at π²·EI/L²).
+    """
+    if not (length_mm > 0 and EI_n_mm2 > 0):
+        raise ValueError("length_mm and EI_n_mm2 must be positive")
+    segments = PrbModel.prb_2r_fixed_guided().segments
+    gamma, k = float(segments[1, 0]), float(segments[1, 2])
+    # Normalised by EI/L²; the sign of F only mirrors the result.
+    f = abs(transverse_n) * length_mm ** 2 / EI_n_mm2
+    p = axial_n * length_mm ** 2 / EI_n_mm2
+    if not (np.isfinite(f) and np.isfinite(p)):
+        raise ValueError("forces must be finite")
+    if 2 * k + gamma * p <= 1e-9:
+        raise ValueError(
+            f"axial compression {-axial_n:g} N reaches the buckling load of the model, "
+            f"{2 * k / gamma * EI_n_mm2 / length_mm ** 2:g} N"
+        )
+
+    def moment(theta: float) -> float:
+        return 2 * k * theta + gamma * (p * np.sin(theta) - f * np.cos(theta))
+
+    # moment(0) <= 0 < moment(pi/2), and moment increases monotonically in between.
+    theta = scipy.optimize.brentq(moment, 0.0, np.pi / 2, xtol=1e-15) if f else 0.0
+    return FixedGuided2rResult(
+        transverse_mm=float(np.copysign(gamma * length_mm * np.sin(theta), transverse_n)),
+        axial_mm=float(-2 * gamma * length_mm * np.sin(theta / 2) ** 2),
+        pivot_angle_rad=float(np.copysign(theta, transverse_n)),
+    )
+
+
 def prbm_fixed_guided_compliance(
     length_mm: float,
     EI_n_mm2: float,
     load_direction: tuple[float, float] = (1.0, 0.0),
     load_n: float = 1.0,
 ) -> float:
-    """Compute tip compliance of a fixed-guided beam using PRB-3R.
+    """Compute tip compliance of a fixed-guided beam using the legacy PRB-3R.
 
     Returns C = tip_displacement / load_n (mm/N).
+
+    At small deflection the result is 11 % above L³/(12EI) (issue #2). It is kept
+    for reproducibility. :func:`prbm_2r_fixed_guided` does not have this offset.
 
     The beam is oriented perpendicular to the load direction (load_direction
     defines the transverse/bending direction). Both ends are clamped in
@@ -310,7 +430,11 @@ def solve_mechanism_prbm(
         prb_model = PrbModel.prb_3r()
 
     n_segs = len(prb_model.segments)
-    assert n_segs == 4, "solve_mechanism_prbm currently requires PRB-3R (4 segments)"
+    if n_segs != 4:
+        raise ValueError(
+            "solve_mechanism_prbm requires PRB-3R (4 segments). The fixed-guided 2R model "
+            "does not represent end rotation, which the bodies here are free to have."
+        )
 
     # ------------------------------------------------------------------
     # Build index structures

@@ -66,8 +66,9 @@ One line for each term the app uses. Terms in *italics* have their own line. See
 - **Keep-out.** An area the mechanism must not use.
 - **Interface: fixed, bounded, free.** How far the search may move a mount, input or output: not at all, within ±X and ±Y, or anywhere.
 - **Sheet thickness, depth.** The thickness of the plate, which is the blade depth.
-- **Material.** Spring steel or 6061-T6 aluminum in Point design, more in Freeform.
+- **Material.** Spring steel or 6061-T6 aluminum in Point design, more in Freeform. Freeform also takes [your own values](guide.md#use-your-own-material-in-freeform) with their sources.
 - **Cutting process.** Wire EDM or laser cutting. It sets the assumed minimum web and slot.
+- **Process limits, min feature, min slot.** Freeform: the narrowest material and the narrowest cut your process can make. You can edit them.
 - **Kerf.** The width of material the cutter removes. Exported outlines have no kerf compensation.
 - **Nominal outline.** The exact designed shape, before any tolerance or compensation.
 - **Width error, bias.** A uniform error in every blade's width, such as ±15 µm.
@@ -90,6 +91,8 @@ One line for each term the app uses. Terms in *italics* have their own line. See
 - **PRECISION.** Freeform: only the linear solve passed, as expected for nanometre-scale strokes.
 - **PLACEMENT ONLY.** Freeform: not every anchor is connected yet.
 - **INVALID.** Freeform: the coupled solve failed or a stress was over the limit.
+- **Manufacturing-ready.** Freeform: VERIFIED, and every width meets the selected process limits.
+- **Below the limits.** Freeform: a blade, hinge or gap is narrower than a process limit. The mechanical result still describes the part as drawn.
 - **UNCHECKED.** Freeform: nothing validated yet.
 - **Validated band.** The range of dimensions a building block was validated for on its own. Outside it the app adds a caveat.
 - **Simulation passed, Outside target limits.** Point design: the result against the brief.

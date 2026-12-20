@@ -12,6 +12,7 @@ from threading import Lock
 from fastapi import APIRouter, HTTPException, Response
 
 from .builder import indexer, indexer_plate
+from .builder.plate_limits import PlateLimits
 
 router = APIRouter(prefix="/api/builder/indexer")
 _beam_lock = Lock()
@@ -122,10 +123,12 @@ async def _run_level(request, resolution):
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
+    # The worker reads the same limits. Allow for start-up, meshing and the last step.
+    timeout = PlateLimits.from_env().max_seconds + 35
     try:
         try:
             stdout, _ = await asyncio.wait_for(
-                proc.communicate(request.model_dump_json().encode()), timeout=185
+                proc.communicate(request.model_dump_json().encode()), timeout=timeout
             )
         except TimeoutError as exc:
             raise HTTPException(
@@ -203,6 +206,39 @@ def workshop(request: indexer.Request):
         pack(report, plate),
         media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="indexer-review.zip"'},
+    )
+
+
+def plate_missed(plate) -> bool:
+    """True when a plate case ran to the end on both meshes and missed the brief."""
+    if not plate:
+        return False
+    if "width_cases" in plate:  # the nominal case passed, see _plate
+        return any(
+            case["plate"] and case["plate"]["finished"] and not case["plate"]["passed"]
+            for case in plate["width_cases"]
+        )
+    return plate["finished"] and not plate["passed"]
+
+
+@router.post("/unverified")
+def unverified_outline(request: indexer.Request):
+    """Nominal DXF when the plate check was skipped or could not finish."""
+    from .builder.indexer_pack import unverified
+
+    report = _cached(request)
+    if not report["passed"]:
+        raise HTTPException(409, "The beam checks do not support this design.")
+    plate = _plate(request, report)
+    if plate and plate["passed"]:
+        raise HTTPException(409, "The plate check passed. Download the workshop ZIP instead.")
+    if plate_missed(plate):
+        miss = "The plate check finished and missed the brief. "
+        raise HTTPException(409, miss + plate["reason"])
+    return Response(
+        unverified(report, plate),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="indexer-unverified.zip"'},
     )
 
 

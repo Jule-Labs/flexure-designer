@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import threading
+import typing
 from io import StringIO
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from mcp import Client  # noqa: E402
 from flexure_designer_gen3 import mcp_server, studio_routes  # noqa: E402
 from flexure_designer_gen3.builder import studio  # noqa: E402
 from flexure_designer_gen3.builder.design_bench import DesignScorecard, Num  # noqa: E402
+from flexure_designer_gen3.builder.stage_layout import StageSpec  # noqa: E402
 from flexure_designer_gen3.cli import build_parser  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +32,11 @@ TOOLS = {
     "verify_point_design",
     "export_plate",
     "check_indexer",
+    "moving_stage_plan",
+    "moving_stage_search",
+    "moving_stage_check",
+    "freeform_example",
+    "validate_freeform",
     "model_limits",
 }
 
@@ -112,6 +119,41 @@ def test_describe_brief_names_every_field_with_its_unit():
     families = _ok(session(lambda c: c.call_tool("list_families", {})))
     assert families["point_design"]["kinds"] == ["guide", "reducer", "auto"]
     assert set(families["indexer"]["families"]) == {"wave", "soft", "arch", "open", "wide"}
+    stage_families = typing.get_args(StageSpec.model_fields["family"].annotation)
+    assert set(mcp_server._STAGE_FAMILIES) == set(stage_families)
+    assert set(families["moving_stage"]["families"]) == set(stage_families)
+    assert families["freeform"]["processes"] == ["wire_edm", "fdm", "laser"]
+
+
+def test_optional_numbers_keep_their_bounds():
+    """An optional number's limits sit in the numeric branch of anyOf."""
+    data = _ok(session(lambda c: c.call_tool("describe_brief", {})))
+    size = {f["name"]: f for f in data["point_design"]["size"]}
+    brief = {f["name"]: f for f in data["point_design"]["brief"]}
+    assert (size["arm"]["minimum"], size["arm"]["maximum"]) == (3, 150)
+    assert size["arm"]["default"] is None and size["arm"]["required"] is False
+    assert (size["coupler"]["minimum"], size["coupler"]["maximum"]) == (0.2, 2)
+    assert (brief["stock_depth_mm"]["minimum"], brief["stock_depth_mm"]["maximum"]) == (1, 15)
+    assert brief["stock_depth_mm"]["default"] is None
+    assert (size["thickness"]["minimum"], size["thickness"]["maximum"]) == (0.35, 2)
+
+
+def test_describe_brief_names_every_stage_setting():
+    assert set(mcp_server.STAGE_UNITS) == set(StageSpec.model_fields)
+    data = _ok(session(lambda c: c.call_tool("describe_brief", {})))
+    fields = {f["name"]: f for f in data["moving_stage"]["settings"]}
+    assert set(fields) == set(StageSpec.model_fields)
+    assert fields["width"] | {"unit": ""} == {
+        "name": "width",
+        "unit": "",
+        "required": False,
+        "default": 130,
+        "minimum": 35,
+        "maximum": 250,
+    }
+    assert fields["max_force"]["exclusiveMinimum"] == 0
+    assert fields["drive"]["options"] == ["external", "piezo"]
+    assert data["json_schema"]["moving_stage_settings"]["additionalProperties"] is False
 
 
 def test_model_limits_quote_the_guide():
@@ -133,6 +175,9 @@ def test_model_limits_quote_the_guide():
             "brief.max_force: Input should be greater than 0",
         ),
         ("check_indexer", {"brief": {"pitch_mm": 99}}, "brief.pitch_mm: Input should be"),
+        ("moving_stage_plan", {"spec": {"width": 10}}, "width: Input should be greater"),
+        ("moving_stage_search", {"spec": {"widht": 130}}, "widht: Extra inputs"),
+        ("moving_stage_check", {"spec": {"ratio": "15"}, "id": "x"}, "ratio: Input should be"),
     ],
 )
 def test_bad_field_is_a_clear_error(tool, arguments, message):
@@ -230,6 +275,151 @@ def test_indexer_beam_check_reports_the_workspace_verdict():
     assert data["validation"]["status"] in {"pass", "fails", "incomplete"}
     if data["report"]["plate"] is None and data["report"]["passed"]:
         assert data["validation"]["label"] == "Beam only"
+
+
+def test_moving_stage_plan_search_and_plate_check():
+    """The default stage: plan, search, then the plate check of the top candidate."""
+    progress = []
+
+    async def record(value, total, message):
+        progress.append((value, message))
+
+    async def script(client):
+        plan = _ok(await client.call_tool("moving_stage_plan", {"spec": {}}))
+        found = _ok(
+            await client.call_tool("moving_stage_search", {"spec": {}}, progress_callback=record)
+        )
+        first = found["candidates"][0]["id"]
+        checked = _ok(
+            await client.call_tool(
+                "moving_stage_check", {"spec": {}, "id": first}, progress_callback=record
+            )
+        )
+        # The id belongs to the settings that produced it, as in the workspace.
+        changed = await client.call_tool(
+            "moving_stage_check", {"spec": {"width": 131}, "id": first}
+        )
+        unknown = await client.call_tool("moving_stage_check", {"spec": {}, "id": "nope"})
+        return plan, found, checked, changed, unknown
+
+    plan, found, checked, changed, unknown = session(script)
+    assert plan["validation"]["tier"] == "Reference" and plan["families"]
+    assert set(plan["families"]) <= set(mcp_server._STAGE_FAMILIES)
+
+    assert found["validation"]["tier"] == "Beam estimate" and found["tried"] > 0
+    for c in found["candidates"]:
+        assert not set(mcp_server._STAGE_BULK) & set(c)
+        assert c["validation"]["status"] == ("fails" if c["failed"] else "candidate")
+        assert len(c["failed_labels"]) == len(c["failed"])
+    assert found["validation"]["status"] == found["candidates"][0]["validation"]["status"]
+
+    assert checked["validation"]["tier"] == "Plate cross-check"
+    check = checked["check"]
+    expected = (
+        "Plate cross-check incomplete"
+        if not check["converged"]
+        else "Plate estimate outside limits"
+        if check["failed"]
+        else "Within available plate limits"
+    )
+    assert checked["validation"]["label"] == expected
+    assert check["plate"]["travel_mm"] > 0 and check["notes"]
+    assert not set(mcp_server._STAGE_MESH_BULK) & set(check["plate"]["convergence"])
+    assert progress and progress[0][0] == 0
+
+    for refused in (changed, unknown):
+        assert "Regenerate the stage before using this design. (HTTP 409)" in _error(refused)
+
+
+@pytest.mark.parametrize(
+    ("checked", "status", "label"),
+    [
+        ({"converged": False, "failed": []}, "incomplete", "Plate cross-check incomplete"),
+        ({"converged": True, "failed": ["spread"]}, "fails", "Plate estimate outside limits"),
+        ({"converged": True, "failed": []}, "pass", "Within available plate limits"),
+    ],
+)
+def test_stage_plate_status_follows_the_workspace(checked, status, label):
+    assert mcp_server._stage_plate(checked)[:2] == (status, label)
+
+
+def test_freeform_example_validates_as_in_the_builder():
+    async def script(client):
+        listed = _ok(await client.call_tool("freeform_example", {}))
+        ids = [e["id"] for e in listed["examples"]]
+        composition = _ok(
+            await client.call_tool("freeform_example", {"example_id": "parallel_guide"})
+        )["composition"]
+        checked = _ok(await client.call_tool("validate_freeform", {"composition": composition}))
+        laser = _ok(
+            await client.call_tool(
+                "validate_freeform", {"composition": composition, "process": "laser"}
+            )
+        )
+        missing = await client.call_tool("freeform_example", {"example_id": "no_such"})
+        broken = await client.call_tool("validate_freeform", {"composition": {"modules": []}})
+        return ids, checked, laser, missing, broken
+
+    ids, checked, laser, missing, broken = session(script)
+    assert "parallel_guide" in ids
+    # The example list promises that every example is audit-valid (wire EDM by default).
+    assert checked["audit"]["badge"] == "audit-valid"
+    assert checked["validation"]["label"] == "Verified"
+    assert checked["validation"]["status"] == "pass"
+    assert checked["validation"]["detail"] == checked["audit"]["audit_tier"]
+    assert checked["process"] == "wire_edm"
+    assert checked["precision"]["ok"] and checked["buckling"]["ok"]
+    assert checked["audit"]["manufacturing_ready"] is True
+    # Its blades are below the laser minimum. Issue #40: a process limit does not change
+    # the mechanical result; the gate fails with the width and the limit instead.
+    assert laser["audit"]["badge"] == "audit-valid", laser["audit"].get("audit_tier")
+    assert laser["validation"]["label"] == "Verified"
+    assert laser["audit"]["manufacturing_ready"] is False
+    gate = laser["audit"]["manufacturability_gate"]
+    assert gate["process"] == "laser" and not gate["passed"]
+    assert any(f["limit_mm"] == 0.6 and f["measured_mm"] < 0.6 for f in gate["failures"]), gate
+    assert "not found (HTTP 404)" in _error(missing)
+    assert "invalid composition" in _error(broken) and "(HTTP 400)" in _error(broken)
+
+
+@pytest.mark.parametrize(
+    ("audit", "precision", "key", "detail"),
+    [
+        ({"badge": "audit-valid", "audit_tier": "V1"}, None, "verified", "V1"),
+        (
+            {"badge": "placement-only", "composition_issues": ["anchor a is loose"]},
+            None,
+            "placement-only",
+            "Connect all anchors before validating. — anchor a is loose",
+        ),
+        (
+            {"badge": "audit-failed"},
+            {"ok": True, "reduction_ratio": 20.0},
+            "precision",
+            "linear regime · nonlinear N/A at this stroke · 20.00:1 reduction.",
+        ),
+        (
+            {"badge": "failed", "composition_issues": ["arm out of band"]},
+            {"ok": True, "reduction_ratio": 0.5},
+            "precision",
+            "linear regime · 2.00× amplify.",
+        ),
+        ({"badge": "failed", "composition_issues": ["bad"]}, {"ok": False}, "invalid", "bad"),
+        (
+            {"badge": "audit-failed", "max_sum_stress_mpa": 900.4, "stress_ceiling_mpa": 500},
+            None,
+            "invalid",
+            "stress 900 MPa exceeds yield ceiling 500 MPa",
+        ),
+        ({"badge": "preview-valid"}, None, "unchecked", "preview-valid"),
+    ],
+)
+def test_freeform_status_mirrors_the_validation_card(audit, precision, key, detail):
+    got_key, got_detail = mcp_server._freeform_status(audit, precision)
+    assert got_key == key and got_detail.startswith(detail)
+    status, _ = mcp_server._FREEFORM_WORDS[key]
+    # PRECISION is never a pass: the coupled audit did not clear.
+    assert status != "pass" or key == "verified"
 
 
 def test_cli_registers_mcp():
