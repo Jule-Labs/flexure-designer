@@ -105,7 +105,8 @@ def test_canonical_keeps_the_saved_brief_and_tuning():
         ({"envelope": {"width_mm": 0, "height_mm": 10}}, "positive width_mm"),
         ({"modules": "x"}, "modules and anchors must be lists"),
         ({"anchors": [{"id": "a", "role": "ground", "x_mm": 0, "y_mm": 0}]}, "role must be"),
-        ({"anchors": [{"id": "a b", "role": "mount", "x_mm": 0, "y_mm": 0}]}, "ids may use"),
+        ({"anchors": [{"id": "a b", "role": "mount", "x_mm": 0, "y_mm": 0}]},
+         "anchor id 'a b' is not allowed"),
         ({"anchors": [{"id": "toString", "role": "mount", "x_mm": 0, "y_mm": 0}]}, "ids may use"),
         ({"anchors": [{"role": "mount", "x_mm": 0, "y_mm": 0}]}, "missing 'id'"),
     ],
@@ -639,7 +640,11 @@ def test_validate_freeform_takes_a_composition_or_a_design():
     assert "No design 'freeform-1'" in _error(session(script)[2])
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+# Resolve Node once: Windows cannot start a bare "node" from subprocess (WinError 2).
+NODE = shutil.which("node")
+
+
+@pytest.mark.skipif(NODE is None, reason="needs Node.js")
 def test_the_builder_page_accepts_the_edited_composition():
     """Run checkComposition() and geometryKey() of freeform-project.js on the results."""
 
@@ -673,7 +678,7 @@ console.log(JSON.stringify([key(built) === key(renamed), key(built) === key(move
 """
     assert "return {register," in PROJECT_JS.read_text()
     done = subprocess.run(
-        ["node", "-e", runner, str(PROJECT_JS)],
+        [NODE, "-e", runner, str(PROJECT_JS)],
         input=json.dumps([built, renamed, moved]),
         capture_output=True,
         text=True,
