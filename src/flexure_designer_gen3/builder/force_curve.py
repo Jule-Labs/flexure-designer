@@ -43,6 +43,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from flexure_designer_gen3.builder.plywood import material_reports, warning_text
+
 if TYPE_CHECKING:
     from flexure_designer_gen3.builder.composition import Composition
 
@@ -238,6 +240,7 @@ def force_displacement_curve(
         "force are both measured along the drive; a negative force means the input must be "
         f"held back. Output is along {_AXIS[out_idx]} in model axes. No load at the output.",
     ]
+    notes.extend(warning_text(m) for m in material_reports(comp) if m.get("experimental"))
     if ended == "step_budget":
         notes.append(f"The trace used its {budget}-step budget before reaching the stroke.")
     elif ended == "solver":

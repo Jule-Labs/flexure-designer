@@ -10,14 +10,28 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from flexure_designer_gen3 import size_limits
 from flexure_designer_gen3.builder.user_materials import load_definitions, used_materials
 
 logger = logging.getLogger(__name__)
 
 AnchorRole = Literal["mount", "input", "output"]
+
+# Ids come from design files that other people write, and they go into pages, file names and
+# messages. Accept only a short plain token (issue #94). Labels stay free text. Keep equal to
+# validId in static/freeform-project.js.
+ID_PATTERN = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+
+
+def _id(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not ID_PATTERN.fullmatch(value):
+        raise ValueError(f"{what} {str(value)[:60]!r} is not allowed. Use up to 128 letters, "
+                         "digits and the characters _ . : -")
+    return value
 
 
 @dataclass(frozen=True)
@@ -36,6 +50,15 @@ class MountingHole:
     x_mm: float
     y_mm: float
     diameter_mm: float = 3.2
+
+
+MountGround = Literal["frame", "bolted"]
+
+# Default ligament (mm) between a bolt hole on a ground island and the island's edge. It is
+# the ligament of the generated corner frame holes, a 3.2 mm hole centred in the 8 mm frame
+# band (fabrication.default_mounting_holes): (8.0 - 3.2) / 2. A geometry default, not a
+# fastener edge-distance rule; the user sets it per mount.
+DEFAULT_BOLT_EDGE_MM = 2.4
 
 
 @dataclass(frozen=True)
@@ -60,6 +83,17 @@ class Anchor:
     parasitic_budget_mm: float = 0.0
     # role=mount only:
     pin_dofs: tuple[Literal["x", "y", "rz"], ...] = ("x", "y", "rz")
+    # role=mount only, slot plates (issue #28). "frame": the mount is grounded through the
+    # plate frame (the historical behaviour). "bolted": the user chose to bolt the plate piece
+    # around the mount to the base. Its holes are ``bolt_holes`` (world mm). The slot plate
+    # keeps that piece only when every hole passes the geometry checks in
+    # fabrication.refine_slot_plate; ``bolt_head_diameter_mm`` is the head or washer diameter
+    # used for the clearance check (0 = not set, the island is then rejected) and
+    # ``bolt_edge_mm`` the minimum ligament from a hole to the island edge.
+    ground: MountGround = "frame"
+    bolt_holes: tuple[MountingHole, ...] = ()
+    bolt_head_diameter_mm: float = 0.0
+    bolt_edge_mm: float = DEFAULT_BOLT_EDGE_MM
 
 
 @dataclass(frozen=True)
@@ -132,7 +166,7 @@ class Composition:
 # ---------------------------------------------------------------------------
 
 def _anchor_to_dict(a: Anchor) -> dict[str, Any]:
-    return {
+    d = {
         "id": a.id,
         "role": a.role,
         "x_mm": a.x_mm,
@@ -144,12 +178,23 @@ def _anchor_to_dict(a: Anchor) -> dict[str, Any]:
         "parasitic_budget_mm": a.parasitic_budget_mm,
         "pin_dofs": list(a.pin_dofs),
     }
+    # Written only for a non-default mount ground, so frame-grounded files stay byte-identical.
+    if a.ground != "frame" or a.bolt_holes:
+        d["ground"] = a.ground
+        d["bolt_holes"] = [_mounting_hole_to_dict(h) for h in a.bolt_holes]
+        d["bolt_head_diameter_mm"] = a.bolt_head_diameter_mm
+        d["bolt_edge_mm"] = a.bolt_edge_mm
+    return d
 
 
 def _anchor_from_dict(d: dict[str, Any]) -> Anchor:
+    ground = d.get("ground", "frame")
+    if ground not in ("frame", "bolted"):
+        raise ValueError(
+            f"anchor {d.get('id')!r}: ground must be 'frame' or 'bolted', not {ground!r}")
     return Anchor(
-        id=d["id"],
-        role=d["role"],
+        id=_id(d["id"], "anchor id"),
+        role=_id(d["role"], "anchor role id"),
         x_mm=float(d["x_mm"]),
         y_mm=float(d["y_mm"]),
         force_n=float(d.get("force_n", 0.0)),
@@ -158,6 +203,10 @@ def _anchor_from_dict(d: dict[str, Any]) -> Anchor:
         motion_axis=d.get("motion_axis", "y"),
         parasitic_budget_mm=float(d.get("parasitic_budget_mm", 0.0)),
         pin_dofs=tuple(d.get("pin_dofs", ["x", "y", "rz"])),
+        ground=ground,
+        bolt_holes=tuple(_mounting_hole_from_dict(h) for h in d.get("bolt_holes", [])),
+        bolt_head_diameter_mm=float(d.get("bolt_head_diameter_mm", 0.0)),
+        bolt_edge_mm=float(d.get("bolt_edge_mm", DEFAULT_BOLT_EDGE_MM)),
     )
 
 
@@ -179,8 +228,8 @@ def _module_to_dict(m: ModuleInstance) -> dict[str, Any]:
 def _module_from_dict(d: dict[str, Any]) -> ModuleInstance:
     raw_esp = d.get("extra_snap_points", [])
     return ModuleInstance(
-        instance_id=d["instance_id"],
-        module_id=d["module_id"],
+        instance_id=_id(d["instance_id"], "module id"),
+        module_id=_id(d["module_id"], "module type id"),
         x_mm=float(d["x_mm"]),
         y_mm=float(d["y_mm"]),
         rotation_deg=float(d.get("rotation_deg", 0.0)),
@@ -194,10 +243,10 @@ def _module_from_dict(d: dict[str, Any]) -> ModuleInstance:
         label=d.get("label", None),
         extra_snap_points=tuple(
             (
-                {"id": sp["id"],
+                {"id": _id(sp["id"], "snap point id"),
                  "local_x_mm": float(sp["local_x_mm"]),
                  "local_y_mm": float(sp["local_y_mm"]),
-                 **({"region_id": sp["region_id"]} if sp.get("region_id") is not None else {})}
+                 **({"region_id": _id(sp["region_id"], "region id")} if sp.get("region_id") is not None else {})}
             )
             for sp in raw_esp
         ),
@@ -213,10 +262,11 @@ def _connection_to_dict(c: Connection) -> dict[str, Any]:
 
 
 def _connection_from_dict(d: dict[str, Any]) -> Connection:
+    via = d.get("via_connector_instance")
     return Connection(
-        from_endpoint=d["from_endpoint"],
-        to_endpoint=d["to_endpoint"],
-        via_connector_instance=d.get("via_connector_instance"),
+        from_endpoint=_id(d["from_endpoint"], "connection endpoint id"),
+        to_endpoint=_id(d["to_endpoint"], "connection endpoint id"),
+        via_connector_instance=None if via is None else _id(via, "connector module id"),
     )
 
 
@@ -251,7 +301,7 @@ def _group_from_dict(d: dict[str, Any], known_instance_ids: set[str]) -> Group |
         logger.warning("Group %r has no valid instance_ids after filtering; dropping group.", d.get("id"))
         return None
     return Group(
-        id=d["id"],
+        id=_id(d["id"], "group id"),
         label=d.get("label", d["id"]),
         instance_ids=tuple(valid_ids),
     )
@@ -263,7 +313,7 @@ def _mounting_hole_to_dict(m: MountingHole) -> dict[str, Any]:
 
 def _mounting_hole_from_dict(d: dict[str, Any]) -> MountingHole:
     return MountingHole(
-        id=d["id"],
+        id=_id(d["id"], "hole id"),
         x_mm=float(d["x_mm"]),
         y_mm=float(d["y_mm"]),
         diameter_mm=float(d.get("diameter_mm", 3.2)),
@@ -292,7 +342,38 @@ def composition_to_dict(c: Composition) -> dict[str, Any]:
     return out
 
 
+def _check_size(d: dict[str, Any]) -> None:
+    """Refuse a composition larger than the size limits before any of it is built (#96)."""
+    limits = size_limits.current()
+
+    def items(container: dict[str, Any], key: str) -> list:
+        value = container.get(key) or []
+        if not isinstance(value, list):
+            raise ValueError(f"{key} must be a list")
+        return value
+
+    problems = [
+        limits.excess(name, len(items(d, key)), "composition has ")
+        for name, key in (("max_modules", "modules"), ("max_anchors", "anchors"),
+                          ("max_connections", "connections"), ("max_groups", "groups"),
+                          ("max_mounting_holes", "mounting_holes"))
+    ]
+    for m in items(d, "modules"):
+        if isinstance(m, dict):
+            problems.append(limits.excess(
+                "max_snap_points", len(items(m, "extra_snap_points")),
+                f"module {m.get('instance_id')!r} has "))
+    for a in items(d, "anchors"):
+        if isinstance(a, dict):
+            problems.append(limits.excess(
+                "max_bolt_holes", len(items(a, "bolt_holes")), f"anchor {a.get('id')!r} has "))
+    problems = [p for p in problems if p]
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
 def composition_from_dict(d: dict[str, Any]) -> Composition:
+    _check_size(d)
     env_d = d["envelope"]
     modules = tuple(_module_from_dict(x) for x in d.get("modules", []))
     known_ids: set[str] = {m.instance_id for m in modules}

@@ -63,6 +63,7 @@ _GATE_HINTS = {
     "dropped_piece": "a plate piece with structure was dropped; widen spacing or add a connection",
     "grounding_topo": "a member is not grounded to a mount; connect it or add a mount anchor",
     "mount_tab_blocked": "a mount has no tab route to the frame; clear its path",
+    "bolted_ground": "a mount set to a bolted ground island fails its hole checks; move or resize its holes or give the island more room",
     "ground_contact": "a moving member is welded to ground outside its root features (it bypasses its flexures); each message names the member, the mount pad that fused it and the fused length - move that mount or its ground link away, or put the mount on the member's own clamped end",
     "motion_clearance": "members collide at rated stroke; increase clearance or reduce stroke",
     "envelope": "geometry exceeds the declared envelope; shrink the design or enlarge the envelope",
@@ -77,6 +78,7 @@ _REASON_HINTS = {
     "anchor_patch_unresolved": "an anchor does not resolve on the realized mesh; move it onto the geometry",
     "solve_diverged": "realized FE solve diverged; geometry is degenerate or near-singular",
     "mechanism_dropped_from_plate": "the process slot-plate dropped part of the mechanism (arms/hinge closer to the root than one slot width); lengthen the hinge, reduce the stroke or widen the arm-root spacing - no realized number is trustworthy",
+    "bolted_ground_island_not_modelled": "the mechanism hangs off a bolted ground island, which the realized solve does not model yet",
     "frame_fallback_fixed_area": "frame had to grow beyond the declared envelope; shrink the mechanism or enlarge the envelope",
 }
 
@@ -223,7 +225,7 @@ def _g1b(acc: _Acc, comp, req: Requirements, offenders: list[tuple[str, float]])
 
 
 def _gate_failures_to_diags(acc: _Acc, comp, req: Requirements, failures, *, budget) -> None:
-    """Partition gate failures: envelope -> G4; min_feature warn -> G1b (promoted); fail/error -> G1."""
+    """Partition gate failures: envelope -> G4; min_feature -> G1b; other fail/error -> G1."""
     by_check: dict[str, list] = {}
     for f in failures:
         by_check.setdefault(f.check_id, []).append(f)
@@ -281,10 +283,9 @@ def _g1_full(acc: _Acc, comp, req: Requirements) -> None:
     for d in (g.deferred_checks or ()):
         acc.not_checked.append(f"G1:{d}")
     _gate_failures_to_diags(acc, comp, req, g.failures, budget=req.envelope_wh_mm)
-    if not g.passed and "G1" not in acc.fails and "G4" not in acc.fails:
+    if not g.passed and not {"G1", "G1b", "G4"} & set(acc.fails):
         acc.fail("G1", "gate_passed", 0.0, 1.0, -1.0, (), "gate-geometry",
                  "manufacturability gate rejected the design without a listed blocking failure")
-    # G1b is promoted from warn: it must fail the scorer for the spec's process.
     if req.process != g.process:
         acc.error("G1.process", f"gate ran process {g.process!r}, spec wants {req.process!r}")
 

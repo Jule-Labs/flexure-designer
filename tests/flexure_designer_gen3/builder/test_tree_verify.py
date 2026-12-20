@@ -1069,9 +1069,9 @@ def test_verified_record_carries_manufacturability_gate():
     unchanged; a gate-FAILING candidate is DEMOTED (Phase 3b — the gate is
     authoritative for verified status, not informational).
 
-    The chained lever→guide tree PASSES the hard gate (its sub-floor 0.2mm coupler
-    now carries a min_feature_thickness WARNING, advisory only — Q-COUPLER-PRINTABLE)
-    and reaches tier='verified' / badge='audit-valid'.
+    The chained lever→guide tree passes the geometry checks and reaches tier='verified' /
+    badge='audit-valid'. Its 0.2 mm coupler is below the wire-EDM limit, so the gate result
+    it carries says it is not manufacturing-ready (issue #40).
     """
     vr = verify_tree(_CHAINED_TREE, screen_record=_FAKE_SCREEN_RECORD)
 
@@ -1085,7 +1085,7 @@ def test_verified_record_carries_manufacturability_gate():
     assert "manufacturability_gate" in d
     gate = d["manufacturability_gate"]
     assert isinstance(gate, dict)
-    assert "passed" in gate and isinstance(gate["passed"], bool)
+    assert gate["passed"] is False and gate["geometry_passed"] is True
     assert "checks_run" in gate
     # Strict-JSON safety.
     json.dumps(d, allow_nan=False)  # must not raise

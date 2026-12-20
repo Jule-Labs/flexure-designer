@@ -15,7 +15,8 @@ const freeformProject = (() => {
   const checked = new Map();
   const copy = value => JSON.parse(JSON.stringify(value));
   const object = value => !!value && typeof value === "object" && !Array.isArray(value);
-  const validId = value => typeof value === "string" && value.length > 0 && !/[^\w.:-]/.test(value) &&
+  // Keep equal to composition.ID_PATTERN.
+  const validId = value => typeof value === "string" && /^[\w.:-]{1,128}$/.test(value) &&
     !Object.hasOwn(Object.prototype, value);
   const xy = value => [value.x_mm, value.y_mm].every(Number.isFinite);
 
@@ -49,7 +50,11 @@ const freeformProject = (() => {
       Array.isArray(value.anchors) && value.anchors.every(anchor => object(anchor) && validId(anchor.id) &&
         ["mount", "input", "output"].includes(anchor.role) && xy(anchor) &&
         ["force_axis", "motion_axis"].every(key => anchor[key] == null || ["x", "y"].includes(anchor[key])) &&
-        ["max_stroke_mm", "force_n", "parasitic_budget_mm"].every(key => anchor[key] == null || Number.isFinite(anchor[key]))) &&
+        ["max_stroke_mm", "force_n", "parasitic_budget_mm", "bolt_head_diameter_mm", "bolt_edge_mm"]
+          .every(key => anchor[key] == null || Number.isFinite(anchor[key])) &&
+        (anchor.ground == null || ["frame", "bolted"].includes(anchor.ground)) &&
+        (anchor.bolt_holes == null || (Array.isArray(anchor.bolt_holes) && anchor.bolt_holes.every(hole =>
+          object(hole) && validId(hole.id) && xy(hole) && (hole.diameter_mm == null || Number.isFinite(hole.diameter_mm)))))) &&
       optionalList("groups", group => object(group) && validId(group.id) &&
         (group.label == null || typeof group.label === "string") &&
         Array.isArray(group.instance_ids) && group.instance_ids.every(validId)) &&
@@ -60,6 +65,26 @@ const freeformProject = (() => {
       optionalList("user_materials", material => object(material) && validId(material.id) &&
         typeof material.name === "string" && object(material.E_mpa));
     if (!acceptable) throw new Error("The project contains an invalid Freeform composition.");
+  }
+
+  // A design file or a transfer from another workspace. Its ids go into the page and into
+  // requests, so only plain tokens are accepted. Name the first bad one: the user can fix it.
+  function checkImport(comp) {
+    const list = value => Array.isArray(value) ? value.filter(object) : [];
+    const ids = [
+      ...list(comp?.modules).flatMap(m => [["module id", m.instance_id], ["module type", m.module_id],
+        ...list(m.extra_snap_points).map(point => ["snap point id", point.id])]),
+      ...list(comp?.anchors).flatMap(a => [["anchor id", a.id],
+        ...list(a.bolt_holes).map(hole => ["bolt hole id", hole.id])]),
+      ...list(comp?.groups).map(group => ["group id", group.id]),
+      ...list(comp?.mounting_holes).map(hole => ["mounting hole id", hole.id]),
+    ];
+    const bad = ids.find(([, id]) => !validId(id));
+    if (bad) {
+      throw new Error(`${bad[0]} ${String(JSON.stringify(bad[1])).slice(0, 60)} is not allowed. ` +
+        "Use up to 128 letters, digits and the characters _ . : -");
+    }
+    checkComposition({...comp, envelope: comp?.envelope ?? state.composition.envelope, anchors: comp?.anchors ?? []});
   }
 
   function checkReference(reference) {
@@ -84,7 +109,8 @@ const freeformProject = (() => {
     const inputStrokes = Object.fromEntries(state.composition.anchors
       .filter(anchor => anchor.role === "input" && Number.isFinite(state.inputStrokes[anchor.id]))
       .map(anchor => [anchor.id, state.inputStrokes[anchor.id]]));
-    return {...piezoSlider.settings(), fields, inputStroke: state.inputStroke, inputStrokes, realizedProcess: state.realizedProcess};
+    return {...piezoSlider.settings(), fields, inputStroke: state.inputStroke, inputStrokes, realizedProcess: state.realizedProcess,
+      processLimits: copy(state.processLimits)};
   }
 
   function settings() {
@@ -117,6 +143,7 @@ const freeformProject = (() => {
     if (!value?.fields?.["fab-technique"]) technique.value = "raw";
     state.realizedProcess = technique.value === "raw" && ["wire_edm", "fdm", "laser"].includes(value?.realizedProcess)
       ? value.realizedProcess : techniqueProcess(technique.value);
+    state.processLimits = cleanProcessLimits(value?.processLimits);
   }
 
   function rememberSource(kind, extra = {}) {
@@ -206,10 +233,12 @@ const freeformProject = (() => {
   function validationCurrent() {
     return checked.get("validation") === geometryKey() &&
       history.validation?.inputs?.payload_kg === validationPayload() &&
-      history.validation?.inputs?.process === state.realizedProcess;
+      history.validation?.inputs?.process === state.realizedProcess &&
+      JSON.stringify(history.validation?.inputs?.limits) === JSON.stringify(processLimits(state.realizedProcess));
   }
 
   function updateStatus() {
+    syncProcessLimits();
     const label = document.getElementById("stage-project-status");
     if (label && stageReference.active()) {
       label.textContent = comparisonNeeded() ? "Edited · original checks need review" : "Original stage retained";
@@ -335,5 +364,5 @@ const freeformProject = (() => {
     flexureWorkspace.registerProject({capture, restore, describe, forkSource, setThickness, toggleLock, drawMap});
   }
 
-  return {register, rememberSource, reset, beamBrief, record, geometryKey, updateStatus, validationPayload};
+  return {register, checkImport, rememberSource, reset, beamBrief, record, geometryKey, updateStatus, validationPayload};
 })();

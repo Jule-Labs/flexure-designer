@@ -204,6 +204,30 @@ def test_fatigue_data_is_shown_but_gives_no_life_or_margin():
                for w in audit["composition_warnings"])
 
 
+@pytest.mark.parametrize("fatigue", [None, prop(20.0, "measured", "test coupons", "1e5 cycles")])
+def test_one_user_material_blade_blocks_the_life_and_is_named(fatigue):
+    """Second review on #68, for user materials: a spring-steel guide with one blade in a
+    user material has no life and no fatigue margin, and the result names that blade,
+    with or without user fatigue data."""
+    sheet = user_material(definition(fatigue_mpa=fatigue))
+    comp = guide("spring_steel")
+    comp = replace(comp, modules=tuple(
+        replace(m, parameters={**m.parameters, "material": sheet.id})
+        if m.instance_id == "left_blade" else m for m in comp.modules))
+    life = fatigue_life_cycles(comp, rated_stroke_mm=0.1)
+    assert life["infinite"] is False and life["cycles"] is None
+    assert life["endurance_mpa"] is None and life["peak_stress_mpa"] > 0
+    assert "left_blade" in life["note"] and sheet.id in life["note"]
+    (blocked,) = life["fatigue_unavailable"]
+    assert (blocked["material"], blocked["instance_ids"]) == (sheet.id, ["left_blade"])
+    assert blocked["user_supplied"] is True
+    report = dynamics_fatigue_report(comp, spec={"min_fatigue_cycles": 1e5})
+    assert "fatigue" not in report["checks"]
+    audit = audit_to_dict(audit_composition(comp))
+    assert audit["fatigue_ceiling_mpa"] is None and audit["fatigue_margin_ok"] is None
+    assert [b["instance_ids"] for b in audit["fatigue_unavailable"]] == [["left_blade"]]
+
+
 def test_frequency_uses_the_given_density_or_is_unavailable():
     comp = user_guide()
     assert density_for_composition(comp) == 700.0

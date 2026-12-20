@@ -19,7 +19,7 @@ uv run flexure-designer serve
 
 Open [Start here](http://127.0.0.1:8078/studio#start) in your browser. The preview runs on your computer. Standard design, simulation and export workflows require no external service.
 
-New to flexures? The [quick starts](docs/quickstart/README.md) explain [what a flexure is](docs/quickstart/what-is-a-flexure.md), walk through [your first part](docs/quickstart/first-part.md) in Point design and show how to [read the checks](docs/quickstart/reading-the-checks.md). The [glossary](docs/glossary.md) defines the terms the app uses.
+New to flexures? The [quick starts](docs/quickstart/README.md) explain [what a flexure is](docs/quickstart/what-is-a-flexure.md), walk through [your first part](docs/quickstart/first-part.md) in Point design and show how to [read the checks](docs/quickstart/reading-the-checks.md). Others cover the [Force & travel indexer](docs/quickstart/indexer.md), [a small X stage](docs/quickstart/x-stage.md) and the way [from file to part](docs/quickstart/from-file-to-part.md). The [glossary](docs/glossary.md) defines the terms the app uses.
 
 ## Try a design
 
@@ -72,11 +72,11 @@ Open the [parallel guide](examples/printed-parallel-guide-petg.flexure.json), [s
 
 ### Experimental plywood examples
 
-These examples are for 3 mm birch plywood cut on a diode laser. The designer has no wood material, so the audit uses aluminium (`Al6061T6`) as a stand-in with aluminium strength limits. The model estimates travel and strain under isotropic assumptions. Predicted forces scale with the assumed modulus. Scaling force by modulus does not check plywood strength, grain direction or moisture effects. See the [plywood note](examples/plywood-stand-in-note.md). Not yet cut or measured.
+These examples are for 3 mm birch plywood cut on a diode laser. The designer's [experimental plywood material](docs/guide.md#plywood-experimental) belongs to 4 mm three-ply sheet and has no 3 mm values, so the audit uses aluminium (`Al6061T6`) as a stand-in with aluminium strength limits. The model estimates travel and strain under isotropic assumptions. Predicted forces scale with the assumed modulus. Scaling force by modulus does not check plywood strength, grain direction or moisture effects. See the [plywood note](examples/plywood-stand-in-note.md). Not yet cut or measured.
 
 - [Parallel guide](examples/plywood-parallel-guide-3mm.flexure.json): two 90 mm blades with ±3 mm travel along X. Open it with **Project**. Run the blades along the face grain.
 - [Push-to-open gripper](examples/plywood-gripper-3mm.flexure.json): a slider works two levers. Pushing it 1.3 mm moves the measured right jaw tip 4.76 mm outward. If the left jaw mirrors it, the gap opens by about 9.5 mm. Open it with **Project**. The 112 × 120 mm envelope is also the cut frame. Plate analysis reports a `not_articulating` warning and removes two enclosed offcuts. The [plywood note](examples/plywood-stand-in-note.md) lists what the aluminium audit can and cannot establish. Run the pivot leaves and links along the face grain.
-- [Shuttle bistable switch](examples/plywood-bistable-switch-3mm.flexure.json): a bistability benchmark, with a shuttle on four inclined blades. Run `uv run python examples/plywood-bistable-switch-3mm.check.py`. The bistable verifier drives the shuttle down (−y) with 600 arc steps. It finds the snap and a second zero-load crossing about 7.15 mm down. A zero-load crossing is not a confirmed rest position, and the stability there is unresolved. The switch may not stay in its second position. The ordinary Freeform audit drives the other way (+y) and reports `audit-failed`, as expected. Open it with **Project** to see the geometry.
+- [Shuttle bistable switch](examples/plywood-bistable-switch-3mm.flexure.json): a bistability benchmark, with a shuttle on four inclined blades. Run `uv run python examples/plywood-bistable-switch-3mm.check.py`. The bistable verifier drives the shuttle down (−y) with 600 arc steps. It finds the snap and a second unloaded state about 7.15 mm down, which is stable in the in-plane beam model. The peak stress on the way is slightly above the yield of the aluminium stand-in, and the model has no yielding, friction or creep, so test a cut part before you rely on the second position. The ordinary Freeform audit drives the other way (+y) and reports `audit-failed`, as expected. Open it with **Project** to see the geometry.
 
 ## License
 

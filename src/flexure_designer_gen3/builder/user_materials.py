@@ -15,6 +15,10 @@ Fatigue data is kept and shown with its conditions. No life or fatigue margin is
 calculated from it, because there is no supported life model for an arbitrary material.
 
 The model is isotropic and linear elastic. Orthotropic materials are not covered.
+
+A definition with ``plies`` is an experimental isotropic approximation of plywood (stage 2).
+``plies`` and ``thickness_mm`` are the stock the values belong to, and ``sheet_plies`` is the
+sheet that will be cut. builder/plywood.py has the built-in stock and the design checks.
 """
 from __future__ import annotations
 
@@ -30,7 +34,14 @@ PROPERTIES = ("E_mpa", "nu", "yield_mpa", "strain_limit_percent", "density_kg_m3
 ISOTROPIC_NOTE = ("The model is isotropic and linear elastic. Grain, ply layup, creep and "
                   "moisture are not modelled.")
 
+PLYWOOD_NOTE = ("Experimental: plywood is modelled as one isotropic, linear elastic material. The "
+                "values are for in-plane bending and tension of flexures that run along the face "
+                "grain. Creep and moisture changes are not modelled.")
+# Stage 2 fields. They are left out of the id when empty, so stage 1 ids stay valid.
+_PLYWOOD_FIELDS = ("plies", "sheet_plies", "panel_shear_mpa")
+
 _Text = Annotated[str, Field(max_length=500)]
+_Plies = Annotated[int, Field(ge=2, le=100, strict=True)]
 
 
 class _Record(BaseModel):
@@ -60,6 +71,9 @@ class UserMaterial(_Record):
     strain_limit_percent: UserProperty | None = None
     density_kg_m3: UserProperty | None = None
     fatigue_mpa: UserProperty | None = None
+    plies: _Plies | None = None  # plywood only: ply count of the stock the values belong to
+    sheet_plies: _Plies | None = None  # plywood only: ply count of the sheet to be cut
+    panel_shear_mpa: UserProperty | None = None  # plywood only, for reference
 
     @model_validator(mode="after")
     def _check(self):
@@ -76,13 +90,38 @@ class UserMaterial(_Record):
             low, high = self.thickness_mm
             if not 0 < low <= high:
                 raise ValueError("the thickness range must be positive, smallest first")
+        if self.plies is None:
+            if self.sheet_plies is not None or self.panel_shear_mpa:
+                raise ValueError("a sheet ply count or panel shear modulus needs plies, the ply "
+                                 "count that the values belong to")
+            return self
+        if self.sheet_plies is None:
+            raise ValueError("plywood needs sheet_plies, the ply count of the sheet to be cut")
+        if not self.thickness_mm:
+            raise ValueError("plywood needs the sheet thickness that the values belong to")
+        if self.nu:
+            raise ValueError("plywood takes no Poisson's ratio: the isotropic shear modulus "
+                             "E / 2(1 + ν) does not describe it")
         return self
 
     @property
     def id(self) -> str:
-        text = json.dumps(self.model_dump(), sort_keys=True, separators=(",", ":"))
+        data = self.model_dump()
+        for key in _PLYWOOD_FIELDS:
+            if data[key] is None:
+                del data[key]
+        text = json.dumps(data, sort_keys=True, separators=(",", ":"))
         slug = re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-")[:32].strip("-")
         return f"{ID_PREFIX}{slug or 'material'}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+
+    @property
+    def is_plywood(self) -> bool:
+        return self.plies is not None
+
+    @property
+    def thickness_text(self) -> str:
+        low, high = self.thickness_mm
+        return f"{low:g} mm" if low == high else f"{low:g} to {high:g} mm"
 
     @property
     def strength_mpa(self) -> float | None:
@@ -96,7 +135,8 @@ class UserMaterial(_Record):
     @property
     def strength_basis(self) -> str:
         if self.yield_mpa:
-            return f"yield stress, {self.yield_mpa.status} ({self.yield_mpa.source})"
+            kind = "stress limit" if self.is_plywood else "yield stress"
+            return f"{kind}, {self.yield_mpa.status} ({self.yield_mpa.source})"
         if self.strain_limit_percent:
             p = self.strain_limit_percent
             return (f"E × strain limit = {self.E_mpa.value:g} MPa × {p.value:g} %, "
@@ -108,16 +148,39 @@ class UserMaterial(_Record):
         out = []
         if self.strength_mpa is None:
             out.append("Strength is unavailable: no yield stress or strain limit was given.")
-        if self.nu is None:
+        if self.is_plywood:
+            out.append("The 3D out-of-plane, plate ratio, plate modal and coupling checks are "
+                       "unavailable: they need an isotropic shear modulus, and plywood has none.")
+        elif self.nu is None:
             out.append("The 3D out-of-plane check and the plate modal and coupling checks are "
                        "unavailable: no Poisson's ratio was given.")
         if self.density_kg_m3 is None:
             out.append("Natural frequencies are unavailable: no density was given.")
-        out.append("Fatigue life and margin are unavailable for a user-supplied material."
+        out.append("Fatigue life and margin are unavailable for "
+                   + ("plywood." if self.is_plywood else "a user-supplied material.")
                    + (f" For reference only: {self.fatigue_mpa.value:g} MPa, "
                       f"{self.fatigue_mpa.status} ({self.fatigue_mpa.conditions})."
                       if self.fatigue_mpa else ""))
         return out
+
+    def limitations(self) -> list[str]:
+        """What the plywood approximation assumes and leaves out. Empty for other materials."""
+        if not self.is_plywood:
+            return []
+        shear = ("Shear: the beam model leaves out shear deflection, so short, wide flexures move "
+                 "more easily than calculated.")
+        if self.panel_shear_mpa:
+            g, e = self.panel_shear_mpa.value, self.E_mpa.value
+            shear += (f" The panel shear modulus of this stock is {g:g} MPa, so E/G is "
+                      f"{e / g:.0f}. An isotropic material has E/G between 2 and 3.")
+        return [
+            "Face grain: every flexure is assumed to run along the face grain of the sheet.",
+            shear,
+            "Out of plane: bending out of the sheet and twist are not covered. Their stiffness "
+            "depends on the ply layup.",
+            f"Stock: the values are for {self.plies}-ply sheet, {self.thickness_text} thick. They "
+            "are not scaled to another thickness or ply count.",
+        ]
 
     def definition(self) -> dict[str, Any]:
         """The JSON definition that a composition stores."""
@@ -132,12 +195,14 @@ class UserMaterial(_Record):
             "properties": {
                 key: (p.model_dump() if (p := getattr(self, key))
                       else {"value": None, "status": "unknown"})
-                for key in PROPERTIES
+                for key in (*PROPERTIES, *(["panel_shear_mpa"] if self.is_plywood else []))
             },
             "stress_limit_mpa": self.strength_mpa,
             "stress_limit_basis": self.strength_basis,
             "unavailable": self.unavailable(),
-            "model_note": ISOTROPIC_NOTE,
+            "model_note": PLYWOOD_NOTE if self.is_plywood else ISOTROPIC_NOTE,
+            **({"experimental": True, "plies": self.plies, "sheet_plies": self.sheet_plies,
+                "limitations": self.limitations()} if self.is_plywood else {}),
         }
 
 
@@ -207,7 +272,7 @@ def load_definitions(definitions: Any, modules) -> None:
 
 
 __all__ = [
-    "ID_PREFIX", "ISOTROPIC_NOTE", "PROPERTIES", "UserMaterial", "UserProperty",
+    "ID_PREFIX", "ISOTROPIC_NOTE", "PLYWOOD_NOTE", "PROPERTIES", "UserMaterial", "UserProperty",
     "find_user_material", "is_user_id", "load_definitions", "used_ids", "used_materials",
     "user_material",
 ]
