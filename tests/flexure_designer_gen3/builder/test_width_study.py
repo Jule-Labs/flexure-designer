@@ -1,0 +1,83 @@
+"""Simulation regressions for common bias and independent feature offsets."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from flexure_designer_gen3.builder.studio import Selection, restore
+from flexure_designer_gen3.builder.width_study import WidthPlan, study
+
+from .test_coupler_width import FOLDED_15
+
+
+@pytest.fixture
+def guide():
+    path = Path(__file__).resolve().parents[3] / "examples/guide-6061-laser.flexure.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    return Selection(spec=saved["spec"], **saved["size"])
+
+
+def test_nominal_matches_studio_and_opposite_offsets(guide):
+    checks = {r["key"]: r["value"] for r in restore(guide)["candidates"][0]["checks"]}
+    (nominal,) = study(guide, WidthPlan())["cases"]
+    assert nominal["force_n"] == pytest.approx(checks["force"])
+    assert nominal["peak_stress_mpa"] == pytest.approx(checks["stress"])
+    assert nominal["signed_input_output_ratio"] == pytest.approx(checks["ratio"])
+    report = study(guide, WidthPlan(variation_mm=0.05))
+    base, low, high, first = report["cases"][:4]
+    assert base == nominal
+    assert low["force_n"] < nominal["force_n"] < high["force_n"]
+    assert low["process_limits_passed"] is False
+    assert low["geometry_passed"] is True
+    assert first["widths_mm"]["bB"] == guide.thickness
+    assert first["widths_mm"]["bA"] == pytest.approx(0.55)
+    assert report["failed_solves"] == 0
+    assert report["observed_ranges"]["force_n"] == [low["force_n"], high["force_n"]]
+
+
+def test_locked_coupler_and_replay():
+    selection = Selection(spec={**FOLDED_15, "coupler_mm": 0.8}, depth=3, thickness=0.5, arm=8)
+    plan = WidthPlan(bias_mm=0.02, variation_mm=0.01, distribution="uniform", samples=2, seed=7)
+    saved = json.loads(json.dumps(study(selection, plan), allow_nan=False))
+    base, bias, sample, _ = saved["cases"]
+    assert base["widths_mm"]["coupler"] == selection.coupler_width == 0.8
+    assert bias["widths_mm"]["coupler"] == pytest.approx(0.82)
+    assert sample["widths_mm"]["coupler"] == pytest.approx(0.82 + sample["offsets_mm"]["coupler"])
+    assert bias["force_n"] > base["force_n"]
+    replay = study(Selection.model_validate(saved["selection"]), WidthPlan(**saved["plan"]))
+    assert [r["widths_mm"] for r in replay["cases"]] == [r["widths_mm"] for r in saved["cases"]]
+    assert [r["force_n"] for r in replay["cases"]] == pytest.approx(
+        [r["force_n"] for r in saved["cases"]]
+    )
+
+
+def test_clearance_loss_is_distinct_from_failed_solve(guide):
+    nominal, wide = study(guide, WidthPlan(bias_mm=2.5))["cases"]
+    assert nominal["motion_clearance"] is True
+    assert wide["motion_clearance"] is False
+    assert wide["force_n"] is not None
+    assert any(f["check_id"] == "motion_clearance" for f in wide["failures"])
+    invalid = study(guide, WidthPlan(bias_mm=-guide.thickness))
+    assert invalid["failed_solves"] == 1
+    failed = invalid["cases"][1]
+    assert failed["solve_error"] and failed["force_n"] is failed["motion_clearance"] is None
+
+
+def test_solver_failure_does_not_discard_later_cases(guide, monkeypatch):
+    from flexure_designer_gen3.builder import width_study
+
+    original = width_study.audit_composition
+
+    def fail_one(comp, **kwargs):
+        if comp.modules[0].parameters["thickness_mm"] < 0.6:
+            raise ValueError("Simulated solver failure")
+        return original(comp, **kwargs)
+
+    monkeypatch.setattr(width_study, "audit_composition", fail_one)
+    report = study(guide, WidthPlan(variation_mm=0.01, distribution="uniform", samples=2, seed=3))
+    nominal, failed, later = report["cases"]
+    assert report["failed_solves"] == 1
+    assert failed["solve_error"] == "Simulated solver failure"
+    assert later["force_n"] is not None
+    assert report["observed_ranges"]["force_n"] == sorted([nominal["force_n"], later["force_n"]])
