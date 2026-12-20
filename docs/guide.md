@@ -379,6 +379,25 @@ The guide and its Model limits are also available as the resources `flexure://do
 - A validation through `design_id` stays with the geometry it checked, as in the builder. A new name or group keeps it current. Any change of position, rotation, parameters, anchors or connections makes it historical: `builder_validation.verified` becomes false until `validate_freeform` runs again. Pass `revision` to refuse an edit when the design changed since you read it.
 - Designs live in the MCP server process. Add or change anchors through the composition given to `freeform_new`.
 
+### Ask an assistant to propose a guide
+
+Start the loop yourself in a client connected to the local MCP server. Here is a reusable prompt. Change the budget, widths and limits before starting.
+
+> Use the Flexure Designer MCP tools to explore up to three independent copies of parallel_guide. Keep the anchors, material, depth and right_blade fixed. For each freeform_new result, pass its revision to freeform_update_module and change only left_blade thickness_mm. Try 0.70, 0.45 and 0.40 mm in that order. Validate each design_id with wire_edm and read it back with freeform_get. Reject stale or incomplete evidence. At +0.10 mm X input require same-direction X output, 1:1 travel within 5%, at most 5 N input force and 150 MPa peak stress. Rank eligible designs by lowest input force. Report each ID, revision, evidence type and rejection reason. If a target is missing from the tool results, mark it unresolved. If the brief changes, start a new comparison. Stop at the budget. Do not claim a verified export or operate machinery.
+
+#### Replay locally without an AI service
+
+From the repository root, run the example with the MCP extra. It uses an in-process MCP client for edits and validation, then the local Freeform linear beam model to evaluate the brief. The script runs only when invoked.
+
+```sh
+uv run --extra mcp python -m flexure_designer_gen3.proposal_loop guide-run --budget 3 --max-force 5
+uv run --extra mcp python -m flexure_designer_gen3.proposal_loop tighter-run --budget 3 --max-force 3
+```
+
+Each run needs a new directory. The budget counts alternatives from the fixed three-width list. Inspect `comparison.json` for the brief, locks, estimates and failed limits. At 5 N, the 0.70 mm proposal exceeds both force and stress limits. The 0.45 and 0.40 mm alternatives predict 3.83 and 3.35 N respectively. At 3 N all three fail and only the report is written.
+
+In **Project → Open project**, load `guide-run/selected.flexure.json`. Inspect the named ports and open **Tune flexures** to see the right blade locked at its original 0.50 mm. The project carries editable geometry and targets. Opening it triggers fresh builder checks. The stock example can trigger a frame fallback because its envelope is too small for the default frame margin. Inspect the realized outline before using the design. The ranking supplies no plate verification, physical evidence or fabrication approval.
+
 ## Model limits
 
 - A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth, the internal lever split and a reducer's coupler width. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.
