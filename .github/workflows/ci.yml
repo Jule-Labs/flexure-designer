@@ -39,6 +39,7 @@ jobs:
             tests/flexure_designer_gen3/test_size_limits.py \
             tests/flexure_designer_gen3/test_page_policy.py \
             tests/flexure_designer_gen3/test_mcp_server.py \
+            tests/flexure_designer_gen3/test_mcp_freeform_edit.py \
             tests/test_workflow_pins.py
       - run: node --test scripts/ui_smoke/indexer_measure_test.js scripts/ui_smoke/gain_direction_test.js scripts/ui_smoke/force_curve_test.js scripts/ui_smoke/user_material_test.js scripts/ui_smoke/indexer_check_message_test.js scripts/ui_smoke/process_limits_test.js scripts/ui_smoke/imported_ids_test.js
       - name: Build and verify the installed wheel
