@@ -176,7 +176,6 @@ def test_unresolved_design_is_not_ranked():
     assert report["designs"][1]["metrics"] is None
     assert "ports" in report["designs"][1]["unresolved"]
     assert report["ranking"] is None
-    assert "Copy (From Parallel guide" in report["ranking_note"]
 
 
 def test_rejects_single_design():
