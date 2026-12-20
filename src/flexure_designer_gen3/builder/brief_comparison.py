@@ -80,6 +80,8 @@ def signature(design, comp):
             "depth_mm": sorted({_round(p[depth]) for p in modules if depth in p}),
             "process": design.process,
         },
+        # Ground type and bolt geometry (#83) are part of the mount: two designs that differ
+        # only in how a mount is held are flagged, not ranked.
         "mounts": sorted(
             (
                 {
@@ -87,6 +89,21 @@ def signature(design, comp):
                     "x_mm": _round(a.x_mm),
                     "y_mm": _round(a.y_mm),
                     "pinned": sorted(a.pin_dofs),
+                    "ground": a.ground,
+                    "bolt_holes": sorted(
+                        (
+                            {
+                                "id": h.id,
+                                "x_mm": _round(h.x_mm),
+                                "y_mm": _round(h.y_mm),
+                                "diameter_mm": _round(h.diameter_mm),
+                            }
+                            for h in a.bolt_holes
+                        ),
+                        key=lambda h: h["id"],
+                    ),
+                    "bolt_head_diameter_mm": _round(a.bolt_head_diameter_mm),
+                    "bolt_edge_mm": _round(a.bolt_edge_mm),
                 }
                 for a in comp.anchors
                 if a.role == "mount"
@@ -152,6 +169,11 @@ def _evaluate(brief, comp):
     return metrics
 
 
+def _name(index, row):
+    """A row's label with its revision, or its position if it has none."""
+    return f"{row['label']} ({row['revision'] or f'row {index + 1}'})"
+
+
 def compare(req):
     brief = req.brief
     rows = []
@@ -182,13 +204,16 @@ def compare(req):
             row["evidence"].update(direction=metrics["direction"], failed=metrics["failed"])
         rows.append(row)
 
+    # Labels are editable display names and may repeat, so rows are identified by their
+    # position in the request ("row", from 0) and named with their revision.
     first = rows[0]["signature"]
     flags = []
-    for row in rows[1:]:
+    for index, row in enumerate(rows[1:], start=1):
         for difference in _differences(first, row["signature"]):
-            flags.append({"design": row["label"], **difference})
-    unresolved = [row["label"] for row in rows if row["metrics"] is None]
+            flags.append({"design": row["label"], "row": index, **difference})
+    unresolved = [_name(i, row) for i, row in enumerate(rows) if row["metrics"] is None]
     key = OBJECTIVES[req.objective]
+    order = None
     if flags:
         ranking, reason = (
             None,
@@ -213,6 +238,7 @@ def compare(req):
         "designs": rows,
         "flags": flags,
         "ranking": ranking,
+        "ranking_rows": order,
         "ranking_note": reason,
         "notes": [
             f"{MODEL}s at the brief's {brief.stroke:g} mm input stroke. "

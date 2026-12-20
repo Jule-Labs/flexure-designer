@@ -502,26 +502,30 @@
   function showAgainst(result) {
     const box = againstReport;
     box.replaceChildren(make("p", "Brief · " + briefText(result.brief)));
+    // Labels may repeat, so every design is named by its column, label and revision,
+    // and the ranking is read from row positions, not from labels.
+    const rows = result.designs;
+    const name = i => (i + 1) + ". " + rows[i].label + " (" + (rows[i].revision || "no revision") + ")";
     if (result.flags.length) {
       box.append(make("strong", "Differences before ranking"));
       const list = make("ul");
       for (const flag of result.flags) {
-        list.append(make("li", flag.design + " · " + flag.category + " · " + flag.field + ": " +
+        list.append(make("li", name(flag.row) + " · " + flag.category + " · " + flag.field + ": " +
           JSON.stringify(flag.value) + " (brief design " + JSON.stringify(flag.reference) + ")"));
       }
       box.append(list);
     }
-    box.append(make("strong", result.ranking ? "Ranking · " + result.ranking.join(" > ") : result.ranking_note));
-    if (result.ranking) box.append(make("p", result.ranking_note));
+    const ranked = result.ranking_rows;
+    box.append(make("strong", ranked ? "Ranking · " + ranked.map(name).join(" > ") : result.ranking_note));
+    if (ranked) box.append(make("p", result.ranking_note));
     const table = make("table");
     table.className = "project-against-table";
     const row = (tag, title, cells) => {
       const tr = table.insertRow();
       tr.append(make(tag, title), ...cells.map(text => make(tag, text)));
     };
-    const rows = result.designs;
     const m = (r, key, scale = 1) => r.metrics ? format(scale * r.metrics[key]) : "—";
-    row("th", "Measure", rows.map(r => r.label));
+    row("th", "Measure", rows.map((r, i) => (i + 1) + ". " + r.label));
     row("td", "Revision", rows.map(r => r.revision || "—"));
     row("td", "Input stroke (mm)", rows.map(r => m(r, "stroke_mm")));
     row("td", "Signed output (mm)", rows.map(r => m(r, "output_mm")));

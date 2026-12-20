@@ -64,6 +64,7 @@ def test_guide_and_edited_copy():
         assert m["footprint_w_mm"] > 0 and m["footprint_h_mm"] > 0
         assert m["footprint_mm2"] == pytest.approx(m["footprint_w_mm"] * m["footprint_h_mm"])
     assert report["ranking"] == ["Copy", "Parallel guide"]
+    assert report["ranking_rows"] == [1, 0]
     for row, item in zip(report["designs"], items, strict=True):
         assert row["brief"] == BeamBrief(**item["brief"]).model_dump()
         assert row["revision"] == item["revision"]
@@ -71,6 +72,29 @@ def test_guide_and_edited_copy():
         assert row["evidence"]["verification"].startswith("Unverified")
         assert row["load_direction"]["required"] == "same"
         assert row["recheck"] == []
+
+
+@pytest.mark.parametrize("winner", [0, 1])
+def test_duplicate_labels_rank_by_row(winner):
+    """Two designs with the same display label: the ranking names the row that won."""
+    brief, items = designs()
+    items[1]["label"] = items[0]["label"]
+    if winner == 0:
+        # Swap so the thinner-blade copy (lower force) is the first row.
+        items[0]["composition"], items[1]["composition"] = (
+            items[1]["composition"], items[0]["composition"])
+        items[0]["revision"], items[1]["revision"] = items[1]["revision"], items[0]["revision"]
+    report = run({"brief": brief, "designs": items})
+    assert report["flags"] == []
+    assert report["ranking"] == ["Parallel guide", "Parallel guide"]
+    assert report["ranking_rows"] == [winner, 1 - winner]
+    rows = report["designs"]
+    won, lost = rows[winner], rows[1 - winner]
+    assert won["metrics"]["force"] < lost["metrics"]["force"]
+    assert won["revision"] == "From Parallel guide · bA, bB 0.5 mm"
+    assert lost["revision"] == "Original"
+    # Reopening the same request gives the same rows.
+    assert run(json.loads(json.dumps({"brief": brief, "designs": items}))) == report
 
 
 def test_two_guide_layouts():
@@ -102,6 +126,16 @@ def test_reproducible_after_save_and_reopen():
         (lambda c, i: blade(c, "bA")["parameters"].update(material="Ti6Al4V"), "stock"),
         (lambda c, i: i.update(process="wire_edm"), "stock"),
         (lambda c, i: c["anchors"][0].update(x_mm=101.0), "mounts"),
+        # Bolted mounts (#83): ground type and bolt geometry are part of the mount.
+        (lambda c, i: c["anchors"][0].update(ground="bolted"), "mounts"),
+        (
+            lambda c, i: c["anchors"][0].update(
+                ground="bolted",
+                bolt_holes=[{"id": "h1", "x_mm": c["anchors"][0]["x_mm"],
+                             "y_mm": c["anchors"][0]["y_mm"], "diameter_mm": 3.2}],
+            ),
+            "mounts",
+        ),
         (lambda c, i: c["anchors"][2].update(x_mm=71.0), "load"),
         (lambda c, i: c["anchors"][3].update(motion_axis="x"), "axes"),
     ],
@@ -111,8 +145,9 @@ def test_flags_before_ranking(edit, category):
     edit(items[1]["composition"], items[1])
     report = run({"brief": brief, "designs": items})
     assert category in {f["category"] for f in report["flags"]}
-    assert all(f["design"] == "Copy" for f in report["flags"])
+    assert all(f["design"] == "Copy" and f["row"] == 1 for f in report["flags"])
     assert report["ranking"] is None
+    assert report["ranking_rows"] is None
     assert category in report["ranking_note"]
 
 
@@ -141,6 +176,7 @@ def test_unresolved_design_is_not_ranked():
     assert report["designs"][1]["metrics"] is None
     assert "ports" in report["designs"][1]["unresolved"]
     assert report["ranking"] is None
+    assert "Copy (From Parallel guide" in report["ranking_note"]
 
 
 def test_rejects_single_design():
