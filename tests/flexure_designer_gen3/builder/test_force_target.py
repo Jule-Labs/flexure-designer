@@ -220,3 +220,9 @@ def test_stroke_claim_must_match_last_sample_even_after_full_target_coverage():
     assert score["covered_mm"] == [0, 0.9]
     assert not score["eligible"]
     assert any("stroke" in reason for reason in score["unmet"])
+
+
+@pytest.mark.parametrize("stroke", [True, None, "1", 0, -1, float("inf"), float("nan")])
+def test_invalid_declared_stroke_cannot_confirm_completion(stroke):
+    trace = make_trace(points((0, 1), (1, 3)), stroke_mm=stroke)
+    assert not score_trace(make_target(interval_mm=(0, 1)), trace)["eligible"]
