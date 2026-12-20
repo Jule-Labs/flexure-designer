@@ -9,8 +9,9 @@ The pieces, from the bottom up:
 
 * A **profile** is anything with ``length_mm`` and ``thickness_at(s_mm)`` (``s`` measured along the
   axis from the start, ``0 <= s <= length_mm``). ``UniformProfile``, ``CircularNotchProfile`` and
-  ``ProfileChain`` (profiles laid end to end) are provided; a linear taper (#51) only needs another
-  two-method class.
+  ``ProfileChain`` (profiles laid end to end) are provided alongside the linear taper (#51).
+* ``LinearTaperProfile`` is a straight, linearly tapered blade, defined by its length and endpoint
+  thicknesses. Its outline is available as four corners centered on the local x axis.
 * ``stepped_segments(profile, n_segments)`` places the segment boundaries. Segments are packed where the
   thickness changes fast relative to itself and where the section is thin: the boundaries equidistribute
   the density ``0.4 |d ln t/ds| / V + 0.4 (1/t) / T + 0.2 / L`` (``V`` = total variation of ``ln t``,
@@ -78,6 +79,38 @@ class UniformProfile:
 
     def thickness_at(self, s_mm: float) -> float:
         return float(self.thickness)
+
+
+@dataclass(frozen=True)
+class LinearTaperProfile:
+    """Straight blade with thickness changing linearly between its two ends."""
+
+    length_mm: float
+    thickness_start_mm: float
+    thickness_end_mm: float
+
+    def __post_init__(self) -> None:
+        values = (self.length_mm, self.thickness_start_mm, self.thickness_end_mm)
+        if not all(math.isfinite(value) and value > 0 for value in values):
+            raise ValueError("Taper length and endpoint thicknesses must be finite and positive")
+
+    @property
+    def min_thickness_mm(self) -> float:
+        """Exact minimum at an endpoint, which midpoint sampling would miss."""
+        return min(self.thickness_start_mm, self.thickness_end_mm)
+
+    def thickness_at(self, s_mm: float) -> float:
+        if self.thickness_start_mm == self.thickness_end_mm:
+            return self.thickness_start_mm
+        fraction = s_mm / self.length_mm
+        return (1 - fraction) * self.thickness_start_mm + fraction * self.thickness_end_mm
+
+    @property
+    def outline_mm(self) -> tuple[tuple[float, float], ...]:
+        """Counterclockwise corners in the local frame with the start at x = 0."""
+        start = self.thickness_start_mm / 2
+        end = self.thickness_end_mm / 2
+        return ((0.0, -start), (self.length_mm, -end), (self.length_mm, end), (0.0, start))
 
 
 @dataclass(frozen=True)

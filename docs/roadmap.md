@@ -47,3 +47,5 @@ Extend [MCP support](https://github.com/Jule-Labs/flexure-designer/issues/63) so
 **[Workshop · Physical validation](https://github.com/Jule-Labs/flexure-designer/milestone/5)** — Pair the [width coupon](https://github.com/Jule-Labs/flexure-designer/issues/10) with the [aluminum guide study](experiments/2026-12-17-guide-stock.md). [#78](https://github.com/Jule-Labs/flexure-designer/issues/78) compares original predictions, as-built simulations and measured traces. We can test data handling now. Physical validation requires documented measurements for the stated specimen and range.
 
 **[Research · Mechanics and model extensions](https://github.com/Jule-Labs/flexure-designer/milestone/6)** — Investigate variable-section beams, curved elements, contact and out-of-plane motion. Start with a reproducible reference and an explicit tolerance. Bring a capability into a release milestone once its supported range and limitations are understood.
+
+See the [linear taper study](experiments/2026-12-20-linear-taper.md) for cantilever and fixed-guided reference cases.
