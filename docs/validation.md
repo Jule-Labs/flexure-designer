@@ -39,3 +39,7 @@ The [force-curve tests](../tests/flexure_designer_gen3/builder/test_force_curve.
 The [second-state tests](../tests/flexure_designer_gen3/builder/test_bistable_second_state.py) compare the stability that `verify_bistable` reports with the curvature of the strain energy, which the test computes from the element deformations without the solver's tangent. On the plywood switch both are positive (stable). On the toggle with a free apex both are negative (unstable). This is numerical evidence for the in-plane beam model only.
 
 For a physical comparison, retain the input design and predicted trace, document the as-built dimensions and fixture, and import measurements using the exported CSV template. Record departures from the model even when the design meets the target.
+
+## Curved blades
+
+The [circular blade study](experiments/2026-12-20-circular-arc.md) checks small-displacement compliance against a continuous arc under a transverse tip load.
