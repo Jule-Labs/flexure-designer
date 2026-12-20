@@ -778,6 +778,7 @@
 
   /* ---- Plate-FEA ratio vs beam ratio (on demand) ---- */
   .vcard-plate { margin-top: 8px; padding: 8px 10px; border-top: 1px solid var(--border-subtle); }
+  #fcurve-section .vcard-plate-head { flex-wrap: wrap; }
   .vcard-plate-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .vcard-plate-title { font-size: var(--text-sm); color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
   .vcard-plate-btn { font-size: var(--text-sm); background: none; border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 2px 8px; cursor: pointer; color: var(--text-secondary); }
@@ -3143,6 +3144,7 @@
 <script src="/static/force-pivot.js"></script>
 <script src="/static/force-design.js"></script>
 <script src="/static/freeform-project.js"></script>
+<script src="/static/curve-crossings.js"></script>
 <script src="/static/freeform-material.js"></script>
 <script src="/static/piezo-slider.js"></script>
 <script>
@@ -8712,20 +8714,28 @@ function _fcurveEligible() {
   return !!(c && c.modules && c.modules.length && (c.anchors || []).some(a => a.role === "input"));
 }
 // Inline SVG line plot of force (N) against input displacement (mm). Pure: points in, markup out.
-function _fcurveSvg(points) {
+function _fcurveSvg(points, reference = null, cursor = null, hits = []) {
   if (!Array.isArray(points) || points.length < 2) return "";
   const W = 280, H = 140, L = 44, R = 8, T = 8, B = 26;
-  const xs = points.map(p => p.input_mm), ys = points.map(p => p.force_n);
+  const all = reference ? points.concat(reference) : points;
+  const xs = all.map(p => p.input_mm), ys = all.map(p => p.force_n);
   const x0 = Math.min(0, ...xs), x1 = Math.max(...xs);
   const y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
   const sx = v => L + (x1 > x0 ? (v - x0) / (x1 - x0) : 0) * (W - L - R);
   const sy = v => T + (y1 > y0 ? (y1 - v) / (y1 - y0) : 0.5) * (H - T - B);
   const fmt = v => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(1) : v.toPrecision(2));
-  const pts = points.map(p => `${sx(p.input_mm).toFixed(1)},${sy(p.force_n).toFixed(1)}`).join(" ");
+  const coords = path => path.map(p => `${sx(p.input_mm).toFixed(1)},${sy(p.force_n).toFixed(1)}`).join(" ");
   let s = `<svg class="fc-plot" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="force against input displacement">`;
   s += `<line x1="${L}" y1="${sy(0).toFixed(1)}" x2="${W - R}" y2="${sy(0).toFixed(1)}" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>`;
   s += `<line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>`;
-  s += `<polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
+  s += `<polyline points="${coords(points)}" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
+  if (reference) {
+    s += `<polyline points="${coords(reference)}" fill="none" stroke="var(--accent)" stroke-dasharray="4 3" stroke-width="1.6"/>`;
+    s += `<line x1="${sx(cursor)}" x2="${sx(cursor)}" y1="${T}" y2="${H-B}" stroke="currentColor" opacity=".5"/>`;
+    hits.forEach((row, i) => {
+      for (const p of row) s += `<circle cx="${sx(cursor)}" cy="${sy(p.force_n)}" r="3" fill="${i ? 'var(--accent)' : 'currentColor'}"/>`;
+    });
+  }
   s += `<text x="${L - 4}" y="${T + 8}" text-anchor="end" font-size="9">${fmt(y1)}</text>`;
   s += `<text x="${L - 4}" y="${H - B}" text-anchor="end" font-size="9">${fmt(y0)}</text>`;
   s += `<text x="${L}" y="${H - B + 12}" font-size="9">${fmt(x0)}</text>`;
@@ -8742,6 +8752,74 @@ function _fcurveCsv(res) {
   }
   return rows.join("\n") + "\n";
 }
+// The solver returns scalar output travel, not deformed geometry at each step.
+let _fcPinned = null;
+function _fcPin() {
+  if (_fcurve.status !== "done" || !_fcurve.res?.ok || _fcurve.key !== _plateKey()) return;
+  _fcPinned = _fcurve.res;
+  _refreshForceCurveSection();
+}
+function _fcSummary(name, r) {
+  const end = r.reached_stroke ? "stroke reached" : "stopped · " + r.ended.replaceAll("_", " ");
+  const drive = (r.direction === -1 ? "−" : "+") + r.input_axis;
+  const step = r.step_check?.status || "unavailable";
+  return '<div class="vcard-plate-diff">' + _escHtml(
+    name + " · " + r.input_anchor_id + " " + drive + " · " + end + " · step check " + step
+  ) + '</div>';
+}
+function _fcComparison(r) {
+  const ref = _fcPinned;
+  if (!ref) return _fcurveSvg(r.points);
+  const summary = _fcSummary("Current", r) + _fcSummary("Pinned", ref);
+  if (ref === r) return _fcurveSvg(r.points) + _fcSummary("Pinned", ref) +
+    '<div class="vcard-plate-hint">Edit the design or change the step count, then re-trace to compare.</div>';
+  if (["input_anchor_id", "input_axis", "direction"].some(k => r[k] !== ref[k])) {
+    return _fcurveSvg(r.points) + summary +
+      '<div class="vcard-plate-diff pl-warn">Comparison needs the same input anchor, axis and direction.</div>';
+  }
+  const xs = [...r.points, ...ref.points].map(p => p.input_mm);
+  const min = Math.min(...xs), max = Math.max(...xs);
+  const x = (min + max) / 2;
+  return summary + '<div class="vcard-plate-hint">Solid · current &nbsp; Dashed · pinned</div>' +
+    '<div id="fc-inspect">' + _fcInspect(r, ref, x) + '</div>' +
+    '<label>Shared input (mm) <input type="range" style="width:100%" min="' + min +
+    '" max="' + max + '" value="' + x + '" step="any" oninput="_fcSlide(this)"></label>' +
+    '<div class="vcard-plate-hint">Interpolated in trace order. A zero crossing alone cannot establish stability.</div>';
+}
+function _fcSlide(slider) {
+  document.getElementById("fc-inspect").innerHTML =
+    _fcInspect(_fcurve.res, _fcPinned, slider.valueAsNumber);
+}
+function _fcInspect(r, ref, x) {
+  const traces = [r, ref];
+  const hits = traces.map(t => curveCrossings(t.points, x));
+  let h = _fcurveSvg(r.points, ref.points, x, hits);
+  const fmt = v => Number.isFinite(v) ? Number(v.toPrecision(5)) : "—";
+  h += '<div class="vcard-plate-diff">Input ' + fmt(x) + ' mm</div>';
+  const positions = traces.flatMap(t => t.points.map(p => p.output_mm)).filter(Number.isFinite);
+  const low = Math.min(0, ...positions), high = Math.max(0, ...positions);
+  const pos = v => high === low ? 140 : 8 + 264 * (v - low) / (high - low);
+  for (const [i, t] of traces.entries()) {
+    const name = i ? "Pinned" : "Current";
+    h += '<div class="vcard-plate-diff">' + name + ' · output ' + _escHtml(t.output_axis);
+    if (!hits[i].length) h += ' · outside trace';
+    for (const [j, p] of hits[i].entries()) {
+      h += '<br>' + (hits[i].length > 1 ? '#' + (j + 1) + ' · ' : '') +
+        fmt(p.force_n) + ' N · ' + fmt(p.output_mm) + ' mm';
+    }
+    h += '</div>';
+    if (positions.length) {
+      h += '<svg width="100%" viewBox="0 0 280 14" aria-hidden="true">' +
+        '<path d="M8 7H272 M' + pos(0) + ' 2v10" stroke="currentColor" opacity=".35"/>';
+      for (const p of hits[i]) if (Number.isFinite(p.output_mm)) {
+        h += '<circle cx="' + pos(p.output_mm) + '" cy="7" r="4" fill="' +
+          (i ? 'var(--accent)' : 'currentColor') + '"/>';
+      }
+      h += '</svg>';
+    }
+  }
+  return h;
+}
 function _fcurveSectionHtml() {
   if (!_fcurveEligible()) return "";
   const busy = _fcurve.status === "busy";
@@ -8756,6 +8834,7 @@ function _fcurveSectionHtml() {
   for (const n of [40, 80, 160]) h += `<option value="${n}"${_fcurve.nPoints === n ? " selected" : ""}>${n} pts</option>`;
   h += `</select>`;
   h += `<button type="button" class="vcard-plate-btn" id="fcurve-btn" ${busy ? "disabled" : ""} onclick="runForceCurve()">${btnLabel}</button></div>`;
+  if (_fcPinned) h += `<button type="button" class="vcard-plate-btn" onclick="_fcPinned = null; _refreshForceCurveSection()">Clear pinned trace</button>`;
   if (_fcurve.status === "idle") {
     h += `<div class="vcard-plate-hint">Input force against input displacement up to the declared stroke, beam model with the audit's mounts and material. Follows the path past a force maximum.</div>`;
   } else if (busy) {
@@ -8767,9 +8846,10 @@ function _fcurveSectionHtml() {
     } else if (!r.ok) {
       h += `<div class="vcard-plate-fail">no curve: ${_escHtml(r.reason || "unknown")}</div>`;
     } else {
-      h += _fcurveSvg(r.points);
+      h += stale ? _fcurveSvg(r.points) : _fcComparison(r);
+      if (!stale && _fcPinned !== r) h += `<button type="button" class="vcard-plate-btn" onclick="_fcPin()">${_fcPinned ? "Replace pinned trace" : "Pin trace"}</button>`;
       const sc = r.step_check || {};
-      h += `<div class="vcard-plate-diff">peak ${_plateFmt(r.peak_force_n)} N · min ${_plateFmt(r.min_force_n)} N · ${r.reached_stroke ? "reached " + r.stroke_mm + " mm" : "stopped early (" + r.ended + ")"}</div>`;
+      h += `<div class="vcard-plate-diff">peak ${_plateFmt(r.peak_force_n)} N · min ${_plateFmt(r.min_force_n)} N · ${r.reached_stroke ? "reached " + r.stroke_mm + " mm" : "stopped early (" + _escHtml(r.ended.replaceAll("_", " ")) + ")"}</div>`;
       if (sc.status === "inconclusive") h += `<div class="vcard-plate-diff pl-warn">△ step check inconclusive: the peak is not verified</div>`;
       else if (sc.ok === false) h += `<div class="vcard-plate-diff pl-warn">△ step check: halving the step changes the peak by ${(100 * sc.relative_difference).toFixed(1)} %</div>`;
       for (const n of r.notes || []) h += `<div class="vcard-plate-hint">${_escHtml(n)}</div>`;
