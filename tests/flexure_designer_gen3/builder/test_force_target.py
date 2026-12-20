@@ -209,3 +209,14 @@ def test_nonfinite_tolerance_is_rejected(invalid):
     with pytest.raises(ValidationError):
         make_target([{"input_mm": 0, "force_n": 1, "tolerance_n": invalid},
                      {"input_mm": 2, "force_n": 5, "tolerance_n": 0}])
+
+
+def test_stroke_claim_must_match_last_sample_even_after_full_target_coverage():
+    target = make_target(interval_mm=(0, 0.9))
+    trace = make_trace(points((0, 1), (0.996025, 2.99205), (1, 3)), stroke_mm=1)
+    assert score_trace(target, trace)["eligible"]
+    trace["points"].pop()
+    score = score_trace(target, trace)
+    assert score["covered_mm"] == [0, 0.9]
+    assert not score["eligible"]
+    assert any("stroke" in reason for reason in score["unmet"])

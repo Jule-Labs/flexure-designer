@@ -99,6 +99,16 @@ def score_trace(target: ForceTarget, trace: dict) -> dict:
         unmet.append("Trace needs finite input_mm and force_n values")
         return report
 
+    if "stroke_mm" in trace:
+        stroke = trace["stroke_mm"]
+        if (
+            type(stroke) not in (int, float)
+            or not 0 < stroke < float("inf")
+            or not samples
+            or not np.isclose(samples[-1][0], float(stroke), rtol=1e-9, atol=0)
+        ):
+            unmet.append("Final sample does not confirm the declared stroke")
+
     branches = list(_branches(samples))
     report["branches_mm"] = [[b[0][0], b[-1][0]] for b in branches]
     if len(branches) > 1 and target.branch is None:
