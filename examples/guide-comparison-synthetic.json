@@ -1,0 +1,42 @@
+{
+  "specimen_id": "SYNTHETIC-01",
+  "fixture_id": "synthetic-clamp",
+  "brief_sha256": "fcdc20ac5b694c56c00b5fa5dd3cfb0cd4d82b588088844607b99c34dae31296",
+  "synthetic": true,
+  "stock": "6061-T6 aluminum sheet, 3 mm (synthetic example)",
+  "process": "laser",
+  "resolution_mm": 0.001,
+  "resolution_n": 0.001,
+  "displacement_unit": "mm",
+  "force_unit": "N",
+  "original": {
+    "fixture_id": "synthetic-clamp",
+    "brief_sha256": "fcdc20ac5b694c56c00b5fa5dd3cfb0cd4d82b588088844607b99c34dae31296",
+    "blade_width_mm": 0.6,
+    "input_mm": [
+      0,
+      0.5,
+      1.0
+    ],
+    "force_n": [
+      0,
+      0.5,
+      1.0
+    ]
+  },
+  "as_built": {
+    "fixture_id": "synthetic-clamp",
+    "brief_sha256": "fcdc20ac5b694c56c00b5fa5dd3cfb0cd4d82b588088844607b99c34dae31296",
+    "blade_width_mm": 0.62,
+    "input_mm": [
+      0,
+      0.5,
+      1.0
+    ],
+    "force_n": [
+      0,
+      0.55,
+      1.1
+    ]
+  }
+}
