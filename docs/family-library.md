@@ -4,6 +4,8 @@
 
 In **Library**, open **Parallel guide** in Freeform. Under **Project**, lock any critical blade widths, open **Compare guide families** and choose the objective. The comparison also works on compatible 1:1 guides transferred from Point design. Use **Open copy** to keep a proposal alongside its parent. Closing the panel discards the shortlist.
 
+To resume from an earlier guide, open it in **Project** and expand **Compare guide families**. Under **Branch with additional locks**, check one or more blade widths and select **Create branch**. Checked, disabled blades are inherited locks. The copy keeps the guide’s geometry and brief. Its parent retains its original locks. Save the project to keep both designs. On the branch, reopen **Compare guide families** and run **Compare guides** to search with the combined locks.
+
 Both generators preserve the two mounts and the drive and readout coordinates. They support X or Y travel, mirrored layouts, spring steel or 6061-T6 and one fixed sheet depth from the selected design. The mounts must align along the travel axis and the moving ports must lie on their perpendicular bisector. Custom frame holes are currently excluded.
 
 | Family | Layout | Adjustable dimensions |

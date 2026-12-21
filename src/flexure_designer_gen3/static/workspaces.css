@@ -680,6 +680,6 @@ html:has(#start-guide[open]) { overflow: hidden; }
 #project-search input { width: 88px; }
 #project-options td, #project-options th { overflow-wrap: anywhere; }
 #project-options .project-row span { flex: 1 1 240px; }
-#project-search input[type=checkbox] { width: auto; vertical-align: middle; }
+#project-branch-blades input, #project-search input[type=checkbox] { width: auto; vertical-align: middle; }
 #project-options svg { width: 120px; height: 72px; background: var(--workspace-wash); border-radius: 6px; fill: var(--workspace-active); stroke: var(--workspace-active); stroke-width: 0.6; }
 #project-options .project-row { align-items: center; }
