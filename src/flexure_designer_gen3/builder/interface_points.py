@@ -610,7 +610,7 @@ def search(req: PointBrief) -> dict:
             rejects[str(exc)] += 1
             continue
         layouts += 1
-        sizes = tuple(_coarse_sizes(layout, req.ratio))
+        sizes = tuple(_coarse_sizes(layout, req.ratio, req.process))
         rows = screen(layout, iter(sizes))
         if rows:
             leaders.append(min(rows, key=lambda row: row.rank))

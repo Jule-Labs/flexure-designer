@@ -3,11 +3,13 @@
 const optional = ["max_travel_n_mm", "min_cross_n_mm", "min_z_n_mm", "max_rotation_deg"];
 const materials = {
   spring_steel: {label: "Spring steel", yieldMPa: 1500},
+  pla: {label: "PLA", yieldMPa: 50},
+  petg: {label: "PETG", yieldMPa: 47},
   Al6061T6: {label: "6061-T6 aluminum", yieldMPa: 276},
   ss304_annealed: {label: "304 stainless, annealed", yieldMPa: 205},
   sae1008_hr: {label: "SAE 1008 hot-rolled sheet", yieldMPa: 250},
 };
-const processes = {wire_edm: "Wire EDM", laser: "Laser cutting"};
+const processes = {wire_edm: "Wire EDM", laser: "Laser cutting", fdm: "FDM"};
 const stockDefaults = {material_id: "spring_steel", process: "wire_edm", stock_depth_mm: null, coupler_mm: null};
 // The parts of a candidate that size it. A missing coupler restores the earlier fixed width.
 const sizeOf = (size) => ({thickness: size.thickness, depth: size.depth, arm: size.arm ?? null,
@@ -172,7 +174,8 @@ function stockFields(spec) {
   const depth = numberField("stock_depth_mm", "Sheet thickness", "mm", spec.stock_depth_mm,
     {min: 1, max: 15, placeholder: "Auto"});
   depth.querySelector("input").required = false;
-  const laser = spec.process === "laser";
+  const printing = spec.process === "fdm";
+  const polymer = ["pla", "petg"].includes(spec.material_id);
   const rows = [];
   if (spec.kind !== "guide") {
     // Issue #6: the search sizes the reducer's coupler. A value locks it.
@@ -186,11 +189,15 @@ function stockFields(spec) {
   }
   return group("Stock & process",
     choice("material_id", "Material", materials),
-    pair(choice("process", "Cutting process", processes), depth),
+    pair(choice("process", "Process", processes), depth),
     ...rows,
-    make("small", {class: "stock-note"}, laser ?
-      "Assumed 0.6 mm minimum web and slot. Review with your cutter. No kerf compensation." :
-      "0.35 mm minimum web and slot. Nominal outline."));
+    make("small", {class: "stock-note"}, [
+      printing ? "Assumed 0.8 mm minimum web and slot. Check your slicer." :
+        spec.process === "laser" ? "Assumed 0.6 mm minimum web and slot. Review with your cutter. No kerf compensation." :
+        "0.35 mm minimum web and slot. Nominal outline.",
+      polymer ? "Isotropic 100% infill. Orientation, creep and fatigue life are unchecked." : "",
+      polymer !== printing ? "Check stock and process compatibility." : "",
+    ].filter(Boolean).join(" ")));
 }
 
 function axisField(axis) {

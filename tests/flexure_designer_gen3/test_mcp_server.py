@@ -120,7 +120,7 @@ def test_describe_brief_names_every_field_with_its_unit():
     assert set(fields) == set(studio.Brief.model_fields)
     assert fields["max_force"]["unit"].startswith("N")
     assert fields["stroke"]["maximum"] == 3
-    assert fields["process"]["options"] == ["wire_edm", "laser"]
+    assert fields["process"]["options"] == ["wire_edm", "laser", "fdm"]
     indexer = {f["name"]: f["unit"] for f in data["indexer"]["brief"]}
     assert indexer["pitch_mm"] == "mm" and indexer["effort_n"] == "N"
     families = _ok(session(lambda c: c.call_tool("list_families", {})))

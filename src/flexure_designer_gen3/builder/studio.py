@@ -37,7 +37,7 @@ from flexure_designer_gen3.builder.point_layout import (
 from flexure_designer_gen3.builder.stiffness_map import stiffness_map
 from flexure_designer_gen3.design_agent.bounded import bounded_evaluate
 
-PROCESS_NAMES = {"wire_edm": "Wire EDM", "laser": "Laser cutting"}
+PROCESS_NAMES = {"wire_edm": "Wire EDM", "laser": "Laser cutting", "fdm": "FDM"}
 
 
 class Record(BaseModel):
@@ -51,10 +51,10 @@ class Hole(Record):
 
 
 class Targets(Record):
-    material_id: Literal["spring_steel", "Al6061T6", "ss304_annealed", "sae1008_hr"] = (
-        "spring_steel"
-    )
-    process: Literal["wire_edm", "laser"] = "wire_edm"
+    material_id: Literal[
+        "spring_steel", "Al6061T6", "ss304_annealed", "sae1008_hr", "pla", "petg"
+    ] = "spring_steel"
+    process: Literal["wire_edm", "laser", "fdm"] = "wire_edm"
     stock_depth_mm: float | None = Field(default=None, ge=1, le=15, strict=True)
     # A reducer's coupler width. None lets the search choose it (issue #6).
     coupler_mm: float | None = Field(default=None, ge=0.2, le=2, strict=True)
@@ -211,6 +211,8 @@ class Selection(Size):
             return self.coupler
         if self.spec.coupler_mm is not None:
             return self.spec.coupler_mm
+        if self.spec.process == "fdm":
+            return max(self.thickness, _PROCESS_FLOOR_MM["fdm"])
         return default_coupler_mm(self.thickness, self.spec.process == "laser")
 
     def build(self):
@@ -474,6 +476,13 @@ def _measure(selection):
         notes.append(a.coupled_failure_reason or "Input stroke could not be reached.")
     if k["z"] and k[s.axis] and k["z"] < k[s.axis]:
         notes.append("The beam model predicts a softer output in Z than along travel.")
+    if MATERIALS[s.material_id].is_print:
+        notes.append(
+            "Nominal isotropic 100% infill. Print orientation, creep, stress relaxation "
+            "and fatigue life are outside this model."
+        )
+    if MATERIALS[s.material_id].is_print != (s.process == "fdm"):
+        notes.append("Check stock and process compatibility before fabrication.")
     note = fatigue_note(s.material_id)
     if note:
         notes.append(note)
