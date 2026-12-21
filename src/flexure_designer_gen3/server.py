@@ -4191,6 +4191,22 @@ def _builder_fab_geometry(comp, technique: str, limits=None):
     return _outline(comp)
 
 
+def _outline_export(comp, technique, process, min_feature_mm, min_slot_mm):
+    """Report laser setup separately from width failures, using the final cut outline."""
+    limits, headers = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
+    geom = _builder_fab_geometry(comp, technique, limits)
+    if technique == "slot_plate_laser":
+        from shapely import get_num_interior_rings, get_parts
+
+        count = int(get_num_interior_rings(get_parts(geom)).sum())
+        noun = "contour" if count == 1 else "contours"
+        headers["X-Flexure-Laser-Review"] = (
+            f"Laser export has {count} internal {noun}. No kerf compensation. "
+            "Review pierces, lead-ins, loose cutouts and heat near thin webs."
+        )
+    return geom, headers
+
+
 @app.post("/api/builder/export/dxf")
 def builder_export_dxf(body: dict, technique: str = "raw", process: _ProcessName | None = None,
                        min_feature_mm: _LimitMm = None,
@@ -4208,12 +4224,12 @@ def builder_export_dxf(body: dict, technique: str = "raw", process: _ProcessName
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    limits, warning = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
-    data = _builder_geom_to_dxf(_builder_fab_geometry(comp, technique, limits))
+    geom, headers = _outline_export(comp, technique, process, min_feature_mm, min_slot_mm)
+    data = _builder_geom_to_dxf(geom)
     return Response(
         content=data,
         media_type="application/dxf",
-        headers={"Content-Disposition": 'attachment; filename="flexure.dxf"', **warning},
+        headers={"Content-Disposition": 'attachment; filename="flexure.dxf"', **headers},
     )
 
 
@@ -4235,12 +4251,12 @@ def builder_export_svg(body: dict, technique: str = "raw", process: _ProcessName
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    limits, warning = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
-    data = _builder_geom_to_svg(_builder_fab_geometry(comp, technique, limits))
+    geom, headers = _outline_export(comp, technique, process, min_feature_mm, min_slot_mm)
+    data = _builder_geom_to_svg(geom)
     return Response(
         content=data,
         media_type="image/svg+xml",
-        headers={"Content-Disposition": 'attachment; filename="flexure.svg"', **warning},
+        headers={"Content-Disposition": 'attachment; filename="flexure.svg"', **headers},
     )
 
 
