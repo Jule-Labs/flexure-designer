@@ -28,6 +28,8 @@ These are predictions. The study also checks a coarser plate mesh at all three w
 
 The beam model treats a blade as narrow. A deep blade is a little stiffer, because its depth keeps it from curving across its width. See [blade depth from 1 to 20 mm](experiments/2026-12-17-blade-depth.md) for the size of that difference.
 
+For a flat sheet that folds about a hinge, the [symmetric LET joint study](experiments/let-joint.md) estimates small-angle rotation under a pure moment.
+
 ## Reproduce the checks
 
 Run `uv run python scripts/benchmark_indexer.py wide` from the checkout. Add `--bias -0.015` or `--bias 0.015` for the two width endpoints. Recalculation can take several minutes. Only use `--save` when deliberately replacing a reference trace. Recheck both the expected passes and the open-frame failure after solver changes.
