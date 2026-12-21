@@ -224,6 +224,12 @@ You can continue below a limit. **Run plate FEA**, the **Realized FEA** view and
 
 To script it, add `process`, `min_feature_mm` and `min_slot_mm` to the query of `/api/builder/validate` or `/api/builder/export/{dxf,svg,3mf,stl}`. The validate response has `badge`, `manufacturing_ready` and `manufacturability_gate`. An export below the limits has an `X-Flexure-Limit-Warning` header. `/api/builder/plate_ratio` takes `"limits": {"min_feature_mm": …, "min_slot_mm": …}` in its body and returns `limit_failures`.
 
+## Limit travel with a fixed stop
+
+The [one-sided stop example](output-stop.md) shows how a Freeform output first
+touches a stop, carries a reaction and releases under unloading. Run the study
+in Python or on the command line with a composition JSON file.
+
 ## Export a Freeform design for 3D printing
 
 In Freeform, choose a technique under **Export → For**, then **Download 3MF (3D print)** or **Download STL**. The file holds the same outline as the DXF of that technique, extruded to the sheet thickness. The outline lies in XY and the thickness runs along +Z, so each blade prints as a vertical wall that bends about Z. Each separate part becomes its own object.
