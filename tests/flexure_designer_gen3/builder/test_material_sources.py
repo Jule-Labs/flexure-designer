@@ -271,3 +271,29 @@ def test_mixed_design_with_supported_values_keeps_its_life():
     assert life["fatigue_unavailable"] == []
     assert life["infinite"] is True or life["cycles"] is not None
     assert audit._fatigue_ceiling_mpa(comp) == MATERIALS["Ti6Al4V"].fatigue_50pct_mpa
+
+
+@pytest.mark.parametrize("name,limit", [("pla", 15.0), ("petg", 14.0)])
+def test_print_margin_keeps_placeholder_basis_and_warns_once(name, limit):
+    comp = materials.with_material(get_example("parallel_guide"), name)
+    comp = replace(comp, anchors=tuple(
+        replace(a, max_stroke_mm=0.1) if a.role == "input" else a for a in comp.anchors))
+    result = audit.audit_to_dict(audit.audit_composition(comp))
+    assert result["fatigue_ceiling_mpa"] == limit
+    assert result["fatigue_margin_ok"] is True
+    basis, = result["fatigue_basis"]
+    assert basis["status"] == "estimated" and "placeholder" in basis["source"]
+    assert "orientation unspecified" in basis["conditions"]
+    warning, = [w for w in result["composition_warnings"] if "creep" in w]
+    assert name.upper() in warning and "orientation" in warning
+    assert "stress relaxation" in warning and "placeholder" in warning
+
+
+def test_print_warning_checks_each_blade_and_skips_steel():
+    for name in ("pla", "spring_steel"):
+        result = audit.audit_composition(_mixed_guide(name, blade="right_blade"))
+        warnings = [w for w in result.composition_warnings if "creep" in w]
+        if name == "pla":
+            assert len(warnings) == 1 and "PLA" in warnings[0]
+        else:
+            assert not warnings
