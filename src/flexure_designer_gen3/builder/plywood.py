@@ -65,7 +65,7 @@ def plywood_materials(comp) -> list[UserMaterial]:
     return [m for m in used_materials(comp) if m.is_plywood]
 
 
-def flexure_directions(comp, material_id: str) -> list[float]:
+def _blade_angles(comp, material_id: str) -> list[float]:
     """Directions of the flexing beam elements in ``material_id``, in degrees from +X (0 to 180).
 
     Read from the lowered model, so a crossed pivot gives two directions. Raises if the
@@ -83,9 +83,25 @@ def flexure_directions(comp, material_id: str) -> list[float]:
             continue
         (x0, y0), (x1, y1) = at[e.node_a], at[e.node_b]
         angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180.0
-        if all(abs((angle - f + 90.0) % 180.0 - 90.0) > _SAME_DIRECTION_DEG for f in found):
+        found.append(angle)
+    return found
+
+
+def _aligned(a: float, b: float) -> bool:
+    return abs((a - b + 90.0) % 180.0 - 90.0) <= _SAME_DIRECTION_DEG + 1e-9  # coordinate roundoff
+
+
+def _directions(angles: list[float]) -> list[float]:
+    found: list[float] = []
+    for angle in angles:
+        if not any(_aligned(angle, f) for f in found):
             found.append(angle)
     return sorted(round(a, 1) % 180.0 for a in found)
+
+
+def flexure_directions(comp, material_id: str) -> list[float]:
+    """Distinct blade axes for display, rounded to tenths of a degree."""
+    return _directions(_blade_angles(comp, material_id))
 
 
 def _check(comp, m: UserMaterial) -> tuple[list[str], str]:
@@ -102,13 +118,24 @@ def _check(comp, m: UserMaterial) -> tuple[list[str], str]:
         problems.append(f"the values are for {m.plies}-ply sheet, but the sheet to be cut has "
                         f"{m.sheet_plies} plies")
     try:
-        angles = flexure_directions(comp, m.id)
+        axes = _blade_angles(comp, m.id)
     except Exception:  # noqa: BLE001 -- an unfinished design cannot be lowered yet
+        axes = []
+    if not axes:
+        if m.face_grain_angle_deg is not None:
+            problems.append("the specified face grain cannot be checked against the flexures")
         return problems, "The flexure direction could not be read from this design."
+    angles = _directions(axes)
     text = " and ".join(f"{a:g}°" for a in angles)
     if len(angles) > 1:
         problems.append(f"the flexures run at {text} from +X, so they cannot all follow the face "
                         "grain")
+    if m.face_grain_angle_deg is not None:
+        grain = m.face_grain_angle_deg % 180.0
+        if any(not _aligned(axis, grain) for axis in axes):
+            problems.append("one or more flexures differ from the specified face grain "
+                            f"by more than {_SAME_DIRECTION_DEG:g}°")
+        return problems, f"Face grain at {grain:g}° from +X. Flexures at {text} from +X."
     return problems, (f"Cut the sheet with its face grain at {text} from +X." if len(angles) == 1
                       else "")
 
