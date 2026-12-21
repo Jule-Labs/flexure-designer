@@ -11,7 +11,11 @@ from shapely import Geometry, STRtree
 from shapely.errors import GEOSException
 
 from flexure_designer_gen3.builder.composition import Composition
-from flexure_designer_gen3.builder.lowering import _SNAP_TOL_MM, lower_composition_to_model
+from flexure_designer_gen3.builder.lowering import (
+    _SNAP_TOL_MM,
+    LoweredModel,
+    lower_composition_to_model,
+)
 from flexure_designer_gen3.builder.manufacturability_gate import (
     _OVERLAP_EPS_MM2,
     _contact_regions,
@@ -20,15 +24,8 @@ from flexure_designer_gen3.builder.render_members import render_members
 from flexure_designer_gen3.nonlinear_linear_solve import LinearSolveError, _assemble
 
 
-def evaluate(comp: Composition, stroke: float) -> dict[str, float]:
-    """Impose positive input stroke (mm) and read the selected output anchor.
-
-    Drift is a percentage of the absolute axial output motion. Tilt is in
-    microradians. Stress is the peak axial plus bending stress in the compliant
-    beams (MPa). Rigid body surrogates do not contribute to the stress readout.
-    """
-    if not isfinite(stroke) or stroke <= 0:
-        raise ValueError("Freeform optimization requires a positive finite input stroke.")
+def validated_frame(comp: Composition) -> LoweredModel:
+    """Resolve and check a mounted single-drive frame before applying loads."""
     inputs = [anchor for anchor in comp.anchors if anchor.role == "input"]
     outputs = [anchor for anchor in comp.anchors if anchor.role == "output"]
     mounts = [anchor for anchor in comp.anchors if anchor.role == "mount"]
@@ -96,6 +93,22 @@ def evaluate(comp: Composition, stroke: float) -> dict[str, float]:
     if all(element.family == "rigid_stub" for element in model.elements):
         raise ValueError("Freeform optimization requires at least one compliant beam.")
 
+    return lowered
+
+
+def evaluate(comp: Composition, stroke: float) -> dict[str, float]:
+    """Impose positive input stroke (mm) and read the selected output anchor.
+
+    Drift is a percentage of the absolute axial output motion. Tilt is in
+    microradians. Stress is the peak axial plus bending stress in the compliant
+    beams (MPa). Rigid body surrogates do not contribute to the stress readout.
+    """
+    if not isfinite(stroke) or stroke <= 0:
+        raise ValueError("Freeform optimization requires a positive finite input stroke.")
+    lowered = validated_frame(comp)
+    model = lowered.model
+    nodes = {node.name: node for node in model.nodes}
+    fixed_dofs = set(lowered.fixed_dofs)
     try:
         stiffness, dofs, element_stiffness = _assemble(model, model.pivot_moment_springs)
         input_name, input_axis = lowered.input_dof

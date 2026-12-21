@@ -198,6 +198,10 @@ A plywood design is never **verified**. The status stays **unchecked**, also whe
 
 For another plywood, choose **Define…** and enter the ply count that the values belong to and the ply count of your sheet. Poisson's ratio is refused for plywood.
 
+## Compare grounded supports
+
+Use the [grounded joint study](grounded-joints.md) in Python to compare pins, clamps and axis-aligned sliders on a Freeform frame. It reports motion and support reactions under a signed input force.
+
 ## Tune an edited design
 
 [Try the slotted example with one link locked](http://127.0.0.1:8078/builder#tune-example). Click **Run tuning** to compare the original with a plate-guided proposal. Click a flexure on the map or in the list to lock or unlock it. Gold means fixed. **Apply changes** updates only the proposed thicknesses in one undoable step. Use **Save** to keep the result.
