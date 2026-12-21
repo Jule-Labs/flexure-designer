@@ -1,0 +1,4 @@
+specimen_id,profile,nominal_width_mm,stock_thickness_mm,process,material,setup,instrument_resolution_mm,survived,width_1_mm,width_2_mm,width_3_mm,damage,notes
+top,leaf,0.5,3,laser,6061-T6,,,,,,,,
+middle,leaf,0.6,3,laser,6061-T6,,,,,,,,
+bottom,leaf,0.8,3,laser,6061-T6,,,,,,,,
