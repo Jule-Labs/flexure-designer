@@ -23,6 +23,7 @@ These are predictions. The study also checks a coarser plate mesh at all three w
 | Will a guide or lever reach its target? | [Point placement](experiments/2026-12-14-interface-design.md), beam response and supported plate comparisons | Load case, fixture compliance and full-stroke clearance |
 | Does a moving face stay level? | [Stage comparisons](experiments/2026-12-14-stage-decisions.md) including motion at different points on the rail | Three-dimensional stiffness, actuator seats and preload |
 | Will it latch or snap? | [Stable equilibria](experiments/2026-12-14-bistable-equilibria.md) and [force curves](experiments/2026-12-14-force-design.md) under stated constraints | Snap dynamics, capture, friction and material behaviour |
+| How much will a flat spring tilt? | [Radial legs with a rigid hub](experiments/2026-12-21-radial-spring.md) under a normal load | Root compliance, plate deformation and large travel |
 | Does a device show hysteresis? | [Cycle and measurement analysis](experiments/2026-12-14-switching-cycles.md) | Real loading and unloading data from the same fixture |
 | Can it be cut? | Nominal contours and workflow-specific feature and gap checks | Kerf compensation, tool access, corner radii, actual stock properties, fatigue and process planning |
 
