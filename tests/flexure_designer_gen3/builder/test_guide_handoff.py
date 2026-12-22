@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from shapely import affinity
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 from flexure_designer_gen3.builder import studio
 from flexure_designer_gen3.builder.export import geometry_to_dxf_bytes
@@ -112,3 +112,43 @@ def test_boolean_cannot_replace_numeric_stroke(exported):
     path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="Manifest"):
         handoff(guide, folder, check=True)
+
+
+@pytest.mark.parametrize("x,radius", [(4.1, 1.6), (4, 1.5), (4, None)])
+def test_shared_plate_and_drawing_error_rejected(exported, plate, monkeypatch, x, radius):
+    guide, folder = exported
+    wrong = plate.union(Point(4, 4).buffer(1.6, quad_segs=32))
+    if radius is not None:
+        wrong = wrong.difference(Point(x, 4).buffer(radius, quad_segs=32))
+    monkeypatch.setattr(studio, "verify", lambda _: ({"verified": True, "status": "pass"}, wrong))
+    other = folder.parent / "other"
+    with pytest.raises(ValueError, match=r"mounting hole at \(4, 4\).*3.2"):
+        handoff(guide, other)
+    assert not other.exists()
+
+    data = geometry_to_dxf_bytes(wrong)
+    (folder / "guide.dxf").write_bytes(data)
+    path = folder / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["dxf_sha256"] = hashlib.sha256(data).hexdigest()
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="mounting hole"):
+        handoff(guide, folder, check=True)
+
+
+def test_custom_holes_match_once_each(tmp_path, monkeypatch):
+    data = load_guide(EXAMPLE).model_dump()
+    holes = [{"x": 4.25, "y": 5.5, "diameter": 2.8}, {"x": 145.5, "y": 86, "diameter": 3.6}]
+    data["spec"]["holes"] = holes
+    guide = studio.Selection.model_validate(data)
+    with studio.compliant_body_model():
+        plate = studio._measure(guide)[1]
+    monkeypatch.setattr(studio, "verify", lambda _: ({"verified": True, "status": "pass"}, plate))
+    folder = tmp_path / "custom"
+    handoff(guide, folder)
+    assert handoff(guide, folder, check=True)["mounting_holes_mm"] == holes
+
+    data["spec"]["holes"].append(holes[0])
+    duplicate = studio.Selection.model_validate(data)
+    with pytest.raises(ValueError, match="distinct mounting hole"):
+        handoff(duplicate, tmp_path / "duplicate")

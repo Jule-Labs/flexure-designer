@@ -7,6 +7,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from shapely.geometry import Point, Polygon
+
 from . import studio
 from .export import geometry_to_dxf_bytes
 from .fabrication import default_mounting_holes
@@ -56,6 +58,24 @@ def _metadata(selection: studio.Selection) -> dict:
     }
 
 
+def _check_mounting_holes(imported: Polygon, holes: list[dict]) -> None:
+    """Match nominal holes directly to DXF openings, independently of the plate."""
+    openings = [Polygon(ring) for ring in imported.interiors]
+    for hole in holes:
+        x, y, diameter = hole["x"], hole["y"], hole["diameter"]
+        # The nominal Studio DXF uses 32 straight segments per quadrant.
+        expected = Point(x, y).buffer(diameter / 2, quad_segs=32)
+        for index, opening in enumerate(openings):
+            if opening.equals(expected):
+                openings.pop(index)
+                break
+        else:
+            raise ValueError(
+                f"DXF needs a distinct mounting hole at ({x:g}, {y:g}) mm "
+                f"with diameter {diameter:g} mm."
+            )
+
+
 def handoff(selection: studio.Selection, directory: Path, *, check: bool = False) -> dict:
     """Never use imported metadata as authorization to export or as proof of a pass."""
     if selection.spec.family != "guide":
@@ -86,6 +106,7 @@ def handoff(selection: studio.Selection, directory: Path, *, check: bool = False
     imported = read_plate(data)
     if not imported.equals(plate):
         raise ValueError("DXF outline or cutouts differ from the verified guide.")
+    _check_mounting_holes(imported, metadata["mounting_holes_mm"])
     metadata["dxf_sha256"] = hashlib.sha256(data).hexdigest()
     if not check:
         directory.mkdir(parents=True)
