@@ -45,3 +45,25 @@ A null band result means no tolerance was supplied.
 Both models share geometry and material assumptions. Neither establishes
 stress margins, stability, manufacturing readiness or physical performance.
 Review frame fallback warnings on stderr before using any exported geometry.
+
+## Recheck alternatives
+
+Use `--verify-top N` (Python `verify_top=N`) to recheck up to N eligible
+widths, including the winner. The default is one. Each recheck adds a finer
+trace outside the search budget. A failed trace or a disagreement leaves
+the ranking intact and the remaining checks still run.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_synthesis examples/guide-linear.target.json \
+  --widths-mm 0.5 0.5996 0.5997 0.6 0.6005 --verify-top 4 > shortlist.json
+```
+
+The search winner stays in `selected` with its own `verification`. The
+`alternatives` list starts at rank 2. Each entry contains the width, search
+RMS error, composition and separate verification. The list is empty when
+only the winner is checked or no width qualifies.
+
+Here the 0.6000 mm winner has a linear estimate of 7.680 N, outside the
+7.63–7.67 N band at 0.1 mm. Rank 2 at 0.5997 mm gives about 7.6685 N,
+inside the band. The tiny width increment illustrates sensitivity to the
+model. It provides no evidence that a process can hold that increment.
