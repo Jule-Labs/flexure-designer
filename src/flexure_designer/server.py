@@ -97,7 +97,7 @@ def _path_inside(root: Path, name: str) -> Path | None:
     try:
         joined = root / name
         inside = joined.resolve().is_relative_to(root.resolve())
-    except (OSError, ValueError):
+    except (OSError, RuntimeError, ValueError):  # RuntimeError: symlink loop on Python 3.12
         return None
     return joined if inside else None
 

@@ -35,6 +35,21 @@ def _symlink_or_skip(link: Path, target: Path) -> None:
         pytest.skip(f"symlinks not available: {exc}")
 
 
+def _raise_on_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``loop`` fail to resolve as a self-referential symlink does on Python 3.12.
+
+    Python 3.13 does not raise there, so the exception is simulated.
+    """
+    real_resolve = Path.resolve
+
+    def resolve(self: Path, strict: bool = False) -> Path:
+        if self.name == "loop":
+            raise RuntimeError(f"Symlink loop from {str(self)!r}")
+        return real_resolve(self, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+
+
 @pytest.fixture
 def client():
     with TestClient(srv.app) as c:
@@ -106,6 +121,13 @@ def test_run_symlink_stays_inside(runs, client):
     status = client.get("/api/runs/link")
     assert status.status_code == 404
     assert "OUTSIDE-PROGRESS" not in status.text
+
+
+def test_run_symlink_loop_is_404(runs, client, monkeypatch):
+    _raise_on_loop(monkeypatch)
+    resp = client.get("/api/runs/loop")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Run not found: loop"
 
 
 @pytest.mark.parametrize("run_id", ["", ".", "..", "a/b", "a\\b"])
@@ -182,6 +204,13 @@ def test_archive_symlink_stays_inside(archives, client):
     resp = client.get("/api/gen3/archives/link")
     assert resp.status_code == 404
     assert "OUTSIDE-CONFIG" not in resp.text
+
+
+def test_archive_symlink_loop_is_404(archives, client, monkeypatch):
+    _raise_on_loop(monkeypatch)
+    resp = client.get("/api/gen3/archives/loop")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Archive not found: loop"
 
 
 @pytest.mark.parametrize("ts", ["", ".", "..", "a/b", "a\\b"])
