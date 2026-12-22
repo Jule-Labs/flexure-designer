@@ -64,3 +64,48 @@ test("CSV has a header and one row per point; a missing output is empty", () => 
   assert.equal(lines[5], "8,2,");
   assert.equal(context.csv(null), "input_mm,force_n,output_mm\n");
 });
+
+const helper = readFileSync(path.join(path.dirname(htmlPath), "curve-crossings.js"), "utf8");
+vm.runInNewContext(helper + "\nlet _fcPinned; const _escHtml = String;\n" +
+  ["_fcSummary", "_fcComparison", "_fcInspect"].map(extract).join("\n") +
+  "\nthis.compare = (a,b) => { _fcPinned = b; return _fcComparison(a); };", context);
+const at = (points, x) => Array.from(context.curveCrossings(points, x), p => [p.force_n, p.output_mm]);
+const pt = (input_mm, force_n, output_mm) => ({input_mm, force_n, output_mm});
+
+test("folds keep all crossings in path order, with shared vertices counted once", () => {
+  const path = [pt(0,0,1), pt(2,4,3), pt(0,10,5), pt(2,14,7)];
+  assert.deepEqual(at(path, 1), [[2,2], [7,4], [12,6]]);
+  assert.deepEqual(at(path, 0), [[0,1], [10,5]]);
+  assert.deepEqual(at([pt(1,2,3), pt(1,4,5)], 1), [[2,3], [4,5]]);
+  assert.deepEqual(at([pt(1,2,3), pt(2,4,5), pt(1,2,3)], 1), [[2,3], [2,3]]);
+});
+
+test("no extrapolation, interpolation across gaps or invented output", () => {
+  const path = [pt(0,1,null), pt(2,3,4), null, pt(0,5,8)];
+  assert.deepEqual(at(path, 1), [[2,null]]);
+  assert.deepEqual(at(path, 2), [[3,4]]);
+  assert.deepEqual(at(path, 3), []);
+});
+
+const full = {input_anchor_id:"drive", input_axis:"x", output_axis:"y", direction:1,
+  points:snap, reached_stroke:true, step_check:{status:"ok"}};
+test("an early stop keeps its own step check, without extending the short trace", () => {
+  const short = {...full, points:snap.slice(0,2), reached_stroke:false, ended:"step_budget",
+    step_check:{status:"inconclusive"}};
+  const card = context.compare(full, short);
+  assert.equal(card.match(/<polyline/g).length, 2);
+  assert.match(card, /step budget/);
+  assert.match(card, /step check inconclusive/);
+  assert.match(card, /step check ok/);
+  assert.match(card, /outside trace/);
+  assert.doesNotMatch(card, /NaN|undefined/);
+});
+
+test("different input, axis or drive sense prevents overlay", () => {
+  for (const change of [{input_anchor_id:"second"}, {input_axis:"y"}, {direction:-1}]) {
+    const card = context.compare(full, {...full, ...change});
+    assert.match(card, /same input anchor/);
+    assert.doesNotMatch(card, /type="range"/);
+    assert.equal(card.match(/<polyline/g).length, 1);
+  }
+});
