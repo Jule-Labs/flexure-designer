@@ -154,6 +154,32 @@ def _study(report):
     return Study(selection, plan, limits, offsets, summary)
 
 
+def _sensitivity(studies, nominal, choice):
+    """Bound each challenger's best case with all other pass counts held fixed."""
+    bounds = {}
+    challengers = []
+    leading = studies[choice].summary["passed"] if choice is not None else 0
+    # Nominal order already includes the force and filename tie-breakers.
+    before_choice = True
+    for name in nominal:
+        summary = studies[name].summary
+        passed = summary["passed"]
+        upper = passed + summary["unresolved"]
+        bounds[name] = {"confirmed": passed, "upper": upper}
+        if name == choice:
+            before_choice = False
+        elif upper > leading or (before_choice and upper == leading > 0):
+            challengers.append(name)
+    return {
+        "assumption": "Fixed nominal eligibility. Count every unresolved variation as a "
+        "potential pass for one challenger at a time.",
+        "confirmed_choice": choice,
+        "pass_count_bounds": bounds,
+        "challengers": challengers,
+        "could_change": bool(challengers),
+    }
+
+
 def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
     """Rank nominally eligible designs, retaining all failed or unresolved cases."""
     if len(reports) < 2 or objective not in ("nominal", "robust"):
@@ -173,18 +199,20 @@ def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
             scores[name] = (abs(summary["nominal_force_n"]), name)
     nominal = sorted(scores, key=scores.get)
     robust = sorted(nominal, key=lambda n: -studies[n].summary["passed"])
-    order = nominal if objective == "nominal" else robust
-    winner = order[0] if order else None
-    if winner is not None and objective == "robust":
-        top = studies[winner].summary
+    robust_choice = robust[0] if robust else None
+    if robust_choice is not None:
+        top = studies[robust_choice].summary
         if top["evaluated_variations"] and not top["passed"]:
-            winner = None
+            robust_choice = None
+    nominal_choice = nominal[0] if nominal else None
+    winner = nominal_choice if objective == "nominal" else robust_choice
     result = {
         "scope": "Width screening only. No plate verification or measured yield.",
         "objective": objective,
         "selected": winner,
         "nominal_order": nominal,
         "robust_order": robust,
+        "robust_sensitivity": _sensitivity(studies, nominal, robust_choice),
         "plan": plan.model_dump(),
         "process_limits": limits,
         "offsets_mm": offsets,

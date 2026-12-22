@@ -41,6 +41,8 @@ def test_nominal_recovery_and_bias_only(pair):
     result = compare(pair)
     assert result["selected"] == "thin"
     assert result["robust_order"] == result["nominal_order"]
+    assert result["robust_sensitivity"]["confirmed_choice"] == "thin"
+    assert not result["robust_sensitivity"]["could_change"]
     assert "simulated_pass_fraction" not in result["candidates"]["thin"]
     for data in pair.values():
         data["plan"]["bias_mm"] = -0.02
@@ -139,6 +141,8 @@ def test_all_nominal_failures_remain_visible(pair):
     result = compare(pair)
     assert result["selected"] is None
     assert result["nominal_order"] == []
+    assert result["robust_sensitivity"]["pass_count_bounds"] == {}
+    assert not result["robust_sensitivity"]["could_change"]
     assert result["candidates"]["thin"]["nominal_force_n"] == pytest.approx(1.14269, abs=1e-5)
 
 
@@ -149,3 +153,45 @@ def test_duplicate_sample_offsets_rejected(pair):
     check["cases"][2] = repeated
     with pytest.raises(ValueError, match="Duplicate sampled offset vectors"):
         compare(pair, recheck=check)
+
+
+def test_unresolved_tie_can_favor_lower_nominal_force(pair):
+    for case in pair["thin"]["cases"][1:]:
+        case.update(process_limits_passed=None, gate_error="no result")
+    result = compare(pair, recheck=report(65, 42))
+    sensitivity = result["robust_sensitivity"]
+    assert sensitivity["pass_count_bounds"] == {
+        "thin": {"confirmed": 0, "upper": 2},
+        "wide": {"confirmed": 2, "upper": 2},
+    }
+    assert sensitivity["could_change"]
+    assert sensitivity["challengers"] == ["thin"]
+    assert sensitivity["confirmed_choice"] == result["selected"] == "wide"
+    nominal = compare(pair, objective="nominal")
+    assert nominal["selected"] == "thin"
+    assert nominal["robust_sensitivity"] == sensitivity
+
+
+def test_tied_upper_bound_respects_filename_and_nominal_eligibility():
+    pending = report(65)
+    pending["cases"][1]["motion_clearance"] = None
+    stable = compare({"a": report(65), "b": pending})["robust_sensitivity"]
+    assert not stable["could_change"] and stable["challengers"] == []
+    reports = {"b": report(65), "a": pending}
+    assert compare(reports)["robust_sensitivity"]["challengers"] == ["a"]
+    pending["cases"][0]["motion_clearance"] = None
+    excluded = compare(reports)["robust_sensitivity"]
+    assert "a" not in excluded["pass_count_bounds"]
+    assert not excluded["could_change"]
+
+
+def test_no_confirmed_winner_can_gain_a_candidate(pair):
+    for case in pair["wide"]["cases"][1:]:
+        case["motion_clearance"] = None
+    result = compare(pair)
+    sensitivity = result["robust_sensitivity"]
+    assert result["selected"] is sensitivity["confirmed_choice"] is None
+    assert sensitivity["challengers"] == ["wide"]
+    for case in pair["wide"]["cases"][1:]:
+        case["motion_clearance"] = False
+    assert not compare(pair)["robust_sensitivity"]["could_change"]
