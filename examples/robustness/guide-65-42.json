@@ -1,0 +1,189 @@
+{
+  "selection": {
+    "thickness": 0.65,
+    "depth": 3.0,
+    "arm": null,
+    "coupler": null,
+    "spec": {
+      "material_id": "Al6061T6",
+      "process": "laser",
+      "stock_depth_mm": 3.0,
+      "coupler_mm": null,
+      "axis": "y",
+      "width": 150.0,
+      "height": 90.0,
+      "stroke": 1.0,
+      "ratio": 1.0,
+      "tolerance": 5.0,
+      "max_force": 30.0,
+      "min_cross": 50.0,
+      "min_z": 1.0,
+      "max_drift": 2.0,
+      "max_stress": 138.0,
+      "min_cross_n_mm": null,
+      "min_z_n_mm": null,
+      "max_travel_n_mm": null,
+      "max_rotation_deg": null,
+      "holes": [],
+      "kind": "auto",
+      "points": {
+        "a": {
+          "x": 100.0,
+          "y": 65.0
+        },
+        "b": {
+          "x": 100.0,
+          "y": 25.0
+        },
+        "input": {
+          "x": 70.0,
+          "y": 45.0
+        },
+        "output": {
+          "x": 125.0,
+          "y": 45.0
+        }
+      },
+      "x": null,
+      "y": null,
+      "span": null,
+      "reach": null,
+      "length": null
+    }
+  },
+  "plan": {
+    "unit": "mm",
+    "bias_mm": 0.0,
+    "variation_mm": 0.04,
+    "distribution": "uniform",
+    "samples": 2,
+    "seed": 42
+  },
+  "features": {
+    "bA": {
+      "module": "fixed_guided_blade",
+      "parameter": "thickness_mm",
+      "nominal_mm": 0.65
+    },
+    "bB": {
+      "module": "fixed_guided_blade",
+      "parameter": "thickness_mm",
+      "nominal_mm": 0.65
+    },
+    "in_cA": {
+      "module": "fixed_guided_blade",
+      "parameter": "thickness_mm",
+      "nominal_mm": 0.65
+    },
+    "in_cB": {
+      "module": "fixed_guided_blade",
+      "parameter": "thickness_mm",
+      "nominal_mm": 0.65
+    }
+  },
+  "cases": [
+    {
+      "name": "nominal",
+      "bias_mm": 0.0,
+      "offsets_mm": {},
+      "widths_mm": {
+        "bA": 0.65,
+        "bB": 0.65,
+        "in_cA": 0.65,
+        "in_cB": 0.65
+      },
+      "force_n": 1.4490616602322706,
+      "signed_input_output_ratio": 1.0001814032121477,
+      "peak_stress_mpa": 73.09278542697797,
+      "solve_error": null,
+      "gate_error": null,
+      "process_limits": {
+        "min_feature_mm": 0.6,
+        "min_slot_mm": 0.6,
+        "custom": false
+      },
+      "motion_clearance": true,
+      "slot_clearance": true,
+      "geometry_passed": true,
+      "process_limits_passed": true,
+      "failures": []
+    },
+    {
+      "name": "sample_1",
+      "bias_mm": 0.0,
+      "offsets_mm": {
+        "bA": 0.011154143876630697,
+        "bB": -0.03799913958218665,
+        "in_cA": -0.01799765453047046,
+        "in_cB": -0.02214314094809418
+      },
+      "widths_mm": {
+        "bA": 0.6611541438766307,
+        "bB": 0.6120008604178133,
+        "in_cA": 0.6320023454695296,
+        "in_cB": 0.6278568590519058
+      },
+      "force_n": 1.3667974085154126,
+      "signed_input_output_ratio": 1.0001595268182633,
+      "peak_stress_mpa": 73.97545014995927,
+      "solve_error": null,
+      "gate_error": null,
+      "process_limits": {
+        "min_feature_mm": 0.6,
+        "min_slot_mm": 0.6,
+        "custom": false
+      },
+      "motion_clearance": true,
+      "slot_clearance": true,
+      "geometry_passed": true,
+      "process_limits_passed": true,
+      "failures": []
+    },
+    {
+      "name": "sample_2",
+      "bias_mm": 0.0,
+      "offsets_mm": {
+        "bA": 0.01891769713312099,
+        "bB": 0.014135958993832902,
+        "in_cA": 0.03137436541638763,
+        "in_cB": -0.03304489338964671
+      },
+      "widths_mm": {
+        "bA": 0.668917697133121,
+        "bB": 0.6641359589938329,
+        "in_cA": 0.6813743654163876,
+        "in_cB": 0.6169551066103534
+      },
+      "force_n": 1.5583590801381633,
+      "signed_input_output_ratio": 1.00018461846848,
+      "peak_stress_mpa": 74.75677196507372,
+      "solve_error": null,
+      "gate_error": null,
+      "process_limits": {
+        "min_feature_mm": 0.6,
+        "min_slot_mm": 0.6,
+        "custom": false
+      },
+      "motion_clearance": true,
+      "slot_clearance": true,
+      "geometry_passed": true,
+      "process_limits_passed": true,
+      "failures": []
+    }
+  ],
+  "observed_ranges": {
+    "force_n": [
+      1.3667974085154126,
+      1.5583590801381633
+    ],
+    "signed_input_output_ratio": [
+      1.0001595268182633,
+      1.00018461846848
+    ],
+    "peak_stress_mpa": [
+      73.09278542697797,
+      74.75677196507372
+    ]
+  },
+  "failed_solves": 0
+}
