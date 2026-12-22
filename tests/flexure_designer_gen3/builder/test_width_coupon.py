@@ -70,6 +70,7 @@ def test_export_and_preserve_measurements(tmp_path, process, capsys):
         str(out),
     ]
     assert main(args) == 0
+    assert not (out / "coupon.dxf").exists()
     root = ET.parse(out / "coupon.svg").getroot()
     assert root.attrib["viewBox"] == "0 0 78 44.6"
     assert process in root.find("{*}title").text
@@ -113,3 +114,60 @@ def test_invalid_width_writes_nothing(tmp_path, bad, capsys):
 def test_rejects_nonpositive_dimensions(widths, thickness):
     with pytest.raises(ValueError):
         coupon_svg(widths, thickness, "laser")
+
+
+def test_dxf_round_trip_matches_coupon_and_measurement_ids(tmp_path):
+    import ezdxf
+    from ezdxf import bbox
+
+    out = tmp_path / "drawing"
+    widths = (0.3, 0.8, 1.0, 0.3)
+    args = [
+        "width-coupon",
+        "--process",
+        "wire_edm",
+        "--thickness",
+        "3",
+        "--widths",
+        *map(str, widths),
+        "--out",
+        str(out),
+        "--dxf",
+    ]
+    assert main(args) == 0
+    doc = ezdxf.readfile(out / "coupon.dxf")
+    assert doc.units == ezdxf.units.MM
+    assert not doc.audit().errors
+    model = doc.modelspace()
+    cuts = model.query('LWPOLYLINE[layer=="CUT"]')
+    texts = model.query('TEXT[layer=="ENGRAVE"]')
+    assert len(model) == len(cuts) + len(texts)
+    assert len(cuts) == 4 * len(widths) + 1 and all(e.closed for e in cuts)
+    svg = ET.parse(out / "coupon.svg").getroot()
+    _, _, length, height = map(float, svg.attrib["viewBox"].split())
+    outline = bbox.extents([cuts[-1]])
+    assert tuple(outline.extmin) == (0, 0, 0)
+    assert tuple(outline.extmax) == (length, height, 0)
+    with (out / "measurements.csv").open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    for label, svg_text, row in zip(texts, svg.findall(".//{*}text"), rows, strict=True):
+        assert (
+            label.dxf.text == svg_text.text == f"{row['specimen_id']} {row['nominal_width_mm']} mm"
+        )
+        assert label.dxf.align_point.x == float(svg_text.attrib["x"])
+        assert label.dxf.align_point.y == pytest.approx(height - float(svg_text.attrib["y"]))
+    for i, width in enumerate(widths):
+        leaf_top, leaf_bottom, notch_top, notch_bottom = cuts[4 * i : 4 * i + 4]
+        assert not leaf_top.has_arc and not leaf_bottom.has_arc
+        for top, bottom in ((leaf_top, leaf_bottom), (notch_top, notch_bottom)):
+            upper, lower = bbox.extents([top]), bbox.extents([bottom])
+            assert upper.size.x == lower.size.x == 18
+            assert upper.extmin.y - lower.extmax.y == pytest.approx(width)
+        for notch in (notch_top, notch_bottom):
+            (arc,) = [e for e in notch.virtual_entities() if e.dxftype() == "ARC"]
+            assert arc.dxf.radius == pytest.approx(3)
+            assert (arc.dxf.end_angle - arc.dxf.start_angle) % 360 == pytest.approx(180)
+    sheet = out / "measurements.csv"
+    sheet.write_text("existing observations")
+    assert main(args) == 2
+    assert sheet.read_text() == "existing observations"
