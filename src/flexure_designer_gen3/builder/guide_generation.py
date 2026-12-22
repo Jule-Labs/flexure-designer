@@ -1,12 +1,12 @@
 """Turn ranked guide search candidates into an editable builder project."""
 
+from html import escape
+
 from .composition import composition_to_dict
 from .guide_search import FAMILIES, GuideSearch, build, resized
 
 
-def generation_project(
-    req: GuideSearch, rows: list[dict], *, mode: str, generation: int
-) -> dict:
+def generation_project(req: GuideSearch, rows: list[dict], *, mode: str, generation: int) -> dict:
     """Create one editable builder design for each ranked search survivor."""
     if not rows:
         raise ValueError("At least one guide search result is required.")
@@ -69,10 +69,43 @@ def generation_project(
     }
 
 
+def _changes(row: dict, trials: list[dict]) -> str:
+    """Describe the starting widths or the edits relative to the actual parent."""
+    current = row["widths"]
+    if row["parent"] is None:
+        return ", ".join(f"{key} {value:g} mm" for key, value in current.items())
+    parent = trials[row["parent"]]
+    previous = parent["widths"]
+    changes = [f"From #{parent['id']}"]
+    if row["family"] != parent["family"]:
+        changes.append(f"{parent['family']} → {row['family']}")
+    for key in sorted(previous.keys() | current.keys()):
+        if key not in previous:
+            changes.append(f"added {key} at {current[key]:g} mm")
+        elif key not in current:
+            changes.append(f"removed {key}")
+        elif current[key] != previous[key]:
+            changes.append(f"{key} {previous[key]:g} → {current[key]:g} mm")
+    return " · ".join(changes)
+
+
+def _trial_details(rows: list[dict], trials: list[dict], survivors: list[int]) -> str:
+    parts = [f"<details><summary>New trials ({len(rows)})</summary><ol>"]
+    for row in rows:
+        trial_id = row["id"]
+        outcome = "retained" if trial_id in survivors else "not retained"
+        reason = row.get("reason") or ", ".join(row.get("metrics", {}).get("failed", []))
+        parts.append(
+            f"<li><b>#{trial_id} · {escape(row['family'])}</b> · {outcome}"
+            f"<small>{escape(_changes(row, trials))}</small>"
+            f"<strong class='{escape(row['status'])}'>{escape(row['status'])}</strong> "
+            f"{escape(reason)}</li>"
+        )
+    return "".join(parts) + "</ol></details>"
+
+
 def gallery(report: dict) -> str:
     """Side-by-side summary with links to the editable generation files."""
-    from html import escape
-
     parts = [
         """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -84,7 +117,8 @@ section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%
 article{border:1px solid #cad6df;background:white;border-radius:12px;padding:16px}
 h3{margin:0} a{color:#1555a1} p,small{color:#476075} ol{padding:0;list-style:none}
 li{border-top:1px solid #dae2e9;padding:10px 0;font-variant-numeric:tabular-nums}
-strong{color:#12654d} .failed{color:#96420c} small{display:block}
+details{margin-top:12px;overflow-wrap:anywhere} summary{cursor:pointer;color:#1555a1}
+.inconclusive{color:#805409} strong{color:#12654d} .failed{color:#96420c} small{display:block}
 </style><main><h1>Evolve · Parallel guide</h1>""",
         f"<p>Seed {report['seed']} · planned up to {report['budget_per_mode']} per strategy · "
         f"Locked widths: {escape(', '.join(report['locked']) or 'none')}</p>",
@@ -92,7 +126,10 @@ strong{color:#12654d} .failed{color:#96420c} small{display:block}
         "Open a downloaded generation with Project → Open project. "
         "IDs are local to each strategy. See <a href='run.json'>all trials</a> for details.</p>",
     ]
+    new_trials = {}
     for run in report["runs"]:
+        for row in run["trials"]:
+            new_trials.setdefault((run["mode"], row["generation"]), []).append(row)
         parts.append(
             f"<p>{escape(run['mode'].capitalize())} · {len(run['trials'])} screens completed</p>"
         )
@@ -101,11 +138,18 @@ strong{color:#12654d} .failed{color:#96420c} small{display:block}
         for run in report["runs"]:
             mode = run["mode"]
             parts.append(f"<article><h3>{mode.capitalize()}</h3>")
-            if generation >= len(run["survivors"]) or not run["survivors"][generation]:
-                parts.append("<p>No resolved survivors. Search stopped.</p></article>")
+            if generation >= len(run["survivors"]):
+                parts.append("<p>Search stopped earlier.</p></article>")
+                continue
+            ids = run["survivors"][generation]
+            details = _trial_details(new_trials[mode, generation], run["trials"], ids)
+            if not ids:
+                parts.append(
+                    "<p>No resolved survivors. Search stopped.</p>" + details + "</article>"
+                )
                 continue
             parts.append("<ol>")
-            for index in run["survivors"][generation]:
+            for index in ids:
                 row = run["trials"][index]
                 metrics = row["metrics"]
                 parent = "start" if row["parent"] is None else f"from #{row['parent']}"
@@ -117,7 +161,7 @@ strong{color:#12654d} .failed{color:#96420c} small{display:block}
                 )
             parts.append(
                 f"</ol><a download href='{mode}-{generation}.flexure.json'>"
-                "Download generation</a></article>"
+                f"Download generation</a>{details}</article>"
             )
         parts.append("</section>")
     return "\n".join(parts) + "</main></html>\n"
