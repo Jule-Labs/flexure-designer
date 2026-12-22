@@ -403,13 +403,22 @@ def _check_min_gap(ctx: _GateContext) -> list[GateFailure]:
     # The web check stays laser-only. For the other processes it would reject 0.25 mm webs that
     # come from the generated stock, also in the printed, working corpus design.
     if ctx.process == "laser" and getattr(ctx.plate_geom, "geom_type", None) == "Polygon":
-        from flexure_designer_gen3.builder.fabrication import minimum_web_between_loops
+        from shapely import shortest_line
+
+        from flexure_designer_gen3.builder.fabrication import closest_cut_loops
+
         floor = _limits(ctx).min_feature_mm
-        web = minimum_web_between_loops(ctx.plate_geom)
-        if web is not None and web < floor - 1e-8:
+        pair = closest_cut_loops(ctx.plate_geom)
+        if pair is not None and pair[0] < floor - 1e-8:
+            web, first, second = pair
+            segment = shortest_line(first, second)
+            (x1, y1), (x2, y2) = segment.coords
             out.append(GateFailure(
-                check_id="min_web", severity="fail", offending_ids=(), bbox_mm=None,
-                message=f"Web between cuts is {web:.4g} mm, below the {floor:g} mm {ctx.process} minimum feature.",
+                check_id="min_web", severity="fail", offending_ids=(), bbox_mm=segment.bounds,
+                message=(
+                    f"Web between cuts is {web:.4g} mm, below the {floor:g} mm {ctx.process} minimum feature. "
+                    f"From ({x1:.6g}, {y1:.6g}) to ({x2:.6g}, {y2:.6g}) mm."
+                ),
                 measured_mm=web, limit_mm=floor,
             ))
     gaps = _plate_get(ctx.plate_report, "fusing_gaps", default=None) or []
@@ -1218,10 +1227,11 @@ def gate_manufacturability(comp, process: str = "wire_edm", *, make_overlay: boo
 
 
 def _render_overlay(ctx: _GateContext, failures: list[GateFailure]) -> bytes | None:
-    """SVG of the rendered union with each failure's bbox marked in red."""
+    """SVG of the assembly or cut plate with each failure's bbox marked in red."""
     from flexure_designer_gen3.builder.export import geometry_to_svg_bytes  # noqa: PLC0415
 
-    geom = ctx.assembly.union
+    # The frame and mounting holes can be entirely outside the assembly view.
+    geom = ctx.plate_geom if any(f.check_id == "min_web" for f in failures) else ctx.assembly.union
     if geom is None or geom.is_empty:
         return None
     try:
@@ -1238,6 +1248,11 @@ def _render_overlay(ctx: _GateContext, failures: list[GateFailure]) -> bytes | N
         if f.bbox_mm is None:
             continue
         minx, miny, maxx, maxy = f.bbox_mm
+        if f.check_id == "min_web":
+            # Center a visible marker even for horizontal or vertical webs.
+            dx = max(0, 2 - (maxx - minx)) / 2
+            dy = max(0, 2 - (maxy - miny)) / 2
+            minx, miny, maxx, maxy = minx - dx, miny - dy, maxx + dx, maxy + dy
         marks.append(
             f'<rect x="{minx:.2f}" y="{flip - maxy:.2f}" '
             f'width="{max(maxx-minx,0.5):.2f}" height="{max(maxy-miny,0.5):.2f}" '
