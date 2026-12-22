@@ -1,0 +1,40 @@
+# Width sensitivity in Point design
+
+Run the beam and clearance checks on a saved Studio guide or reducer from the repository root.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.width_study \
+  examples/guide-6061-laser.flexure.json examples/guide-width-plan.json > study.json
+```
+
+The example screens four blades at a 1 mm input stroke. With the illustrative ±0.05 mm band, the 11 simulated cases give 0.882–1.449 N input force and 62.0–73.1 MPa peak stress. The nominal force is 1.143 N. A 0.55 mm blade is below the project's 0.60 mm laser minimum even when the beam solution converges.
+
+## Choose the assumptions
+
+Each finished width equals the selected nominal width plus a shared `bias_mm` plus an independent offset. Use a positive bias for wider finished features. If using a [coupon](experiments/2026-12-17-guide-stock.md), use measured minus drawn width in mm for comparable stock and cutting conditions. A single measurement cannot establish a distribution.
+
+The study varies fixed-guided blades (including the reducer coupler) and lever hinge widths. A locked coupler sets its nominal width. Its manufactured width can still vary. The study keeps the selected layout, rigid parts, material, sheet thickness, mounts and stroke fixed. It does not rerun sizing or model kerf along every edge.
+
+- `bounds` runs all features low, all high and one at a time at each extreme of ±`variation_mm`. The report includes nominal and any separate bias-only case. A zero band skips redundant variations.
+- `uniform` draws independently within the same band in sorted feature ID order. Supply a positive sample count and an integer seed. For example, save this plan as JSON.
+
+```json
+{"unit":"mm","bias_mm":-0.01,"variation_mm":0.02,"distribution":"uniform","samples":20,"seed":7}
+```
+
+## Read and replay the report
+
+`observed_ranges` includes every available prediction across the listed cases, including nominal and cases with geometry or process failures. These are sampled extrema. They provide no worst-case guarantee or production yield estimate. Ratio is signed input travel divided by output travel.
+
+Inspect `motion_clearance` for collisions at the sampled stroke positions and `slot_clearance` for gaps below the project's process limit. A null result means the check was unavailable or inconclusive, including when plate construction fails. The process limits flag also includes Studio’s minimum web between cuts (including mounting holes) for both supported processes. It is null if the plate cannot be checked and no process failure is established. Inspect `failures` and `gate_error` alongside the process and geometry flags. The failed solve count includes nonpositive widths rejected before solving. Missing predictions remain null. These simulations supply no physical validation or export approval.
+
+To repeat the study with the same software version, use the original project and save the report's `plan` object as the plan file. The report also stores the full selection for Python replay.
+
+```python
+import json
+from pathlib import Path
+from flexure_designer_gen3.builder.width_study import Selection, WidthPlan, study
+
+saved = json.loads(Path("study.json").read_text())
+repeat = study(Selection.model_validate(saved["selection"]), WidthPlan(**saved["plan"]))
+```

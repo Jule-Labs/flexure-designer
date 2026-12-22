@@ -27,7 +27,7 @@ Open the [mechanism library](http://127.0.0.1:8078/studio#library) to preview ni
 
 To compare two guide layouts, choose **Parallel guide → Edit in Freeform → Project → Compare guide families**. Select a goal and click **Compare guides**. Open a proposal as a new copy to keep your current design intact. See [guide search limits and examples](docs/family-library.md#fixed-interface-guide-comparison).
 
-Try the [3 mm aluminum guide](examples/guide-6061-laser.flexure.json) with **Open brief** in Point design. See the [simulation results and width coupon](docs/experiments/2026-12-17-guide-stock.md) and [original guide study plan](docs/roadmap-2026-12-17.md).
+Try the [3 mm aluminum guide](examples/guide-6061-laser.flexure.json) with **Open brief** in Point design. See the [simulation results and width coupon](docs/experiments/2026-12-17-guide-stock.md) and [original guide study plan](docs/roadmap-2026-12-17.md). Run a [width study](docs/width-study.md) on a saved guide or reducer to see how fabrication variation affects the predictions.
 
 - [Three-position indexer](http://127.0.0.1:8078/builder#indexer). Play the motion, then compare the open frame and closed S-curve to see how the frame affects the predicted rest positions.
 - [Folded 15:1 reducer](http://127.0.0.1:8078/studio?example=folded15). Explore a point design, run verification and inspect the cut outline.
