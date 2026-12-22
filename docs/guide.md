@@ -400,6 +400,8 @@ uv run --extra mcp python -m flexure_designer_gen3.proposal_loop tighter-run --b
 
 Each run needs a new directory. The budget counts alternatives from the fixed three-width list. Inspect `comparison.json` for the brief, locks, estimates and failed limits. At 5 N, the 0.70 mm proposal exceeds both force and stress limits. The 0.45 and 0.40 mm alternatives predict 3.83 and 3.35 N respectively. At 3 N all three fail and only the report is written.
 
+A trial marked **stale or incomplete builder validation** uses one budget slot and receives no force score. The replay checks the design ID, edit revision and wire EDM validation against the builder read-back. The geometry must match the edit. The loop continues to the next width within budget. If the selected geometry or its validation changes on the final read-back, the replay stops before writing the project. Run the comparison again to obtain fresh evidence.
+
 In **Project → Open project**, load `guide-run/selected.flexure.json`. Inspect the named ports and open **Tune flexures** to see the right blade locked at its original 0.50 mm. The project carries editable geometry and targets. Opening it triggers fresh builder checks. The stock example can trigger a frame fallback because its envelope is too small for the default frame margin. Inspect the realized outline before using the design. The ranking supplies no plate verification, physical evidence or fabrication approval.
 
 ## Model limits

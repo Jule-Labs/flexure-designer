@@ -26,17 +26,24 @@ async def _call(client, tool, **args):
     return response.structured_content
 
 
-def _current(design, checked):
-    state = design["builder_validation"]
-    return (
-        checked["design_id"] == design["design_id"]
-        and checked["revision"] == design["revision"]
-        and checked["validation"]["status"] == "pass"
-        and state["current"]
-        and state["verified"]
-        and state["last"]["revision"] == design["revision"]
-        and state["last"]["process"] == "wire_edm"
-    )
+def _current(result, design_id, revision):
+    """Both the validation response and the read-back must confirm this edit."""
+    match result:
+        case {
+            "design_id": actual_id,
+            "revision": actual_revision,
+            "validation": {"status": "pass"},
+            "builder_validation": {
+                "current": True,
+                "verified": True,
+                "last": {"revision": last, "process": "wire_edm", "status": "pass"},
+            },
+        }:
+            return actual_id == design_id and all(
+                type(value) is int and value == revision for value in (actual_revision, last)
+            )
+        case _:
+            return False
 
 
 async def propose(client, max_force: float, budget: int):
@@ -65,7 +72,7 @@ async def propose(client, max_force: float, budget: int):
         "selected": None,
     }
     best = None
-    evidence = None
+    best_composition = None
     for width in WIDTHS_MM[:budget]:
         seed = await _call(client, "freeform_new", example_id="parallel_guide")
         design_id = seed["design_id"]
@@ -81,12 +88,21 @@ async def propose(client, max_force: float, budget: int):
         design = await _call(client, "freeform_get", design_id=design_id)
         row = {
             "design_id": design_id,
-            "revision": edited["revision"],
+            "revision": edited.get("revision") if isinstance(edited, dict) else None,
             "left_width_mm": width,
             "failed": [],
         }
         report["trials"].append(row)
-        if design["revision"] != edited["revision"] or not _current(design, checked):
+        revision = row["revision"]
+        if (
+            type(revision) is not int
+            or edited.get("design_id") != design_id
+            or not _current(checked, design_id, revision)
+            or checked.get("process") != "wire_edm"
+            or not _current(design, design_id, revision)
+            or not isinstance(design.get("composition"), dict)
+            or design["composition"] != edited.get("composition")
+        ):
             row["failed"] = ["stale or incomplete builder validation"]
             continue
         try:
@@ -105,14 +121,17 @@ async def propose(client, max_force: float, budget: int):
         )
         if not row["failed"] and (best is None or row["force_n"] < best["force_n"]):
             best = row
-            evidence = checked
+            best_composition = design["composition"]
 
     project = None
     if best:
         # A validation applies to a design revision, never to a later edit or a new brief.
         selected = await _call(client, "freeform_get", design_id=best["design_id"])
-        if selected["revision"] != best["revision"] or not _current(selected, evidence):
-            raise ValueError("Selected revision changed. Run the comparison again.")
+        if (
+            not _current(selected, best["design_id"], best["revision"])
+            or selected.get("composition") != best_composition
+        ):
+            raise ValueError("Selected revision or validation changed. Run the comparison again.")
         report["selected"] = best["design_id"]
         project = make_project(
             selected["composition"], brief.model_dump(), LOCKED, best["revision"]

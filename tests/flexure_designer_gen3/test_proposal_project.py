@@ -61,3 +61,65 @@ def test_withhold_project_on_unusable_evidence(monkeypatch, failure):
         "stale or incomplete builder validation" in row["failed"] for row in report["trials"]
     )
     assert report["selected"] is project is None
+
+
+@pytest.mark.parametrize("fault", ["missing", "status", "process", "wrong_design", "flag", "edit"])
+def test_bad_evidence_rejects_one_trial_and_continues(monkeypatch, fault):
+    call = loop._call
+    first = None
+
+    async def altered(client, tool, **args):
+        nonlocal first
+        data = await call(client, tool, **args)
+        if tool == "freeform_new" and first is None:
+            first = data["design_id"]
+        if args.get("design_id") == first:
+            if tool == "freeform_update_module" and fault == "edit":
+                del data["revision"]
+            if tool == "validate_freeform":
+                if fault == "missing":
+                    del data["validation"]
+                elif fault == "process":
+                    data["process"] = "laser"
+                elif fault == "flag":
+                    data["builder_validation"]["current"] = "false"
+            if tool == "freeform_get" and fault == "status":
+                data["builder_validation"]["last"]["status"] = "fail"
+            if tool in ("validate_freeform", "freeform_get") and fault == "wrong_design":
+                data["design_id"] = "different"
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 2)
+    rejected, valid = report["trials"]
+    assert rejected["failed"] == ["stale or incomplete builder validation"]
+    assert "force_n" not in rejected
+    assert report["selected"] == valid["design_id"]
+    assert project is not None
+
+
+@pytest.mark.parametrize("fault", ["missing", "geometry"])
+def test_changed_final_readback_withholds_project(monkeypatch, fault):
+    call = loop._call
+    reads = 0
+
+    async def altered(client, tool, **args):
+        nonlocal reads
+        data = await call(client, tool, **args)
+        if tool == "freeform_get":
+            reads += 1
+            if reads == 3:
+                if fault == "missing":
+                    data["builder_validation"]["last"] = None
+                else:
+                    data["composition"]["modules"].pop()
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+
+    async def check():
+        async with loop.Client(loop.build_server()) as client:
+            with pytest.raises(ValueError, match="Run the comparison again"):
+                await loop.propose(client, 5.0, 2)
+
+    anyio.run(check)
