@@ -41,6 +41,23 @@ The [width coupon](../../examples/guide-6061-width-coupon.svg) is a 60 × 30 mm 
 
 Now you know two numbers: the thinnest web that survives, and the **width error**, which is the measured width minus the drawn width. The coupon does not test fatigue life.
 
+### Compare leaf and notch widths on one plate
+
+To test your own widths, run this command from the repository root. Choose a new output directory for each run so you keep previous measurements.
+
+```sh
+uv run flexure-designer width-coupon --process laser --thickness 3 \
+  --widths 0.3 0.4 0.5 0.6 0.8 1.0 --out coupon-run-01
+```
+
+Open `coupon-run-01/coupon.svg` and check that it imports at **156 × 45 mm** for this example. Each column has an 18 mm straight leaf web above a pair of opposed 3 mm radius notches. The label gives the minimum nominal width in mm. Repeat a width in the list to include another specimen.
+
+- Assign black outlines in the `cut` group to cutting. Blue text in `engrave` is for marking only. Convert the text to paths if your importer requires it, or omit it and use the column order in the CSV. Check the operation preview before machining.
+- Choose `laser`, `waterjet` or `wire_edm`. Process and sheet thickness in mm are recorded for traceability. The drawing is nominal, with no kerf adjustment, lead-ins or start holes. Review those in CAM for your setup.
+- Fill in `measurements.csv` using the engraved IDs. Record the material, machine settings, instrument resolution, survival and any damage or warping. Take three readings along each leaf (L). For a notch (N), repeat the measurement at the narrowest throat three times. If a web is missing, record failed survival and leave the widths blank.
+
+Compare each profile separately. A surviving specimen alone cannot establish a reliable process minimum. The command leaves the application's process limits unchanged.
+
 ## 4. Kerf and width error
 
 **Kerf** is the width of material the cutter removes. If the tool runs along the middle of the line, it takes half a kerf from each side. A web between two cuts then ends up one kerf too thin. With a 0.25 mm kerf, the value Moving stage starts with, a 0.6 mm web would be 0.35 mm.
