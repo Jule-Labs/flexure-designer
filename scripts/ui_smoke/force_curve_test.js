@@ -109,3 +109,34 @@ test("different input, axis or drive sense prevents overlay", () => {
     assert.equal(card.match(/<polyline/g).length, 1);
   }
 });
+
+test("exact input and end controls follow the last sample, including after a fold", () => {
+  const ref = {...full, points:[pt(0,0,0), pt(2,4,1), pt(0.125,7,3)]};
+  const fields = {
+    "fc-inspect": {},
+    "fc-range": {id:"fc-range", min:"0", max:"8"},
+    "fc-exact": {id:"fc-exact", min:"0", max:"8"},
+  };
+  for (const id of ["fc-exact", "fc-range"]) {
+    Object.defineProperty(fields[id], "valueAsNumber", {get() { return Number(this.value); }});
+  }
+  context.document = {getElementById: id => fields[id]};
+  context._fcurve = {res:full};
+  vm.runInNewContext(extract("_fcSlide") + extract("_fcEnd"), context);
+  assert.match(context.compare(full, ref), /Pinned end/);
+  context._fcEnd(ref);
+  assert.equal(fields["fc-range"].value, 0.125);
+  assert.match(fields["fc-inspect"].innerHTML, /#2 · 7 N · 3 mm/);
+  context._fcEnd(full);
+  assert.equal(fields["fc-exact"].value, 8);
+  assert.match(fields["fc-inspect"].innerHTML, /outside trace/);
+  fields["fc-range"].value = 1.25;
+  context._fcSlide(fields["fc-range"]);
+  assert.equal(fields["fc-exact"].value, 1.25);
+  for (const value of [NaN, -1, 9]) {
+    fields["fc-exact"].value = value;
+    context._fcSlide(fields["fc-exact"]);
+    assert.match(fields["fc-inspect"].textContent, /0 to 8 mm/);
+    assert.equal(fields["fc-range"].value, 1.25);
+  }
+});
