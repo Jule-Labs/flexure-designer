@@ -410,3 +410,31 @@ In **Project → Open project**, load `guide-run/selected.flexure.json`. Inspect
 - Verification compares nonlinear beam results at stroke with small-displacement, in-plane finite element analysis of the slotted plate. Stress is a corrected beam estimate. The actuator load uses the more demanding of the beam prediction and a plate-stiffness correction. Results are uncalibrated against physical parts. Export supplies cut outlines. Process planning, tolerances, material condition and service-life qualification remain separate.
 
 For the evidence behind the checks and the remaining physical uncertainties, see [Validation](validation.md).
+
+## Scoring a force curve target
+
+The example targets in `examples/constant-force.target.json` and `examples/snap.target.json` specify signed force at input displacements. The interval is the full displacement range that must be covered. Each tolerance is the allowed force error at that point. On a folded trace, set `branch` to the zero-based branch to compare.
+
+```python
+import json
+from pathlib import Path
+from flexure_designer_gen3.builder.force_target import ForceTarget, score_trace
+from flexure_designer_gen3.builder.force_curve import force_displacement_curve
+from flexure_designer_gen3.builder.examples import get_example
+
+comp = get_example("parallel_guide")
+spec = ForceTarget.model_validate_json(Path("examples/constant-force.target.json").read_text())
+trace = force_displacement_curve(comp, direction=spec.direction, stroke_mm=1.0)
+report = score_trace(spec, trace)
+print(json.dumps({key: report[key] for key in (
+    "eligible", "rms_error_n", "max_error_n", "covered_mm", "unmet"
+)}, indent=2))
+```
+
+This guide deliberately misses the 4 N plateau. It covers 0.2–0.8 mm with about 19.74 N RMS error and exceeds the tolerance most at 0.8 mm. Both example targets are synthetic.
+
+Force sign is measured relative to the selected drive direction. The scorer linearly interpolates force and tolerance between points. It checks every knot of both curves and integrates squared error over displacement, so closer sample spacing does not give a region extra weight. Without tolerances the error still ranks candidates.
+
+Use only results with `eligible` set to true for ranking. The trace must reach its declared stroke, pass the half-step check and cover the entire interval on the selected branch. A missing interval gives no RMS score. If the path reverses or jumps vertically, inspect `branches_mm` in trace order, select a branch and save the choice with `Path("target.json").write_text(spec.model_dump_json(indent=2))`. The score describes curve shape. Stability and mechanical verification require separate checks.
+
+The local API accepts the same JSON object as the optional `target` field on `POST /api/builder/force_curve`. It defaults to the target direction and returns `target_score` alongside the original trace. Set `stroke_mm` to reach the interval if the current design permits it.

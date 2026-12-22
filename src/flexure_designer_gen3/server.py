@@ -4074,20 +4074,27 @@ async def builder_plate_ratio(body: dict) -> dict:
 def builder_force_curve(body: dict) -> dict:
     """Force-displacement curve of a Freeform composition (issue #26).
 
-    Body: {composition: {...}, direction?: 1|-1, stroke_mm?: float, n_points?: int}
+    Body: {composition: {...}, direction?: 1|-1, stroke_mm?: float, n_points?: int, target?: ForceTarget}
+    A supplied target sets the default direction and adds target_score to the trace.
     Returns the dict from ``builder.force_curve.force_displacement_curve``: the input
     force at each arc-length step up to the declared stroke, on the audit's beam model.
     A model that cannot be traced returns ``ok: false`` with a reason (200), like the
     plate ratio.
     """
     from flexure_designer_gen3.builder.force_curve import force_displacement_curve
+    from flexure_designer_gen3.builder.force_target import ForceTarget, score_trace
+
+    try:
+        target = ForceTarget.model_validate(body["target"]) if "target" in body else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     try:
         comp = _builder_comp_from_dict(body.get("composition", body))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
     try:
-        direction = int(body.get("direction", 1))
+        direction = int(body.get("direction", target.direction if target else 1))
         stroke = body.get("stroke_mm")
         stroke = None if stroke is None else float(stroke)
         n_points = int(body.get("n_points", 40))
@@ -4095,7 +4102,10 @@ def builder_force_curve(body: dict) -> dict:
         raise HTTPException(status_code=422, detail=f"invalid option: {e}")
     if not 2 <= n_points <= 400:
         raise HTTPException(status_code=422, detail="n_points must be between 2 and 400")
-    return force_displacement_curve(comp, stroke_mm=stroke, direction=direction, n_points=n_points)
+    trace = force_displacement_curve(comp, stroke_mm=stroke, direction=direction, n_points=n_points)
+    if target is not None:
+        trace["target_score"] = score_trace(target, trace)
+    return trace
 
 
 @app.post("/api/builder/realized_deformation")
