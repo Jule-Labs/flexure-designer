@@ -29,7 +29,7 @@ Start with the guide and a folded reducer. Carry user-defined process limits thr
 Let a designer specify the response they want. Start with a constant-force interval, then add a snap target with an explicit loading direction and path.
 
 - [#74 · Define targets and score traces](https://github.com/Jule-Labs/flexure-designer/issues/74)
-- [#75 · Synthesize and independently check a candidate](https://github.com/Jule-Labs/flexure-designer/issues/75)
+- [#75 · Synthesize and independently check a candidate](https://github.com/Jule-Labs/flexure-designer/issues/75) · [Parallel guide experiment](guide-synthesis.md)
 
 **Exit check** — Recover a known response, reject a trace that ends before the target interval and explain an unsuccessful search. Recheck the winning design at finer resolution and report any change in branch, peak or constraint status.
 
