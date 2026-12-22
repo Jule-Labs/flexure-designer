@@ -26,6 +26,8 @@ Open `flexure-auto-plate.dxf` in your CAD or CAM program and check three things.
 
 The outline is nominal. It shows the part you want, not the path of the tool.
 
+For a DXF paired with stock thickness, mounting coordinates and a revision check, follow the [verified guide handoff](../guide-handoff.md).
+
 ## 3. Cut a coupon first
 
 The app assumes that a laser can hold a 0.6 mm web. That is an assumption for screening, not a fact about your machine. Test it before you cut the part.
