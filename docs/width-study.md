@@ -26,6 +26,10 @@ The study varies fixed-guided blades (including the reducer coupler) and lever h
 
 `observed_ranges` includes every available prediction across the listed cases, including nominal and cases with geometry or process failures. These are sampled extrema. They provide no worst-case guarantee or production yield estimate. Ratio is signed input travel divided by output travel.
 
+For the bounds or uniform cases alone, read `variation_ranges`. Its `case_count` excludes nominal and bias-only references. The shared bias still applies to every varied width. Under `metrics`, each `range` includes all available predictions, even when a process check fails. Look up `minimum_cases`, `maximum_cases` and `unavailable_cases` by name in `cases` to see the offsets and checks. Tied extrema list every matching case. A null range means no predictions were available for that metric. A zero case count means the plan applied no independent variation.
+
+In the guide example, ten variation cases contribute to the force range. The lowest and highest forces occur at `all_low` and `all_high`. The signed ratio reaches its extremes at `bB_low` and `bB_high`, when only blade bB changes.
+
 Inspect `motion_clearance` for collisions at the sampled stroke positions and `slot_clearance` for gaps below the project's process limit. A null result means the check was unavailable or inconclusive, including when plate construction fails. The process limits flag also includes Studio’s minimum web between cuts (including mounting holes) for both supported processes. It is null if the plate cannot be checked and no process failure is established. Inspect `failures` and `gate_error` alongside the process and geometry flags. The failed solve count includes nonpositive widths rejected before solving. Missing predictions remain null. These simulations supply no physical validation or export approval.
 
 To repeat the study with the same software version, use the original project and save the report's `plan` object as the plan file. The report also stores the full selection for Python replay.
