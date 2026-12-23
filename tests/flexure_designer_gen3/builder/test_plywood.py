@@ -1,6 +1,7 @@
 """Issue #45, stage 2: the experimental isotropic plywood approximation."""
 
 import copy
+import math
 from dataclasses import replace
 
 import pytest
@@ -216,6 +217,31 @@ def test_face_grain_alignment_is_modulo_180_with_inclusive_one_degree_tolerance(
     (problem,) = stock_problems(guide(edited(face_grain_angle_deg=88.99)))
     assert "more than 1°" in problem
 
+
+@pytest.mark.parametrize("center_first", [False, True])
+def test_fixed_grain_checks_each_blade_independently(center_first):
+    comp = guide(edited(face_grain_angle_deg=90.0))
+    left, right, stage = comp.modules
+    blades = []
+    mounts = []
+    for blade, angle, mount in zip((left, right), (89.25, 90.75), comp.anchors[:2], strict=True):
+        length = blade.parameters["length_mm"]
+        x = blade.x_mm - length * math.cos(math.radians(angle))
+        y = 25.0 - length * math.sin(math.radians(angle))
+        blades.append(replace(blade, x_mm=x, y_mm=y, rotation_deg=angle))
+        mounts.append(replace(mount, x_mm=x, y_mm=y))
+    center = replace(left, instance_id="center_blade", x_mm=20.0, y_mm=10.0,
+                     parameters={**left.parameters, "length_mm": 15.0})
+    mounts.append(replace(comp.anchors[0], id="baseC", x_mm=20.0, y_mm=10.0))
+    if center_first:
+        blades.insert(0, center)
+    else:
+        blades.append(center)
+    stage = replace(stage, extra_snap_points=({"id": "center", "local_x_mm": 0.0,
+                                               "local_y_mm": 0.0},))
+    comp = replace(comp, modules=(*blades, stage), anchors=(*mounts, *comp.anchors[2:]))
+    assert stock_problems(comp) == []
+    assert audit(comp)["stress_ceiling_mpa"] == 31.8
 
 def test_fixed_grain_needs_readable_blade_axes(monkeypatch):
     from flexure_designer_gen3.builder import plywood

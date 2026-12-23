@@ -127,15 +127,15 @@ def _check(comp, m: UserMaterial) -> tuple[list[str], str]:
         return problems, "The flexure direction could not be read from this design."
     angles = _directions(axes)
     text = " and ".join(f"{a:g}°" for a in angles)
-    if len(angles) > 1:
-        problems.append(f"the flexures run at {text} from +X, so they cannot all follow the face "
-                        "grain")
     if m.face_grain_angle_deg is not None:
         grain = m.face_grain_angle_deg % 180.0
         if any(not _aligned(axis, grain) for axis in axes):
             problems.append("one or more flexures differ from the specified face grain "
                             f"by more than {_SAME_DIRECTION_DEG:g}°")
         return problems, f"Face grain at {grain:g}° from +X. Flexures at {text} from +X."
+    if len(angles) > 1:
+        problems.append(f"the flexures run at {text} from +X, so they cannot all follow the face "
+                        "grain")
     return problems, (f"Cut the sheet with its face grain at {text} from +X." if len(angles) == 1
                       else "")
 
