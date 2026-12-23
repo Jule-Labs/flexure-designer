@@ -50,3 +50,26 @@ def test_rejects_missing_drawing_units():
     del doc.header["$INSUNITS"]
     with pytest.raises(ValueError, match="millimetres"):
         read_plate(_dxf_bytes(doc))
+
+
+@pytest.mark.parametrize("hidden", ["off", "frozen", "opening"])
+def test_rejects_hidden_cuts(hidden):
+    plate = Polygon([(0, 0), (12, 0), (12, 9), (0, 9)], [[(2, 1), (5, 1), (4, 4), (2, 3)]])
+    doc = ezdxf.read(io.StringIO(geometry_to_dxf_bytes(plate).decode()))
+    layer = doc.layers.get("CUT")
+    if hidden == "off":
+        layer.off()
+    elif hidden == "frozen":
+        layer.freeze()
+    else:
+        doc.modelspace()[1].dxf.invisible = 1
+
+    with pytest.raises(ValueError, match="visible"):
+        read_plate(_dxf_bytes(doc))
+
+
+def test_locked_cut_layer_remains_visible():
+    plate = Polygon([(0, 0), (12, 0), (12, 9), (0, 9)])
+    doc = ezdxf.read(io.StringIO(geometry_to_dxf_bytes(plate).decode()))
+    doc.layers.get("CUT").lock()
+    assert read_plate(_dxf_bytes(doc)).equals(plate)

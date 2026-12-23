@@ -8,7 +8,7 @@ from shapely.geometry import Polygon
 
 
 def read_plate(data: bytes) -> Polygon:
-    """Read closed, straight CUT LWPOLYLINE contours in millimetres.
+    """Read visible, closed, straight CUT LWPOLYLINE contours in millimetres.
 
     The first contour is the exterior; remaining contours are holes. Only the
     exact 2D format emitted by ``geometry_to_dxf_bytes`` is accepted.
@@ -27,9 +27,16 @@ def read_plate(data: bytes) -> Polygon:
     entities = list(doc.modelspace())
     if not entities:
         raise ValueError("DXF has no contours")
+    # Hidden contours still contribute to polygon equality.
+    if "CUT" in doc.layers:
+        layer = doc.layers.get("CUT")
+        if layer.is_off() or layer.is_frozen():
+            raise ValueError("CUT layer must be visible (on and thawed)")
     for entity in entities:
         if entity.dxftype() != "LWPOLYLINE" or entity.dxf.layer != "CUT":
             raise ValueError("Only CUT LWPOLYLINE entities are supported")
+        if entity.dxf.invisible:
+            raise ValueError("All CUT contours must be visible")
         if not entity.closed:
             raise ValueError("CUT contours must be closed")
         if entity.dxf.get("elevation", 0) != 0 or entity.dxf.get("thickness", 0) != 0:

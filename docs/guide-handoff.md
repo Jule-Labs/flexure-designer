@@ -22,4 +22,6 @@ Both commands also compare the mounting holes directly with the design. Each spe
 3. Select the plate region with all seven openings excluded. Extrude it 3 mm along +Z using the manifest thickness. Compare the cut profiles and hole centers before applying any CAD simplification.
 4. The example specifies laser cutting. The DXF contains nominal finished geometry. Apply kerf compensation once in downstream CAM.
 
+Both export and check reject a DXF if the `CUT` layer is off or frozen, or if an individual cut contour is marked invisible. A locked layer can still be visible. Check that your CAD import also shows every opening, since the reader cannot see the receiving application's display settings.
+
 The reader accepts one planar guide with straight, closed DXF lightweight polylines, exterior first. Circles and curved slots are represented by polygonal contours. It does not import arbitrary CAD edits, arcs, blocks, assemblies or toolpaths. The numerical checks cover the saved positive stroke and model assumptions. Reverse travel, physical performance, fatigue life and machine setup remain outside that scope.
