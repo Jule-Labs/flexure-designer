@@ -32,7 +32,40 @@ def test_recover_non_nominal_guide_and_report_disagreement():
     ref = check["linear_reference"]
     assert ref["force_n"] == pytest.approx(7.68)
     assert ref["within_band"] is False
+    assert ref["max_error_input_mm"] == pytest.approx(0.1)
+    assert ref["tightest_margin"]["margin_n"] == pytest.approx(-0.01)
     assert ref["fine_minus_linear_n"] == pytest.approx(-0.033, abs=0.005)
+
+
+def test_variable_band_has_different_error_and_margin_locations():
+    # The 0.6 mm blades give 76.8 N/mm. Clip the last segment in half.
+    comp = gs.resized(gs.get_example("parallel_guide"), {"left_blade": 0.6, "right_blade": 0.6})
+    curve = target(
+        interval_mm=[0, 0.075],
+        points=[
+            {"input_mm": 0, "force_n": 0, "tolerance_n": 0.1},
+            {"input_mm": 0.05, "force_n": 3.74, "tolerance_n": 0.05},
+            {"input_mm": 0.1, "force_n": 7.28, "tolerance_n": 0.8},
+        ],
+    )
+    ref = gs._reference_band(comp, curve)
+    assert ref["max_error_input_mm"] == 0.075
+    assert ref["max_error_n"] == pytest.approx(0.25)
+    assert ref["within_band"] is False
+    assert ref["tightest_margin"] == pytest.approx({
+        "input_mm": 0.05,
+        "reference_force_n": 3.84,
+        "target_force_n": 3.74,
+        "tolerance_n": 0.05,
+        "margin_n": -0.05,
+    })
+
+
+def test_reference_reports_only_error_without_a_band():
+    curve = target(points=[{"input_mm": 0, "force_n": 0}, {"input_mm": 0.1, "force_n": 0}])
+    ref = gs._reference_band(gs.get_example("parallel_guide"), curve)
+    assert ref["max_error_input_mm"] == 0.1
+    assert ref["tightest_margin"] is ref["within_band"] is None
 
 
 def test_locked_width_cannot_reach_target():
