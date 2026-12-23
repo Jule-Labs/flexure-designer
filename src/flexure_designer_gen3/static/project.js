@@ -86,6 +86,12 @@
       <details id="project-guides">
         <summary>Compare guide families</summary>
         <p>Keep all four points and sheet stock fixed. Search blade widths up to 2 mm. Locks keep the selected widths.</p>
+        <fieldset>
+          <legend>Branch with additional locks</legend>
+          <p>Choose widths to keep in a new copy. Existing locks carry over. The parent stays unchanged.</p>
+          <div class="project-row" id="project-branch-blades"></div>
+          <button type="button" id="project-create-branch" disabled>Create branch</button>
+        </fieldset>
         <form id="project-search" class="project-row">
           <label>Minimize<select name="objective">
             <option value="force">Drive force</option><option value="stress">Peak stress</option>
@@ -413,6 +419,34 @@
     }
   };
 
+  function showBranch(view, data) {
+    const blades = el("branch-blades");
+    const create = el("create-branch");
+    const inherited = new Set(data.settings.tuning.locked);
+    blades.replaceChildren();
+    create.disabled = true;
+    for (const part of data.composition.modules) {
+      if (part.module_id !== "fixed_guided_blade") continue;
+      const input = make("input");
+      input.type = "checkbox";
+      input.value = part.instance_id;
+      input.checked = input.disabled = inherited.has(input.value);
+      const label = make("label", input.value + " · " + part.parameters.thickness_mm + " mm");
+      label.prepend(input);
+      blades.append(label);
+    }
+    const selected = () => Array.from(blades.querySelectorAll("input:checked:enabled"), i => i.value);
+    blades.onchange = () => { create.disabled = !selected().length; };
+    create.onclick = () => {
+      const extra = selected();
+      if (!extra.length || view !== project.current()) return;
+      const copy = view.adapter.capture();
+      copy.settings.tuning.locked = [...new Set([...(copy.settings.tuning.locked || []), ...extra])];
+      dialog.close();
+      project.revise("Branch · locked " + extra.join(", "), copy);
+    };
+  }
+
   function review(view) {
     const data = view.adapter.capture();
     const reference = referenceOf(data);
@@ -422,6 +456,7 @@
     clearSearch();
     el("guides").hidden = !data.source?.pointSource?.brief?.points ||
       data.beamBrief?.ratio !== 1 || data.linkState?.startsWith("Independent");
+    if (!el("guides").hidden) showBranch(view, data);
     if (data.source?.search && !el("guides").open) {
       const fields = searchForm.elements;
       const saved = data.source.search;
