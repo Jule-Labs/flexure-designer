@@ -8796,6 +8796,16 @@ function _fcInspect(r, ref, x) {
   let h = _fcurveSvg(r.points, ref.points, x, hits);
   const fmt = v => Number.isFinite(v) ? Number(v.toPrecision(5)) : "—";
   h += '<div class="vcard-plate-diff">Input ' + fmt(x) + ' mm</div>';
+  let difference;
+  if (hits.some(group => !group.length)) {
+    difference = "unavailable outside the shared trace";
+  } else if (hits.some(group => group.length > 1)) {
+    difference = "multiple crossings, no unique pair";
+  } else {
+    const delta = hits[0][0].force_n - hits[1][0].force_n;
+    difference = (delta > 0 ? "+" : "") + fmt(delta) + " N";
+  }
+  h += '<div class="vcard-plate-diff">Force (current − pinned) · ' + difference + '</div>';
   const positions = traces.flatMap(t => t.points.map(p => p.output_mm)).filter(Number.isFinite);
   const low = Math.min(0, ...positions), high = Math.max(0, ...positions);
   const pos = v => high === low ? 140 : 8 + 264 * (v - low) / (high - low);
