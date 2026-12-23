@@ -68,3 +68,10 @@ def test_twice_as_many_legs_halves_deflection():
 def test_bad_inputs_or_geometry(change):
     with pytest.raises(ValueError):
         radial_response(**{**SPEC, **change})
+
+
+def test_load_on_attachment_circle_roundoff():
+    case = {**SPEC, "hub_radius_mm": 3.3, "x_mm": 1.98, "y_mm": 2.64}
+    assert radial_response(**case)["load_z_mm"] > 0
+    with pytest.raises(ValueError, match="attachment circle"):
+        radial_response(**{**case, "x_mm": 1.980000001})

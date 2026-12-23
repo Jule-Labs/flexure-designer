@@ -36,7 +36,8 @@ def radial_response(
         raise ValueError("Supply finite numeric dimensions, properties and loads.")
     if min(dimensions) <= 0 or not -1 < nu < 0.5:
         raise ValueError("Use positive dimensions and modulus with -1 < nu < 0.5.")
-    if math.hypot(x_mm, y_mm) > hub_radius_mm:
+    # A point on the circle can round one float above the supplied radius.
+    if math.hypot(x_mm, y_mm) > math.nextafter(hub_radius_mm, math.inf):
         raise ValueError("The load must lie inside or on the attachment circle.")
     if width_mm >= 2 * hub_radius_mm * math.tan(math.pi / legs):
         raise ValueError("Adjacent leg roots touch or overlap at the hub.")
