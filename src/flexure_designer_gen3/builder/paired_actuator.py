@@ -37,7 +37,17 @@ def paired_response(comp: Composition, *, stroke_mm: float) -> dict:
         for key in ("thickness_mm", "out_of_plane_thickness_mm"):
             if key in module.parameters:
                 value = module.parameters[key]
-                if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+                # Composition JSON may encode user-entered numeric values as
+                # strings. Accept those, but keep booleans out (float(True) is 1).
+                try:
+                    numeric_value = (
+                        float(value)
+                        if type(value) in (int, float, str)
+                        else math.nan
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    numeric_value = math.nan
+                if not math.isfinite(numeric_value) or numeric_value <= 0:
                     raise ValueError(f"{module.instance_id}: {key} must be finite and positive.")
     axis = inputs[0].force_axis
     if axis not in ("x", "y") or inputs[1].force_axis != axis:

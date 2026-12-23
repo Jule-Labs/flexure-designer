@@ -55,6 +55,28 @@ def test_rejects_invalid_section_thickness(pair, key, value):
         paired_response(comp, stroke_mm=0.09)
 
 
+@pytest.mark.parametrize("key", ["thickness_mm", "out_of_plane_thickness_mm"])
+@pytest.mark.parametrize("value", ["0.8", "3"])
+def test_accepts_numeric_string_section_thickness(pair, key, value):
+    upper = pair.modules[-1]
+    quoted = replace(upper, parameters={**upper.parameters, key: value})
+    comp = replace(pair, modules=(*pair.modules[:-1], quoted))
+    result = paired_response(comp, stroke_mm=0.09)
+    numeric = replace(upper, parameters={**upper.parameters, key: float(value)})
+    reference = replace(pair, modules=(*pair.modules[:-1], numeric))
+    assert result == paired_response(reference, stroke_mm=0.09)
+
+
+@pytest.mark.parametrize("key", ["thickness_mm", "out_of_plane_thickness_mm"])
+@pytest.mark.parametrize("value", [True, "not-a-number", "NaN", "inf", "0", "-0.8"])
+def test_rejects_invalid_numeric_string_or_boolean_section_thickness(pair, key, value):
+    upper = pair.modules[-1]
+    invalid = replace(upper, parameters={**upper.parameters, key: value})
+    comp = replace(pair, modules=(*pair.modules[:-1], invalid))
+    with pytest.raises(ValueError, match=key):
+        paired_response(comp, stroke_mm=0.09)
+
+
 def test_rotated_pair_signed_output(pair):
     # Rotate clockwise and read the lower-coordinate tip instead.
     modules = tuple(
