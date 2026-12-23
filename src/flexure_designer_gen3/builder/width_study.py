@@ -21,6 +21,45 @@ _WIDTHS = {"fixed_guided_blade": "thickness_mm", "lever": "hinge_thickness_mm"}
 _METRICS = ("force_n", "signed_input_output_ratio", "peak_stress_mpa")
 
 
+def _feature_effects(plan, cases):
+    """Compare single-width bounds against the same common bias."""
+    if plan.distribution != "bounds" or not plan.variation_mm:
+        return None
+
+    def checks(row):
+        return {
+            key: row[key]
+            for key in (
+                "motion_clearance", "slot_clearance", "geometry_passed", "process_limits_passed"
+            )
+        }
+
+    reference = next(c for c in cases if c["name"] == ("bias" if plan.bias_mm else "nominal"))
+    effects = {}
+    for case in cases:
+        # With one feature, all_low and all_high are already the individual cases.
+        if len(case["offsets_mm"]) != 1:
+            continue
+        ((feature, offset),) = case["offsets_mm"].items()
+        delta = {
+            key: case[key] - reference[key]
+            if case[key] is not None and reference[key] is not None
+            else None
+            for key in _METRICS
+        }
+        effects.setdefault(feature, {})["low" if offset < 0 else "high"] = {
+            "case": case["name"],
+            "finished_width_mm": case["widths_mm"][feature],
+            "delta": delta,
+            "checks": checks(case),
+        }
+    return {
+        "reference_case": reference["name"],
+        "reference_checks": checks(reference),
+        "by_feature": effects,
+    }
+
+
 def _evaluate(comp, process, widths):
     row = dict.fromkeys(_METRICS)
     row.update(
@@ -146,6 +185,7 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
         "selection": selection.model_dump(mode="json"),
         "plan": plan.model_dump(),
         "features": features,
+        "feature_effects": _feature_effects(plan, cases),
         "cases": cases,
         "observed_ranges": ranges,
         "failed_solves": sum(c["solve_error"] is not None for c in cases),
