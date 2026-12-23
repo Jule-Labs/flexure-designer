@@ -250,9 +250,13 @@ In Freeform, choose a technique under **Export → For**, then **Download 3MF (3
 
 The 3MF is in millimetres. It records the material name, sheet thickness and technique, but the material name does not change the print. The STL has no unit or material, so its file name gives the thickness and material, for example `flexure-3mm-petg.stl`. Neither file contains print settings. Choose walls, infill and layer height in the slicer.
 
+For PLA and PETG, expand the warning count in the validation card. The model assumes isotropic material at 100% infill. The registry gives no test orientation, so a flat export does not imply measured XY properties. A passing fatigue margin only compares stress with a placeholder. It cannot establish cycle life.
+
+If the part carries a steady load, creep can increase its deflection. If a stop holds it deflected, stress relaxation can reduce its holding force. Freeform does not predict either effect or infer a sustained load from the stroke setting. See the Open University’s [introduction to polymer viscoelasticity](https://www.open.edu/openlearn/science-maths-technology/chemistry/introduction-polymers/content-section-5.3).
+
 **Download 3MF + print notes (ZIP)** holds the same 3MF and a short `PRINT.md` for the design. The notes cover orientation, the wall loops that fill each flexure, the material values the app used, suggested settings and warnings, such as a flexure under 0.8 mm or a material that is not a print material. They are calculated from the design and no print has been tested. Enter the settings in your slicer yourself.
 
-Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation. If a blade or gap is below your [process limits](#set-your-process-limits), you still get the file, with a warning that names the width and the limit. Printed parts are anisotropic and creep, and the audit models them as isotropic. Script the routes with `POST /api/builder/export/3mf?technique=…`, `/api/builder/export/print?technique=…` (the ZIP) or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
+Export refuses a design whose flexures have different sheet thicknesses or materials. A single extrusion cannot represent both. The export adds no kerf, clearance or print compensation. If a blade or gap is below your [process limits](#set-your-process-limits), you still get the file, with a warning that names the width and the limit. Script the routes with `POST /api/builder/export/3mf?technique=…`, `/api/builder/export/print?technique=…` (the ZIP) or `/api/builder/export/stl?technique=…`, using the composition JSON as the body.
 
 ### Bolt an interior mount to the base
 

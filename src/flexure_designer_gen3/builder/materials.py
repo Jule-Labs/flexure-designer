@@ -234,6 +234,12 @@ class SuppliedMaterial:
     source: str = "user-supplied"
 
 
+_PRINT_FATIGUE = PropertySource(
+    "estimated", "Registry placeholder (about 30% of nominal yield), no cited S-N data.",
+    "Print orientation unspecified. For screening only, not a cycle-life rating.",
+)
+
+
 # The material registry. fatigue_50pct_mpa values for steels are conservative
 # textbook endurance limits (R=-1, polished surface); for non-ferrous metals
 # and polymers they are placeholders pending real S-N test data (aluminum and
@@ -248,9 +254,11 @@ MATERIALS: dict[str, Material] = {
                         "PLACEHOLDER fatigue 0.58×yield"),
     "PEEK": Material("PEEK", 3600.0, 0.38, 97.0, 35.0, 1320.0, False, "PLACEHOLDER fatigue ~0.36×yield"),
     "pla": Material("pla", 3500.0, 0.36, 50.0, 15.0, 1240.0, True,
-                    "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled"),
+                    "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled",
+                    provenance={"fatigue_50pct_mpa": _PRINT_FATIGUE}),
     "petg": Material("petg", 2100.0, 0.40, 47.0, 14.0, 1270.0, True,
-                     "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled"),
+                     "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled",
+                     provenance={"fatigue_50pct_mpa": _PRINT_FATIGUE}),
     # Issue #22. Every property records its status, source and conditions.
     "ss304_annealed": Material(
         "ss304_annealed", 200000.0, 0.28, 205.0, None, 7900.0, False,
@@ -355,6 +363,23 @@ def flexure_materials(comp: Composition) -> dict[str, list[str]]:
         if m.module_id in COMPLIANT_MODULE_IDS or "material" in params:
             out.setdefault(params.get("material", "spring_steel"), []).append(m.instance_id)
     return out
+
+
+def print_warnings(comp: Composition) -> list[str]:
+    """Stroke limits alone do not tell us whether a flexure stays deflected."""
+
+    printed = [name for name in sorted(flexure_materials(comp))
+               if name in MATERIALS and MATERIALS[name].is_print]
+    if not printed:
+        return []
+    message = (
+        f"{', '.join(name.upper() for name in printed)}: The model ignores print orientation. "
+        "Under constant load, creep can increase deflection. At fixed deflection, "
+        "stress relaxation can reduce holding force."
+    )
+    if any(MATERIALS[n].property_source("fatigue_50pct_mpa") == _PRINT_FATIGUE for n in printed):
+        message += " The fatigue values are placeholders and cannot establish cycle life."
+    return [message]
 
 
 def fatigue_unavailable(comp: Composition) -> list[dict]:

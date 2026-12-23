@@ -36,6 +36,7 @@ from flexure_designer_gen3.builder.connectivity import (
     check_port_connectivity,
 )
 from flexure_designer_gen3.builder.manufacturability_gate import PROCESS_LIMIT_CHECKS
+from flexure_designer_gen3.builder.materials import print_warnings
 from flexure_designer_gen3.builder.plywood import (
     material_reports,
     plywood_materials,
@@ -758,6 +759,7 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
 
     # --- Coupled FE solve (runs only when composition reached "preview-valid") ---
     user_materials = tuple(material_reports(comp))
+    warnings.extend(print_warnings(comp))
     warnings.extend(warning_text(m) for m in user_materials)
     if user_materials:
         warnings.extend(_user_material_mismatches(comp))
