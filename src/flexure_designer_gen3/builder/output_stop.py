@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -68,7 +69,9 @@ def stop_sweep(
         approach = direction * free
         # At first touch the stop carries no load. Use only a relative
         # tolerance so small positive gaps do not disappear at zero load.
-        if math.isclose(approach, gap_mm, rel_tol=1e-10):
+        # The assembled frame solve accumulates roundoff (about 7e-10
+        # relative at 30 elements per half of the example cantilever).
+        if math.isclose(approach, gap_mm, rel_tol=1e-8):
             state, reaction, output = "touching", 0.0, direction * gap_mm
         elif approach > gap_mm:
             state = "loaded"
@@ -107,6 +110,11 @@ def stop_sweep(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    # argparse otherwise treats negative exponent notation (e.g. -1e-3)
+    # as an option rather than as one of the float arguments.
+    parser._negative_number_matcher = re.compile(
+        r"^-(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+    )
     parser.add_argument("composition", type=Path, help="Freeform composition JSON")
     parser.add_argument("--gap-mm", required=True, type=float)
     parser.add_argument("--direction", choices=(-1, 1), type=int, default=1)

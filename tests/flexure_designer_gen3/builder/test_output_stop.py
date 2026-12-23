@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -46,9 +48,13 @@ def test_tip_stop_load_and_release(direction):
         assert p["remaining_gap_mm"] * p["reaction_n"] == 0
 
 
-def test_separate_midpoint_stop_changes_tip_response():
+@pytest.mark.parametrize("n_seg", [4, 24, 30])
+def test_separate_midpoint_stop_changes_tip_response(n_seg):
     path = Path(__file__).resolve().parents[3] / "examples/cantilever-stop.json"
-    comp = composition_from_dict(json.loads(path.read_text()))
+    data = json.loads(path.read_text())
+    for module in data["modules"]:
+        module["parameters"]["n_seg"] = n_seg
+    comp = composition_from_dict(data)
     report = stop_sweep(comp, forces_n=[0.1, 0.2, 0.05], gap_mm=0.045)
     json.dumps(report, allow_nan=False)
     assert (report["input_id"], report["output_id"]) == ("tip", "midpoint")
@@ -56,6 +62,9 @@ def test_separate_midpoint_stop_changes_tip_response():
     # For L=30, a=L/2, EI=6250, Caa=a^3/(3EI)=0.18, CLL=1.44 and
     # CaL=CLa=a^2(3L-a)/(6EI)=0.45 mm/N.
     assert touch["state"] == "touching"
+    assert touch["reaction_n"] == 0
+    assert touch["output_mm"] == 0.045
+    assert touch["remaining_gap_mm"] == 0
     assert loaded["free_output_mm"] == pytest.approx(0.09)
     assert loaded["output_mm"] == pytest.approx(0.045)
     assert loaded["reaction_n"] == pytest.approx(-0.25)
@@ -97,3 +106,34 @@ def test_stop_cannot_supply_missing_ground():
     free = replace(comp, anchors=tuple(a for a in comp.anchors if a.role != "mount"))
     with pytest.raises(ValueError, match="mount"):
         stop_sweep(free, gap_mm=0, forces_n=[1])
+
+
+def test_tiny_positive_gap_remains_open_at_zero_load():
+    comp = get_example("single_blade_cantilever")
+    point = stop_sweep(comp, forces_n=[0], gap_mm=1e-14)["points"][0]
+    assert point["state"] == "open"
+    assert point["remaining_gap_mm"] == 1e-14
+
+
+def test_cli_accepts_signed_scientific_notation():
+    path = Path(__file__).resolve().parents[3] / "examples/cantilever-stop.json"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "flexure_designer_gen3.builder.output_stop",
+            str(path),
+            "--gap-mm",
+            "0.045",
+            "--forces-n",
+            "0",
+            "-1e-3",
+            "0.2",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    points = json.loads(result.stdout)["points"]
+    assert [point["force_n"] for point in points] == [0, -0.001, 0.2]
+    assert [point["state"] for point in points] == ["open", "open", "loaded"]

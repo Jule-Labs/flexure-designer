@@ -30,12 +30,14 @@ Supply a Freeform composition JSON file with one input, one output and
 mounts that restrain the frame even when the stop is open. The gap is
 measured from the unloaded output. Use `--direction -1` for a stop on the
 negative side of its motion axis. Forces always follow the input axis.
-A negative input force reverses the drive. The two axes can differ.
+A negative input force reverses the drive. Signed scientific notation such as
+`-1e-3` is supported. The two axes can differ.
 
 From Python, call `stop_sweep(comp, forces_n=[0, 0.1, 0.2, 0.05], gap_mm=0.045)`
 from `flexure_designer_gen3.builder.output_stop`. The report retains load
 order, displacement without the stop, actual travel, signed reaction and
-remaining gap. First touch uses a relative tolerance of 10⁻¹⁰.
+remaining gap. First touch uses a relative tolerance of 10⁻⁸ to allow for roundoff in the
+assembled frame solve.
 A zero gap permits motion away from the stop.
 
 ## Reproduce the calculation
