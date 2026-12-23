@@ -25,6 +25,14 @@ Read `selected`, `nominal_order` and `robust_order`. The two candidates share th
 
 The nominal objective selects the thinner design. The robust objective selects the thicker design because it clears more of the same scenarios. Each case in `candidates` includes the checks it missed. The recheck uses the selected geometry and a separate seed. Its results are reported separately and never used to choose the winner.
 
+## Read the independent recheck
+
+Check `recheck.comparison.fresh_nominal_status` first. If it is `fail` or `unresolved`, investigate `recheck.cases.nominal` before relying on the result. The original selection stays visible even when the new nominal screen disagrees.
+
+`change_percentage_points` subtracts the selected design’s ranking pass fraction from its fresh pass fraction. In the example both runs pass 2 of 2 draws, so the change is zero. Each run uses its own sample count, including unresolved draws. A sample name in one run has no relationship to the same name in the other.
+
+`possible_change_percentage_points` shows how resolving missing results could change the difference. The minimum gives every unresolved ranking draw a pass and every unresolved fresh draw a failure. The maximum reverses those assumptions. These bounds describe only the simulated draws. They cannot establish sampling uncertainty or production yield.
+
 ## See which scenarios change the decision
 
 Read `paired_scenarios` under either objective. The baseline is the eligible candidate with the lowest nominal force magnitude. Each other nominally eligible design lists its extra nominal force in N and the names of the matched variations in five groups. A case goes into `unresolved` if either screen lacks evidence. Otherwise both designs pass, both fail, or only one passes.
