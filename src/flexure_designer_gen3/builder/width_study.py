@@ -110,6 +110,22 @@ def _evaluate(comp, process, widths):
     return row
 
 
+def _variation_ranges(rows):
+    """Summarize independent offsets separately from nominal and bias references."""
+    metrics = {}
+    for key in _METRICS:
+        values = {row["name"]: row[key] for row in rows if row[key] is not None}
+        low = min(values.values(), default=None)
+        high = max(values.values(), default=None)
+        metrics[key] = {
+            "range": [low, high] if values else None,
+            "minimum_cases": [name for name, value in values.items() if value == low],
+            "maximum_cases": [name for name, value in values.items() if value == high],
+            "unavailable_cases": [row["name"] for row in rows if row[key] is None],
+        }
+    return {"case_count": len(rows), "metrics": metrics}
+
+
 @compliant_body_model()
 def study(selection: Selection, plan: WidthPlan) -> dict:
     """Hold placement, depth, material and stroke fixed across all cases."""
@@ -136,6 +152,7 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
     run("nominal", 0.0, {})
     if plan.bias_mm:
         run("bias", plan.bias_mm, {})
+    variation_start = len(cases)
     for name, offsets in scenarios(plan, sorted(features)):
         run(name, plan.bias_mm, offsets)
     ranges = {}
@@ -148,6 +165,7 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
         "features": features,
         "cases": cases,
         "observed_ranges": ranges,
+        "variation_ranges": _variation_ranges(cases[variation_start:]),
         "failed_solves": sum(c["solve_error"] is not None for c in cases),
     }
 
