@@ -45,6 +45,16 @@ def test_unequal_leaves_share_force_instead_of_travel(pair):
     assert result["signed_displacement_gain"] == pytest.approx(1 / 9)
 
 
+@pytest.mark.parametrize("key", ["thickness_mm", "out_of_plane_thickness_mm"])
+@pytest.mark.parametrize("value", [-1.6, 0, float("nan")])
+def test_rejects_invalid_section_thickness(pair, key, value):
+    upper = pair.modules[-1]
+    invalid = replace(upper, parameters={**upper.parameters, key: value})
+    comp = replace(pair, modules=(*pair.modules[:-1], invalid))
+    with pytest.raises(ValueError, match=key):
+        paired_response(comp, stroke_mm=0.09)
+
+
 def test_rotated_pair_signed_output(pair):
     # Rotate clockwise and read the lower-coordinate tip instead.
     modules = tuple(

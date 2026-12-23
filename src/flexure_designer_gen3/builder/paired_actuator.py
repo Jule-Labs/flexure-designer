@@ -33,6 +33,12 @@ def paired_response(comp: Composition, *, stroke_mm: float) -> dict:
         raise ValueError("Module IDs must be unique.")
     if len({a.id for a in comp.anchors}) != len(comp.anchors):
         raise ValueError("Anchor IDs must be unique.")
+    for module in comp.modules:
+        for key in ("thickness_mm", "out_of_plane_thickness_mm"):
+            if key in module.parameters:
+                value = module.parameters[key]
+                if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+                    raise ValueError(f"{module.instance_id}: {key} must be finite and positive.")
     axis = inputs[0].force_axis
     if axis not in ("x", "y") or inputs[1].force_axis != axis:
         raise ValueError("Both inputs must use the same X or Y force axis.")
@@ -44,6 +50,10 @@ def paired_response(comp: Composition, *, stroke_mm: float) -> dict:
         raise ValueError("Snap every input, output and mount onto a port.")
     if all(e.family == "rigid_stub" for e in lo.model.elements):
         raise ValueError("Include at least one compliant element.")
+    for element in lo.model.elements:
+        properties = (element.E_mpa, element.area_mm2, element.inertia_mm4)
+        if any(not math.isfinite(v) or v <= 0 for v in properties):
+            raise ValueError(f"{element.name}: expected positive finite beam properties.")
     pos = {n.name: (n.x_mm, n.y_mm) for n in lo.model.nodes}
     if not all(math.isfinite(v) for xy in pos.values() for v in xy):
         raise ValueError("Node positions must be finite.")
