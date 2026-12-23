@@ -9,6 +9,14 @@ uv run python -m flexure_designer_gen3.builder.width_study \
 
 The example screens four blades at a 1 mm input stroke. With the illustrative ±0.05 mm band, the 11 simulated cases give 0.882–1.449 N input force and 62.0–73.1 MPa peak stress. The nominal force is 1.143 N. A 0.55 mm blade is below the project's 0.60 mm laser minimum even when the beam solution converges.
 
+## See what changes when one width varies
+
+For a nonzero bounds study, read `feature_effects.by_feature`. Each low and high entry gives the case name, finished width, changes in force, signed ratio and peak stress, and the clearance, geometry and process checks. Compare those checks with `reference_checks`. A delta is the case value minus the reference value. The reference is the bias-only case when the plan has a shared bias, otherwise nominal. All other widths stay at their reference values.
+
+For example, reducing only bB to 0.55 mm lowers the predicted force by 0.127 N. Motion and slot clearance still pass, but the laser process check fails. Increasing only bB to 0.65 mm raises force by 0.149 N and peak stress by 5.25 MPa. These are separate simulated changes. Adding them across blades would ignore interactions.
+
+A missing prediction on either side leaves its delta null. Follow the named case and `reference_case` in `cases` for the underlying evidence. The entire section is null for zero variation or uniform draws, which do not isolate individual widths.
+
 ## Choose the assumptions
 
 Each finished width equals the selected nominal width plus a shared `bias_mm` plus an independent offset. Use a positive bias for wider finished features. If using a [coupon](experiments/2026-12-17-guide-stock.md), use measured minus drawn width in mm for comparable stock and cutting conditions. A single measurement cannot establish a distribution.
