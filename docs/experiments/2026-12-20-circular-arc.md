@@ -1,0 +1,61 @@
+# Circular blade under a transverse tip load
+
+[Issue #24](https://github.com/Jule-Labs/flexure-designer/issues/24) asks for an
+initially curved blade. This study checks a circular centreline represented by
+a single chain of straight chords. The half circle is the most sensitive case
+tested. With 32 chords its compliance error just exceeds 0.2%. With 64 chords
+the error drops to 0.050%.
+
+## Reproduce the study
+
+Run `uv run python scripts/arc_blade_study.py` from the repository root.
+It exits unsuccessfully if the absolute relative compliance error exceeds
+0.2% for any of the five 64-chord cases. Run
+`uv run pytest -q tests/flexure_designer_gen3/builder/test_arc_blade.py` for
+geometry, reflection and closed-form quarter and half circle checks.
+
+The blade has a 20 mm centreline radius R, 0.4 mm in-plane thickness,
+3 mm depth and E = 200,000 N/mm². Clamp the start at the origin with its
+tangent along +X. Apply a unit +Y force at the free end. The linear frame
+solution gives the Y displacement per newton. This unit load normalizes
+the compliance and does not establish a safe operating load.
+
+For a positive sweep α in radians, the bending moment per unit force at
+angle θ is R(sin α − sin θ). The axial force per unit load is sin θ.
+The independent reference integrates the strain energy contributions
+along the continuous centreline with area A and second moment I.
+
+```text
+Cyy = ∫₀ᵅ [(R(sin α − sin θ))² / (EI) + sin² θ / (EA)] R dθ
+```
+
+The last four columns show signed relative error for each chord count.
+
+| Sweep | Continuous mm/N | 8 | 16 | 32 | 64 |
+|---:|---:|---:|---:|---:|---:|
+| 30° | 0.1055491 | +0.019% | +0.005% | +0.001% | +0.000% |
+| 60° | 0.5661886 | +0.089% | +0.022% | +0.005% | +0.001% |
+| 90° | 0.8905517 | +0.232% | +0.057% | +0.014% | +0.004% |
+| 120° | 0.5911654 | -0.083% | -0.027% | -0.007% | -0.002% |
+| 180° | 3.9271217 | -3.162% | -0.800% | -0.201% | -0.050% |
+
+## Building the chain
+
+```python
+from flexure_designer_gen3.builder.arc_blade import ArcBlade
+
+blade = ArcBlade(radius_mm=20, sweep_deg=-90, thickness_mm=0.4)
+chain = blade.chain(64, E_mpa=200_000, depth_mm=3, instance_id="arc")
+```
+
+Positive sweeps bend toward +Y. Negative sweeps reflect the blade across X.
+The magnitude must be greater than zero and at most 180°, and the inner
+radius must be positive. Each element uses its chord length at rest.
+`blade.length_mm` measures the continuous arc, while the segment stations
+accumulate the shorter chord lengths. Use the nodes and elements in a frame
+solve. The straight-axis compliance formula assumes collinear segments.
+
+This comparison covers linear in-plane bending and axial extension at the
+listed dimensions. It excludes shear deformation, plate effects, nonlinear
+snap-through and physical measurements. Freeform editing, process checks and
+slot-plate export remain open.

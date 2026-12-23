@@ -1,0 +1,98 @@
+"""Circular-arc blade represented by straight, stress-free beam chords."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from operator import index
+
+from flexure_designer_gen3.builder.fragments import namespace
+from flexure_designer_gen3.builder.variable_section import BeamSegment, SteppedChain
+from flexure_designer_gen3.nonlinear import CorotationalBeamElement, NonlinearNode
+
+
+@dataclass(frozen=True)
+class ArcBlade:
+    """Uniform circular blade with a centreline radius and signed sweep.
+
+    The centreline starts at (0, 0), tangent to +X. A positive sweep
+    bends toward +Y; a negative sweep mirrors it across the X axis.
+    """
+
+    radius_mm: float
+    sweep_deg: float
+    thickness_mm: float
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.radius_mm) and self.radius_mm > 0):
+            raise ValueError("radius_mm must be finite and positive")
+        if not (math.isfinite(self.sweep_deg) and 0 < abs(self.sweep_deg) <= 180):
+            raise ValueError("sweep_deg must satisfy 0 < abs(sweep_deg) <= 180")
+        if not (math.isfinite(self.thickness_mm) and 0 < self.thickness_mm / 2 < self.radius_mm):
+            raise ValueError("thickness_mm must be finite and positive with positive inner radius")
+
+    @property
+    def length_mm(self) -> float:
+        """Continuous centreline arc length."""
+        return self.radius_mm * math.radians(abs(self.sweep_deg))
+
+    def chain(
+        self,
+        n_segments: int,
+        *,
+        E_mpa: float,
+        depth_mm: float,
+        instance_id: str,
+    ) -> SteppedChain:
+        """Build equally spaced nodes and uniform Euler-Bernoulli chord elements.
+
+        Segment stations measure cumulative chord length; element rest lengths
+        are their actual node distances so the initial curved shape is stress-free.
+        Assign boundary conditions on the returned nodes. Solve the assembled frame.
+        The straight-axis stepped_compliance formula does not apply to a curved chain.
+        """
+        n = index(n_segments)
+        if n < 2:
+            raise ValueError("n_segments must be >= 2")
+        if not (math.isfinite(E_mpa) and E_mpa > 0 and math.isfinite(depth_mm) and depth_mm > 0):
+            raise ValueError("E_mpa and depth_mm must be finite and positive")
+
+        sweep = math.radians(abs(self.sweep_deg))
+        direction = math.copysign(1.0, self.sweep_deg)
+        nodes = []
+        for i in range(n + 1):
+            angle = sweep * i / n
+            role = "blade_start" if i == 0 else "blade_end" if i == n else "blade_interior"
+            nodes.append(
+                NonlinearNode(
+                    name=namespace(instance_id, f"n{i}"),
+                    x_mm=self.radius_mm * math.sin(angle),
+                    y_mm=direction * self.radius_mm * (2 * math.sin(angle / 2) ** 2),
+                    role=role,
+                    fixed=False,
+                )
+            )
+
+        elements = []
+        segments = []
+        station = 0.0
+        for i, (a, b) in enumerate(zip(nodes[:-1], nodes[1:], strict=True)):
+            length = math.hypot(b.x_mm - a.x_mm, b.y_mm - a.y_mm)
+            if not math.isfinite(length) or length <= 0:
+                raise ValueError("Degenerate chord length")
+            segments.append(BeamSegment(station, station + length, self.thickness_mm))
+            station += length
+            elements.append(
+                CorotationalBeamElement(
+                    name=namespace(instance_id, f"e{i}"),
+                    node_a=a.name,
+                    node_b=b.name,
+                    E_mpa=E_mpa,
+                    area_mm2=self.thickness_mm * depth_mm,
+                    inertia_mm4=depth_mm * self.thickness_mm**3 / 12.0,
+                    length_mm=length,
+                    family="blade",
+                    blade_count=1,
+                )
+            )
+        return SteppedChain(tuple(nodes), tuple(elements), tuple(segments))
