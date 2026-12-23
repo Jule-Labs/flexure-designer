@@ -8822,6 +8822,9 @@ function _fcInspect(r, ref, x) {
     for (const [j, p] of hits[i].entries()) {
       h += '<br>' + (hits[i].length > 1 ? '#' + (j + 1) + ' · ' : '') +
         fmt(p.force_n) + ' N · ' + fmt(p.output_mm) + ' mm';
+      if (hits[i].length > 1 || p.input_motion === "input maximum" || p.input_motion === "input minimum") {
+        h += ' · ' + p.input_motion;
+      }
     }
     h += '</div>';
     if (positions.length) {

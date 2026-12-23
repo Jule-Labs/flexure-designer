@@ -80,6 +80,23 @@ test("folds keep all crossings in path order, with shared vertices counted once"
   assert.deepEqual(at([pt(1,2,3), pt(2,4,5), pt(1,2,3)], 1), [[2,3], [2,3]]);
 });
 
+test("crossing labels follow input along the drive, even for a reverse drive", () => {
+  const points = [pt(0,0,1), pt(2,4,3), pt(0,10,5), pt(2,14,7)];
+  const current = {...full, direction:-1, points};
+  const card = context.compare(current, {...current, points:points.slice(0,2)});
+  assert.match(card, /#1 · 2 N · 2 mm · input increasing/);
+  assert.match(card, /#2 · 7 N · 4 mm · input decreasing/);
+  assert.match(card, /#3 · 12 N · 6 mm · input increasing/);
+  assert.match(context._fcInspect(current, current, 2), /4 N · 3 mm · input maximum/);
+  assert.match(context._fcInspect(current, current, 0), /10 N · 5 mm · input minimum/);
+});
+
+test("exact crossings distinguish holds and gaps from input reversals", () => {
+  const points = [pt(0,1), pt(1,2), pt(1,3), pt(0,4), null, pt(1,5)];
+  assert.deepEqual(Array.from(context.curveCrossings(points, 1), p => p.input_motion),
+    ["repeated input", "repeated input", "isolated sample"]);
+});
+
 test("no extrapolation, interpolation across gaps or invented output", () => {
   const path = [pt(0,1,null), pt(2,3,4), null, pt(0,5,8)];
   assert.deepEqual(at(path, 1), [[2,null]]);
