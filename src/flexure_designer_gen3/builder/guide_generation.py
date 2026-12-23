@@ -1,6 +1,7 @@
 """Turn ranked guide search candidates into an editable builder project."""
 
 from .composition import composition_to_dict
+from .guide_pin import PANEL, pin_button
 from .guide_search import FAMILIES, GuideSearch, build, resized
 
 
@@ -113,11 +114,13 @@ strong{color:#12654d} .failed{color:#96420c} small{display:block}
                 parts.append(
                     f"<li><b>#{index} · {row['family']}</b> · {parent}"
                     f"<small>{metrics['force']:.3f} N · {metrics['stress']:.1f} MPa</small>"
-                    f"<strong class='{row['status']}'>{row['status']}</strong> {misses}</li>"
+                    f"<strong class='{row['status']}'>{row['status']}</strong> {misses}"
+                    f"{pin_button(mode, generation, row)}</li>"
                 )
             parts.append(
                 f"</ol><a download href='{mode}-{generation}.flexure.json'>"
                 "Download generation</a></article>"
             )
         parts.append("</section>")
+    parts.append(PANEL)
     return "\n".join(parts) + "</main></html>\n"

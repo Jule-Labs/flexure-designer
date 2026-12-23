@@ -18,6 +18,14 @@ Open `guide-17/index.html` in a browser. Each generation shows the ranked surviv
 
 To replay, use the same software version, seed, generation count and lock option with a different output directory. Compare the trial widths, parent IDs and ranked `survivors` arrays. Omit `--lock-ba` to let the search resize all blades. The lock fixes bA's width at 0.6 mm. Its length can change between recipes.
 
+## Compare two survivors offline
+
+Choose **Pin** on a survivor, then **Compare** on another survivor in any generation or strategy. The first column of results stays pinned when you close the dialog. **Clear pin** or reloading the page removes the selection. The comparison runs in the browser and leaves the saved run and projects unchanged.
+
+For the seed 17 run above, pin **Dimensions** generation 0, #0 and compare **Protected** generation 2, #2. The direct guide needs about 3.043 N more drive force in the linear screen and misses the stress check. The two inner blades of the compound guide have no direct counterparts. A dash indicates missing values, never a zero width. Changes use the unrounded screen values. A retained survivor may still have failed checks.
+
+To repeat this interaction with Playwright and Chrome, run `python scripts/ui_smoke/evolve_pin_smoke.py guide-17/index.html`.
+
 ## What changes between strategies
 
 The direct guide has two blades connected to a crossbar. The compound guide has four blades and a folded return. Each family starts with nominal widths and a second design with 0.2 mm added to each unlocked blade. All strategies use the same four starts, mounts, input and output, stock, positive 1 mm drive and 1:1 target. Each subsequent generation adds four distinct children to the surviving parents.
