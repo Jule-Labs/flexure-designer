@@ -66,6 +66,8 @@ Compare each profile separately. A surviving specimen alone cannot establish a r
 
 ## 4. Kerf and width error
 
+When the laser manufacturability check flags a thin web between cuts, the message gives the two closest points as (x, y) in plate coordinates in mm. The red box in the SVG overlay marks that spot on the plate. If several webs tie, the check shows one. It compares separate cut loops, including the outer edge, and can miss a narrow neck formed by a single loop. These widths are nominal, before kerf compensation.
+
 **Kerf** is the width of material the cutter removes. If the tool runs along the middle of the line, it takes half a kerf from each side. A web between two cuts then ends up one kerf too thin. With a 0.25 mm kerf, the value Moving stage starts with, a 0.6 mm web would be 0.35 mm.
 
 The fix is to move the tool path half a kerf into the waste. This is called compensation. Agree who does it, you or the shop. If both do it, every web is too thick. If nobody does, every web is too thin.
