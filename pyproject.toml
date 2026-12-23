@@ -63,6 +63,7 @@ packages = ["src/flexure_designer", "src/flexure_designer_gen3", "src/flexure_de
 "scripts/audit_geometric_crossings.py" = "flexure_designer_gen3/_helpers/audit_geometric_crossings.py"
 # `flexure-designer mcp` serves the guide and its Model limits as resources.
 "docs/guide.md" = "flexure_designer_gen3/_docs/guide.md"
+"docs/grounded-joints.md" = "flexure_designer_gen3/_docs/grounded-joints.md"
 "docs/experiments/artifacts/manufacturability-corpus" = "flexure_designer_gen3/builder/_fixtures/docs/experiments/artifacts/manufacturability-corpus"
 "docs/experiments/artifacts/proposer-gym-fixtures" = "flexure_designer_gen3/builder/_fixtures/docs/experiments/artifacts/proposer-gym-fixtures"
 
