@@ -822,7 +822,7 @@ const interfaceEditor = (() => {
     const numberOrNull = (value, fallback) => value === null || Number.isFinite(value) ? value : fallback;
     for (const key of Object.keys(numeric)) draft[key] = numberOrNull(value[key], draft[key]);
     draft.axis = value.axis === "x" ? "x" : "y";
-    for (const key of ["material_id", "process", "stock_depth_mm"]) {
+    for (const key of ["material_id", "process", "stock_depth_mm", "coupler_mm"]) {
       if (Object.hasOwn(value, key)) draft[key] = value[key];
     }
     for (const key of keys) {
