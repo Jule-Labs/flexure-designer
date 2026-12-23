@@ -13,6 +13,8 @@ Keep `guide.dxf` and `manifest.json` together. The manifest includes the normali
 
 **Check** takes the original Studio project as an independent reference. It checks the metadata and file checksum, repeats verification and compares the imported polygon with the freshly verified plate. It rejects missing units, a different revision or a changed drawing. Keep the original pair unchanged and edit a copy in CAD.
 
+Both commands also compare the mounting holes directly with the design. Each specified hole (or each default corner hole when the list is empty) must match a distinct DXF opening at the expected center and diameter. The reader compares the complete nominal polygon, with 32 straight segments per quadrant, so opening order and winding do not matter. If the plate and drawing share a misplaced hole, the check reports the expected center and diameter in millimetres. This comparison checks digital geometry only. It sets no machining tolerance.
+
 ## Import the example
 
 1. Import the model space of `guide.dxf` as a 1:1 sketch in millimetres. Keep the lower-left origin, with X right and Y up.
