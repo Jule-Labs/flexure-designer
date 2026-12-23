@@ -34,6 +34,11 @@ def _evaluate(comp, target, resolution):
     }
 
 
+def _first_tie(values, best, scale):
+    rounding = 4 * np.finfo(float).eps * np.maximum(scale, scale[best])
+    return int(np.flatnonzero(np.abs(values - values[best]) <= rounding)[0])
+
+
 def _reference_band(comp, target):
     """Locate the peak absolute error and the least remaining force tolerance."""
     x = [p.input_mm for p in target.points]
@@ -44,9 +49,12 @@ def _reference_band(comp, target):
     forces = [reference_force(comp, v) for v in grid]
     desired = np.interp(grid, x, [p.force_n for p in target.points])
     error = np.abs(forces - desired)
-    peak = int(np.argmax(error))
+    # Subtracting nearly equal forces can leave different rounding errors
+    # at mathematically tied points. Scale by the operands, not the residual.
+    scale = np.maximum(np.abs(forces), np.abs(desired))
+    peak = _first_tie(error, int(np.argmax(error)), scale)
     report = {
-        "max_error_n": float(error[peak]),
+        "max_error_n": float(error.max()),
         "max_error_input_mm": grid[peak],
         "within_band": None,
         "tightest_margin": None,
@@ -54,7 +62,7 @@ def _reference_band(comp, target):
     if target.points[0].tolerance_n is not None:
         band = np.interp(grid, x, [p.tolerance_n for p in target.points])
         margin = band - error
-        i = int(np.argmin(margin))
+        i = _first_tie(margin, int(np.argmin(margin)), np.maximum(scale, band))
         report["within_band"] = bool(np.all(error <= band + 1e-12))
         report["tightest_margin"] = {
             "input_mm": grid[i],

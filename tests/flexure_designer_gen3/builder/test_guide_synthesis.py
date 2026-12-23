@@ -37,6 +37,20 @@ def test_recover_non_nominal_guide_and_report_disagreement():
     assert ref["fine_minus_linear_n"] == pytest.approx(-0.033, abs=0.005)
 
 
+@pytest.mark.parametrize("delta, expected", [(0, 0.05), (1e-10, 0.1)])
+def test_first_extremum_survives_subtraction_roundoff(delta, expected):
+    curve = target(points=[
+        {"input_mm": 0, "force_n": 0, "tolerance_n": 0.03},
+        {"input_mm": 0.05, "force_n": 3.821, "tolerance_n": 0.03},
+        {"input_mm": 0.1, "force_n": 7.661 - delta, "tolerance_n": 0.03},
+    ])
+    ref = gs.search(curve, widths_mm=[0.6])["verification"]["linear_reference"]
+    assert ref["max_error_input_mm"] == expected
+    assert ref["tightest_margin"]["input_mm"] == expected
+    assert ref["tightest_margin"]["margin_n"] == pytest.approx(0.011 - delta)
+    assert ref["within_band"] is True
+
+
 def test_variable_band_has_different_error_and_margin_locations():
     # The 0.6 mm blades give 76.8 N/mm. Clip the last segment in half.
     comp = gs.resized(gs.get_example("parallel_guide"), {"left_blade": 0.6, "right_blade": 0.6})

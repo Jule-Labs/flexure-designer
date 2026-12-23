@@ -43,8 +43,10 @@ the tolerance minus the absolute force error. The example gives 7.68 N
 against 7.65 ± 0.02 N at 0.1 mm, missing the band by 0.01 N.
 
 The check uses target knots and both ends of the requested interval,
-interpolating force and tolerance at clipped ends. Equal extrema use the
-first input. The pass check allows 1e-12 N for rounding. Without a tolerance,
+interpolating force and tolerance at clipped ends. Tied extrema use the first
+input, allowing four times floating-point epsilon times the larger force
+scale at the two points (including tolerance for margins). The reported
+maximum error and pass check still use the full set of values. The pass check allows 1e-12 N for rounding. Without a tolerance,
 `tightest_margin` is null. The existing endpoint comparison uses the end of
 the finer trace, which can extend beyond the target interval.
 
