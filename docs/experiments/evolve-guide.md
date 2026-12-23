@@ -12,6 +12,8 @@ uv run python -m flexure_designer_gen3.builder.guide_evolution guide-17 --seed 1
 
 Open `guide-17/index.html` in a browser. Each generation shows the ranked survivors for all three strategies. The same candidate ID in successive generations of one strategy identifies a retained parent. IDs are local to a strategy. For each new child, follow its parent ID back to an earlier generation. The full record in `run.json` includes rejected trials, blade widths in mm, brief, checks and any solver errors.
 
+Expand **New trials** under any strategy to see only the candidates first screened in that generation. Starting designs list all blade widths. Children show the parent ID, any family switch and the blades added, removed or resized. **Retained** describes selection for that generation. A failed trial can still be retained. Read the missed requirements or the reason for an inconclusive screen, even if the search stopped without a survivor. Downloads contain only survivors.
+
 1. Choose **Download generation** under **Protected** in generation 1, or use `protected-1.flexure.json` directly.
 2. In Flexure Designer, choose **Project → Open project** and select that file. Open any survivor in the design list.
 3. Choose **Duplicate** before editing. In **Tune flexures**, check the lock on bA and add any other width locks. Save the branched project to a new file. The run directory remains a snapshot.

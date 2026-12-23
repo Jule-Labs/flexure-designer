@@ -32,7 +32,7 @@ def test_matched_budgets_families_locks_and_replay():
 
 def test_no_resolved_parent_stops_search(monkeypatch):
     def unresolved(*args):
-        raise ValueError("unresolved displacement")
+        raise ValueError("unresolved displacement <input>")
 
     monkeypatch.setattr(evolution.guides, "_check", unresolved)
     result = evolution.run(evolution.control(42), "structural", 3)
@@ -45,9 +45,13 @@ def test_no_resolved_parent_stops_search(monkeypatch):
     )
     assert "Structural · 4 screens completed" in html
     assert "planned up to 12" in html
+    assert html.count("unresolved displacement &lt;input&gt;") == 4
+    assert html.count("New trials (4)") == 1
+    assert html.count("Search stopped earlier.") == 2
+    assert "Download generation" not in html
     for row in result["trials"]:
         assert row["rank"] is None and row["status"] == "inconclusive"
-        assert row["reason"] == "unresolved displacement"
+        assert row["reason"] == "unresolved displacement <input>"
 
 
 def test_failed_survivors_are_editable_and_do_not_gain_evidence(tmp_path, monkeypatch):
