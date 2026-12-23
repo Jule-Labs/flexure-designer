@@ -461,3 +461,44 @@ def test_aluminum_guide_full_plate(aluminum_guide):
     assert measured["force"] == pytest.approx(1.145, rel=0.02)
     assert measured["stress"] == pytest.approx(67.58, rel=0.02)
     _check_download(aluminum_guide)
+
+
+def test_print_stock_search_and_restore():
+    stiffness = {}
+    for material, modulus, ceiling in (("pla", 3500, 50), ("petg", 2100, 47)):
+        spec = dict(GUIDE, material_id=material, process="fdm", stock_depth_mm=3,
+                    stroke=0.1, max_stress=23)
+        bad = dict(spec, max_stress=ceiling + 1)
+        assert client.post("/api/studio/search", json=bad).status_code == 422
+        req = studio.Brief(**spec).requirements()
+        assert req.material_id == material and req.process == "fdm"
+        assert req.stress_fraction_max == pytest.approx(23 / ceiling)
+        candidate = client.post("/api/studio/search", json=spec).json()["candidates"][0]
+        stock = candidate["stock"]
+        assert stock["floor_mm"] == 0.8
+        assert stock["E_mpa"] == modulus
+        assert stock["process"] == "fdm" and stock["material_id"] == material
+        assert candidate["thickness"] >= stock["floor_mm"]
+        assert any("creep" in note for note in candidate["notes"])
+        blades = [m for m in candidate["composition"]["modules"]
+                  if m["module_id"] == "fixed_guided_blade"]
+        assert blades and all(m["parameters"]["material"] == material for m in blades)
+        selection = {"spec": spec, "thickness": candidate["thickness"], "depth": 3}
+        restored = client.post("/api/studio/restore", json=selection).json()["candidates"][0]
+        assert restored["stock"] == stock
+        assert not restored["verified"]
+        stiffness[material] = restored["output_k"]["y"]
+    assert stiffness["pla"] / stiffness["petg"] == pytest.approx(3500 / 2100, rel=0.01)
+
+
+@pytest.mark.slow
+def test_printed_guide_full_plate_keeps_failed_limits():
+    spec = dict(GUIDE, material_id="petg", process="fdm", stock_depth_mm=3,
+                stroke=0.1, max_stress=23)
+    selection = {"spec": spec, "thickness": 0.8, "depth": 3}
+    result = client.post("/api/studio/verify", json=selection).json()
+    checks = {c["key"]: c for c in result["checks"]}
+    assert checks["ratio"]["source"] == "Plate (linear)"
+    assert checks["force"]["value"] == pytest.approx(0.162, rel=0.03)
+    assert result["status"] == "fails"
+    assert client.post("/api/studio/export/dxf", json=selection).status_code == 409

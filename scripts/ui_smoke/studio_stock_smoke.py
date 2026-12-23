@@ -52,6 +52,23 @@ def main():
         expect(interface.locator("dialog[open]")).to_contain_text(
             "6061-T6 aluminum · Laser cutting · 3 mm sheet"
         )
+        page.goto(BASE + "/studio?example=aluminum")
+        expect(page.locator("#verify-button")).to_be_enabled(timeout=60000)
+        form = page.locator("#constraints")
+        form.locator('[name="material_id"]').select_option("petg")
+        form.locator('[name="process"]').select_option("fdm")
+        stress = form.locator('[name="max_stress"]')
+        expect(stress).to_have_value("138")
+        expect(stress).to_have_attribute("max", "47")
+        stress.fill("23")
+        form.locator('[name="stroke"]').fill("0.1")
+        with page.expect_response("**/api/studio/search", timeout=60000) as generated:
+            page.locator("#optimize-button").click()
+        stock = generated.value.json()["candidates"][0]["stock"]
+        assert stock["material_id"] == "petg" and stock["floor_mm"] == 0.8
+        page.get_by_role("button", name="Edit in Builder").click()
+        builder = workspace_view(page, 1)
+        expect(builder.locator("#fab-technique")).to_have_value("slot_plate_fdm")
         assert not errors, errors
         browser.close()
 

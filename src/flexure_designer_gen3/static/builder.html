@@ -3559,14 +3559,15 @@ async function init() {
         throw new Error("Missing Studio design");
       }
       if (payload?.pointSource || comp.interface_brief) {
-        const laser = (payload.pointSource?.brief ?? comp.interface_brief).process === "laser";
-        document.getElementById("fab-technique").value = laser ? "slot_plate_laser" : "slot_plate_edm";
-        state.realizedProcess = laser ? "laser" : "wire_edm";
+        const process = (payload.pointSource?.brief ?? comp.interface_brief).process;
+        document.getElementById("fab-technique").value =
+          ({laser: "slot_plate_laser", fdm: "slot_plate_fdm"})[process] ?? "slot_plate_edm";
+        state.realizedProcess = techniqueProcess(document.getElementById("fab-technique").value);
       }
       loadFreeformDocument(comp);
       const brief = payload.pointSource?.brief ?? comp.interface_brief;
       if (brief) freeformTune.restore({...freeformTune.save(), stroke: brief.stroke,
-        ratio: brief.ratio, min_web: brief.process === "laser" ? 0.6 : 0.35});
+        ratio: brief.ratio, min_web: PROCESS_LIMIT_DEFAULTS[state.realizedProcess]});
       freeformProject.rememberSource(payload?.interfaceSearch ? "interfaces" : "studio", {
         pointSource: payload?.pointSource, interfaceSearch: payload?.interfaceSearch,
       });
