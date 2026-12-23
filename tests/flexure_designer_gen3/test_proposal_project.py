@@ -150,3 +150,51 @@ def test_unexpected_edit_or_incomplete_audit_is_not_scored(monkeypatch, fault):
     report, project = anyio.run(loop.replay, 5.0, 2)
     assert project is report["selected"] is None
     assert all(row["failed"] and "force_n" not in row for row in report["trials"])
+
+
+@pytest.mark.parametrize(
+    "fault", ["missing", "composition", "modules", "parameters", "left", "right",
+              "id", "revision", "response"]
+)
+def test_bad_seed_rejects_one_trial_without_editing_or_scoring(monkeypatch, fault):
+    call = loop._call
+    first = None
+    edits = []
+
+    async def altered(client, tool, **args):
+        nonlocal first
+        data = await call(client, tool, **args)
+        if tool == "freeform_update_module":
+            edits.append(args["design_id"])
+        if tool == "freeform_new" and first is None:
+            first = data["design_id"]
+            if fault == "missing":
+                del data["composition"]
+            elif fault == "composition":
+                data["composition"] = None
+            elif fault == "modules":
+                data["composition"]["modules"] = None
+            elif fault == "parameters":
+                del data["composition"]["modules"][0]["parameters"]
+            elif fault in ("left", "right"):
+                data["composition"]["modules"] = [
+                    m for m in data["composition"]["modules"]
+                    if m["instance_id"] != f"{fault}_blade"
+                ]
+            elif fault == "id":
+                del data["design_id"]
+            elif fault == "revision":
+                data["revision"] = True
+            elif fault == "response":
+                return None
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 2)
+    rejected, valid = report["trials"]
+    assert rejected["failed"] == ["missing or malformed seed geometry or identity"]
+    assert "force_n" not in rejected
+    assert edits == [valid["design_id"]]
+    assert valid["left_width_mm"] == 0.45
+    assert report["selected"] == valid["design_id"]
+    assert project is not None

@@ -12,7 +12,9 @@ import anyio
 from mcp import Client
 
 from .builder.beam_brief import BeamBrief
-from .builder.composition import composition_from_dict
+from .builder.composition import composition_from_dict, composition_to_dict
+from .builder.examples import get_example
+from .freeform_edit import canonical
 from .mcp_server import build_server
 from .proposal_project import make_project
 
@@ -77,11 +79,30 @@ async def propose(client, max_force: float, budget: int):
     }
     best = None
     best_composition = None
+    baseline = canonical(composition_to_dict(get_example("parallel_guide")))
     for width in WIDTHS_MM[:budget]:
         seed = await _call(client, "freeform_new", example_id="parallel_guide")
-        design_id = seed["design_id"]
+        design_id = seed.get("design_id") if isinstance(seed, dict) else None
+        revision = seed.get("revision") if isinstance(seed, dict) else None
+        row = {
+            "design_id": design_id if isinstance(design_id, str) else None,
+            "revision": None,
+            "left_width_mm": width,
+            "failed": [],
+        }
+        report["trials"].append(row)
+        # This replay starts each trial from the same unedited stock guide.
+        if (
+            not isinstance(design_id, str)
+            or not design_id.strip()
+            or type(revision) is not int
+            or revision != 1
+            or seed.get("composition") != baseline
+        ):
+            row["failed"] = ["missing or malformed seed geometry or identity"]
+            continue
         # Independently construct the only permitted edit, including the locked geometry.
-        expected = deepcopy(seed["composition"])
+        expected = deepcopy(baseline)
         for module in expected["modules"]:
             if module["instance_id"] == "left_blade":
                 module["parameters"]["thickness_mm"] = width
@@ -89,19 +110,13 @@ async def propose(client, max_force: float, budget: int):
             client,
             "freeform_update_module",
             design_id=design_id,
-            revision=seed["revision"],
+            revision=revision,
             instance_id="left_blade",
             parameters={"thickness_mm": width},
         )
         checked = await _call(client, "validate_freeform", design_id=design_id, process="wire_edm")
         design = await _call(client, "freeform_get", design_id=design_id)
-        row = {
-            "design_id": design_id,
-            "revision": edited.get("revision") if isinstance(edited, dict) else None,
-            "left_width_mm": width,
-            "failed": [],
-        }
-        report["trials"].append(row)
+        row["revision"] = edited.get("revision") if isinstance(edited, dict) else None
         revision = row["revision"]
         if (
             type(revision) is not int
