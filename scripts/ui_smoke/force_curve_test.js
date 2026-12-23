@@ -106,6 +106,25 @@ test("no extrapolation, interpolation across gaps or invented output", () => {
 
 const full = {input_anchor_id:"drive", input_axis:"x", output_axis:"y", direction:1,
   points:snap, reached_stroke:true, step_check:{status:"ok"}};
+test("force difference uses signed forces along the drive at the shared input", () => {
+  const current = {...full, direction:-1, points:[pt(0,0,null), pt(2,-4,null)]};
+  const pinned = {...current, points:[pt(0,0,0), pt(1,1,1), pt(2,2,2)]};
+  assert.match(context.compare(current, pinned), /Force .current − pinned. · -3 N/);
+  assert.match(context.compare(pinned, current), /Force .current − pinned. · \+3 N/);
+  assert.match(context.compare(current, {...current}), /Force .current − pinned. · 0 N/);
+});
+
+test("no branch pairing or extrapolation for the force difference", () => {
+  const line = {...full, points:[pt(0,0,0), pt(2,2,1)]};
+  const folded = {...line, points:[...line.points, pt(0,4,0)]};
+  for (const card of [context.compare(line, folded), context.compare(folded, line)]) {
+    assert.match(card, /multiple crossings, no unique pair/);
+    assert.match(card, /#2/);
+  }
+  const short = {...line, points:[pt(0,0,0), pt(0.5,1,1)], reached_stroke:false, ended:"step_budget"};
+  assert.match(context.compare(short, line), /unavailable outside the shared trace/);
+});
+
 test("an early stop keeps its own step check, without extending the short trace", () => {
   const short = {...full, points:snap.slice(0,2), reached_stroke:false, ended:"step_budget",
     step_check:{status:"inconclusive"}};
