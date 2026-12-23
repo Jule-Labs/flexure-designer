@@ -98,7 +98,7 @@ def test_bad_evidence_rejects_one_trial_and_continues(monkeypatch, fault):
     assert project is not None
 
 
-@pytest.mark.parametrize("fault", ["missing", "geometry"])
+@pytest.mark.parametrize("fault", ["missing", "geometry", "label", "state", "last_label"])
 def test_changed_final_readback_withholds_project(monkeypatch, fault):
     call = loop._call
     reads = 0
@@ -111,6 +111,12 @@ def test_changed_final_readback_withholds_project(monkeypatch, fault):
             if reads == 3:
                 if fault == "missing":
                     data["builder_validation"]["last"] = None
+                elif fault == "label":
+                    data["validation"]["label"] = "Invalid"
+                elif fault == "state":
+                    data["builder_validation"]["state"] = "Historical · rerun validation"
+                elif fault == "last_label":
+                    data["builder_validation"]["last"]["label"] = "Invalid"
                 else:
                     data["composition"]["modules"].pop()
         return data
@@ -123,3 +129,24 @@ def test_changed_final_readback_withholds_project(monkeypatch, fault):
                 await loop.propose(client, 5.0, 2)
 
     anyio.run(check)
+
+
+@pytest.mark.parametrize("fault", ["badge", "width", "locked"])
+def test_unexpected_edit_or_incomplete_audit_is_not_scored(monkeypatch, fault):
+    call = loop._call
+
+    async def altered(client, tool, **args):
+        if tool == "freeform_update_module":
+            if fault == "width":
+                args["parameters"] = {"thickness_mm": 0.4}
+            if fault == "locked":
+                args["instance_id"] = "right_blade"
+        data = await call(client, tool, **args)
+        if tool == "validate_freeform" and fault == "badge":
+            data["audit"]["badge"] = "placement-only"
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 2)
+    assert project is report["selected"] is None
+    assert all(row["failed"] and "force_n" not in row for row in report["trials"])

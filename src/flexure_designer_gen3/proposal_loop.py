@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from copy import deepcopy
 from pathlib import Path
 
 import anyio
@@ -32,11 +33,14 @@ def _current(result, design_id, revision):
         case {
             "design_id": actual_id,
             "revision": actual_revision,
-            "validation": {"status": "pass"},
+            "validation": {"status": "pass", "label": "Verified", "tier": "Coupled beam audit"},
             "builder_validation": {
+                "state": "Current geometry",
                 "current": True,
                 "verified": True,
-                "last": {"revision": last, "process": "wire_edm", "status": "pass"},
+                "last": {
+                    "revision": last, "process": "wire_edm", "status": "pass", "label": "Verified"
+                },
             },
         }:
             return actual_id == design_id and all(
@@ -76,6 +80,11 @@ async def propose(client, max_force: float, budget: int):
     for width in WIDTHS_MM[:budget]:
         seed = await _call(client, "freeform_new", example_id="parallel_guide")
         design_id = seed["design_id"]
+        # Independently construct the only permitted edit, including the locked geometry.
+        expected = deepcopy(seed["composition"])
+        for module in expected["modules"]:
+            if module["instance_id"] == "left_blade":
+                module["parameters"]["thickness_mm"] = width
         edited = await _call(
             client,
             "freeform_update_module",
@@ -99,6 +108,9 @@ async def propose(client, max_force: float, budget: int):
             or edited.get("design_id") != design_id
             or not _current(checked, design_id, revision)
             or checked.get("process") != "wire_edm"
+            or not isinstance(checked.get("audit"), dict)
+            or checked["audit"].get("badge") != "audit-valid"
+            or edited.get("composition") != expected
             or not _current(design, design_id, revision)
             or not isinstance(design.get("composition"), dict)
             or design["composition"] != edited.get("composition")
