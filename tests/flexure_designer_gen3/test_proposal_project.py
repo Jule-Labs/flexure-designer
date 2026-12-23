@@ -61,3 +61,140 @@ def test_withhold_project_on_unusable_evidence(monkeypatch, failure):
         "stale or incomplete builder validation" in row["failed"] for row in report["trials"]
     )
     assert report["selected"] is project is None
+
+
+@pytest.mark.parametrize("fault", ["missing", "status", "process", "wrong_design", "flag", "edit"])
+def test_bad_evidence_rejects_one_trial_and_continues(monkeypatch, fault):
+    call = loop._call
+    first = None
+
+    async def altered(client, tool, **args):
+        nonlocal first
+        data = await call(client, tool, **args)
+        if tool == "freeform_new" and first is None:
+            first = data["design_id"]
+        if args.get("design_id") == first:
+            if tool == "freeform_update_module" and fault == "edit":
+                del data["revision"]
+            if tool == "validate_freeform":
+                if fault == "missing":
+                    del data["validation"]
+                elif fault == "process":
+                    data["process"] = "laser"
+                elif fault == "flag":
+                    data["builder_validation"]["current"] = "false"
+            if tool == "freeform_get" and fault == "status":
+                data["builder_validation"]["last"]["status"] = "fail"
+            if tool in ("validate_freeform", "freeform_get") and fault == "wrong_design":
+                data["design_id"] = "different"
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 2)
+    rejected, valid = report["trials"]
+    assert rejected["failed"] == ["stale or incomplete builder validation"]
+    assert "force_n" not in rejected
+    assert report["selected"] == valid["design_id"]
+    assert project is not None
+
+
+@pytest.mark.parametrize("fault", ["missing", "geometry", "label", "state", "last_label"])
+def test_changed_final_readback_withholds_project(monkeypatch, fault):
+    call = loop._call
+    reads = 0
+
+    async def altered(client, tool, **args):
+        nonlocal reads
+        data = await call(client, tool, **args)
+        if tool == "freeform_get":
+            reads += 1
+            if reads == 3:
+                if fault == "missing":
+                    data["builder_validation"]["last"] = None
+                elif fault == "label":
+                    data["validation"]["label"] = "Invalid"
+                elif fault == "state":
+                    data["builder_validation"]["state"] = "Historical · rerun validation"
+                elif fault == "last_label":
+                    data["builder_validation"]["last"]["label"] = "Invalid"
+                else:
+                    data["composition"]["modules"].pop()
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+
+    async def check():
+        async with loop.Client(loop.build_server()) as client:
+            with pytest.raises(ValueError, match="Run the comparison again"):
+                await loop.propose(client, 5.0, 2)
+
+    anyio.run(check)
+
+
+@pytest.mark.parametrize("fault", ["badge", "width", "locked"])
+def test_unexpected_edit_or_incomplete_audit_is_not_scored(monkeypatch, fault):
+    call = loop._call
+
+    async def altered(client, tool, **args):
+        if tool == "freeform_update_module":
+            if fault == "width":
+                args["parameters"] = {"thickness_mm": 0.4}
+            if fault == "locked":
+                args["instance_id"] = "right_blade"
+        data = await call(client, tool, **args)
+        if tool == "validate_freeform" and fault == "badge":
+            data["audit"]["badge"] = "placement-only"
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 2)
+    assert project is report["selected"] is None
+    assert all(row["failed"] and "force_n" not in row for row in report["trials"])
+
+
+@pytest.mark.parametrize(
+    "fault", ["missing", "composition", "modules", "parameters", "left", "right",
+              "id", "revision", "response"]
+)
+def test_bad_seed_rejects_one_trial_without_editing_or_scoring(monkeypatch, fault):
+    call = loop._call
+    first = None
+    edits = []
+
+    async def altered(client, tool, **args):
+        nonlocal first
+        data = await call(client, tool, **args)
+        if tool == "freeform_update_module":
+            edits.append(args["design_id"])
+        if tool == "freeform_new" and first is None:
+            first = data["design_id"]
+            if fault == "missing":
+                del data["composition"]
+            elif fault == "composition":
+                data["composition"] = None
+            elif fault == "modules":
+                data["composition"]["modules"] = None
+            elif fault == "parameters":
+                del data["composition"]["modules"][0]["parameters"]
+            elif fault in ("left", "right"):
+                data["composition"]["modules"] = [
+                    m for m in data["composition"]["modules"]
+                    if m["instance_id"] != f"{fault}_blade"
+                ]
+            elif fault == "id":
+                del data["design_id"]
+            elif fault == "revision":
+                data["revision"] = True
+            elif fault == "response":
+                return None
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 2)
+    rejected, valid = report["trials"]
+    assert rejected["failed"] == ["missing or malformed seed geometry or identity"]
+    assert "force_n" not in rejected
+    assert edits == [valid["design_id"]]
+    assert valid["left_width_mm"] == 0.45
+    assert report["selected"] == valid["design_id"]
+    assert project is not None

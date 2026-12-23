@@ -5,13 +5,16 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from copy import deepcopy
 from pathlib import Path
 
 import anyio
 from mcp import Client
 
 from .builder.beam_brief import BeamBrief
-from .builder.composition import composition_from_dict
+from .builder.composition import composition_from_dict, composition_to_dict
+from .builder.examples import get_example
+from .freeform_edit import canonical
 from .mcp_server import build_server
 from .proposal_project import make_project
 
@@ -26,17 +29,27 @@ async def _call(client, tool, **args):
     return response.structured_content
 
 
-def _current(design, checked):
-    state = design["builder_validation"]
-    return (
-        checked["design_id"] == design["design_id"]
-        and checked["revision"] == design["revision"]
-        and checked["validation"]["status"] == "pass"
-        and state["current"]
-        and state["verified"]
-        and state["last"]["revision"] == design["revision"]
-        and state["last"]["process"] == "wire_edm"
-    )
+def _current(result, design_id, revision):
+    """Both the validation response and the read-back must confirm this edit."""
+    match result:
+        case {
+            "design_id": actual_id,
+            "revision": actual_revision,
+            "validation": {"status": "pass", "label": "Verified", "tier": "Coupled beam audit"},
+            "builder_validation": {
+                "state": "Current geometry",
+                "current": True,
+                "verified": True,
+                "last": {
+                    "revision": last, "process": "wire_edm", "status": "pass", "label": "Verified"
+                },
+            },
+        }:
+            return actual_id == design_id and all(
+                type(value) is int and value == revision for value in (actual_revision, last)
+            )
+        case _:
+            return False
 
 
 async def propose(client, max_force: float, budget: int):
@@ -65,28 +78,58 @@ async def propose(client, max_force: float, budget: int):
         "selected": None,
     }
     best = None
-    evidence = None
+    best_composition = None
+    baseline = canonical(composition_to_dict(get_example("parallel_guide")))
     for width in WIDTHS_MM[:budget]:
         seed = await _call(client, "freeform_new", example_id="parallel_guide")
-        design_id = seed["design_id"]
+        design_id = seed.get("design_id") if isinstance(seed, dict) else None
+        revision = seed.get("revision") if isinstance(seed, dict) else None
+        row = {
+            "design_id": design_id if isinstance(design_id, str) else None,
+            "revision": None,
+            "left_width_mm": width,
+            "failed": [],
+        }
+        report["trials"].append(row)
+        # This replay starts each trial from the same unedited stock guide.
+        if (
+            not isinstance(design_id, str)
+            or not design_id.strip()
+            or type(revision) is not int
+            or revision != 1
+            or seed.get("composition") != baseline
+        ):
+            row["failed"] = ["missing or malformed seed geometry or identity"]
+            continue
+        # Independently construct the only permitted edit, including the locked geometry.
+        expected = deepcopy(baseline)
+        for module in expected["modules"]:
+            if module["instance_id"] == "left_blade":
+                module["parameters"]["thickness_mm"] = width
         edited = await _call(
             client,
             "freeform_update_module",
             design_id=design_id,
-            revision=seed["revision"],
+            revision=revision,
             instance_id="left_blade",
             parameters={"thickness_mm": width},
         )
         checked = await _call(client, "validate_freeform", design_id=design_id, process="wire_edm")
         design = await _call(client, "freeform_get", design_id=design_id)
-        row = {
-            "design_id": design_id,
-            "revision": edited["revision"],
-            "left_width_mm": width,
-            "failed": [],
-        }
-        report["trials"].append(row)
-        if design["revision"] != edited["revision"] or not _current(design, checked):
+        row["revision"] = edited.get("revision") if isinstance(edited, dict) else None
+        revision = row["revision"]
+        if (
+            type(revision) is not int
+            or edited.get("design_id") != design_id
+            or not _current(checked, design_id, revision)
+            or checked.get("process") != "wire_edm"
+            or not isinstance(checked.get("audit"), dict)
+            or checked["audit"].get("badge") != "audit-valid"
+            or edited.get("composition") != expected
+            or not _current(design, design_id, revision)
+            or not isinstance(design.get("composition"), dict)
+            or design["composition"] != edited.get("composition")
+        ):
             row["failed"] = ["stale or incomplete builder validation"]
             continue
         try:
@@ -105,14 +148,17 @@ async def propose(client, max_force: float, budget: int):
         )
         if not row["failed"] and (best is None or row["force_n"] < best["force_n"]):
             best = row
-            evidence = checked
+            best_composition = design["composition"]
 
     project = None
     if best:
         # A validation applies to a design revision, never to a later edit or a new brief.
         selected = await _call(client, "freeform_get", design_id=best["design_id"])
-        if selected["revision"] != best["revision"] or not _current(selected, evidence):
-            raise ValueError("Selected revision changed. Run the comparison again.")
+        if (
+            not _current(selected, best["design_id"], best["revision"])
+            or selected.get("composition") != best_composition
+        ):
+            raise ValueError("Selected revision or validation changed. Run the comparison again.")
         report["selected"] = best["design_id"]
         project = make_project(
             selected["composition"], brief.model_dump(), LOCKED, best["revision"]
