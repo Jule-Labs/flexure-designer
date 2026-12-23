@@ -176,6 +176,8 @@ class LoweredModel:
     input_anchor_id: str | None = None
     """id of the input anchor behind ``input_dof``: the last input anchor that lands
     on a port. Other input anchors are neither driven nor fixed in this model."""
+    anchor_nodes: tuple[tuple[str, str], ...] = ()
+    """All snapped (anchor id, survivor node) pairs in composition order."""
 
 
 # ---------------------------------------------------------------------------
@@ -1086,11 +1088,13 @@ def lower_composition_to_model(
     in_dof_idx: int = 1   # default: y-direction
     out_dof_idx: int = 1
 
+    anchor_nodes = []
     for a in comp.anchors:
         nm = _node_at(a.x_mm, a.y_mm)
         if nm is None:
             continue  # anchor doesn't land on any port — no effect on model
 
+        anchor_nodes.append((a.id, nm))
         if a.role == "mount":
             # Pin the DOFs specified in anchor.pin_dofs (default ("x","y","rz")).
             for dof_label in a.pin_dofs:
@@ -1232,6 +1236,7 @@ def lower_composition_to_model(
         synthetic_sign_witness=bool(not has_authoritative and input_node is not None
                                     and output_node is not None),
         input_anchor_id=input_anchor_id,
+        anchor_nodes=tuple(anchor_nodes),
     )
 
 

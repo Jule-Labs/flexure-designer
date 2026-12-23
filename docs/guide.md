@@ -218,6 +218,8 @@ For your own design, choose **Edit in Freeform** or **Edit slotted links in Free
 
 For a hand-built design or changes beyond thickness, choose **Freeform beams**. Provide mounts, one input and one output. This mode adjusts guided blades and notch hinges and uses a linear point-output estimate. **Refine** remains a separate geometry optimizer. [Read about the two models, results and limitations](experiments/2026-12-14-freeform-tuning.md).
 
+For a stack between two moving ports, use the [linear paired actuator example](paired-actuator.md) to estimate the opposing loads and gain from relative stroke in Python or on the command line.
+
 ## Set your process limits
 
 In Freeform, the process follows **Export → For**. Under the **Validation** card, **Limits** shows the narrowest feature and the narrowest slot that process is assumed to make:
