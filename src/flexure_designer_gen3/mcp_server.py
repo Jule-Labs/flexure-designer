@@ -26,9 +26,11 @@ from urllib.parse import quote
 import httpx
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from flexure_designer_gen3 import __version__
+from flexure_designer_gen3.builder.force_target import ForceTarget
 
 logger = logging.getLogger(__name__)
 
@@ -651,7 +653,8 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             "freeform_add_module, freeform_update_module, freeform_remove_module, "
             "freeform_connect and freeform_disconnect edit it, and validate_freeform with "
             "its design_id checks it. Any geometry edit makes an earlier validation "
-            "historical. Each result holds the composition in the builder's file format. "
+            "historical. Use freeform_force_curve with the design id and revision for a "
+            "read-only beam trace. A trace does not validate the design. "
             "Report the validation tier and the caveat with "
             "every result, and read model_limits before recommending a design. " + CAVEAT
         ),
@@ -715,6 +718,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                     "freeform_example",
                     "freeform_new",
                     "freeform_get",
+                    "freeform_force_curve",
                     "freeform_add_module",
                     "freeform_update_module",
                     "freeform_remove_module",
@@ -1173,6 +1177,48 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             },
             anchors={a["id"]: [a["x_mm"], a["y_mm"]] for a in composition["anchors"]},
             joins=sorted(map(list, ff.joins(composition))),
+        )
+
+    @server.tool(
+        title="Trace Freeform force and displacement",
+        annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    )
+    async def freeform_force_curve(
+        design_id: DesignIdArg,
+        revision: Annotated[
+            int, Field(strict=True, ge=1, description="Revision from freeform_get.")
+        ],
+        direction: Annotated[
+            int, Field(strict=True, description="Drive sense, +1 or -1.")
+        ] | None = None,
+        stroke_mm: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)] | None = None,
+        n_points: Annotated[int, Field(strict=True, ge=2, le=400)] = 40,
+        target: ForceTarget | None = None,
+    ) -> dict[str, Any]:
+        """Trace a saved revision without editing or validating it. Returns beam samples in
+        mm and N, stop and step checks, and an optional target score. Defaults to the
+        declared stroke and target direction (otherwise +1). Inspect trace.ok, ended,
+        step_check and notes before interpreting any samples. No export authorization."""
+        design = designs.get(design_id, revision)
+        body = {"composition": design["composition"], "n_points": n_points}
+        if direction is not None:
+            if direction not in (-1, 1):
+                raise ToolError("direction must be +1 or -1.")
+            body["direction"] = direction
+        if stroke_mm is not None:
+            body["stroke_mm"] = stroke_mm
+        if target is not None:
+            body["target"] = target.model_dump(mode="json")
+        trace = (await local.post("/api/builder/force_curve", body)).json()
+        complete = trace.get("ok") and trace.get("reached_stroke")
+        return _envelope(
+            "Beam estimate",
+            "info" if complete else "incomplete",
+            "Force trace" if complete else "Incomplete force trace",
+            trace.get("reason") or "Inspect the stop reason and step check. No plate verification.",
+            design_id=design_id,
+            revision=revision,
+            trace=trace,
         )
 
     @server.tool(title="Add a Freeform module")

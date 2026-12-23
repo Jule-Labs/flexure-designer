@@ -388,6 +388,7 @@ claude mcp add flexure -- uv run --directory "$PWD" --extra mcp flexure-designer
 | `freeform_example(example_id)` | `/api/builder/examples` |
 | `freeform_new(example_id \| composition \| width_mm, height_mm)` | Starts an editable Freeform design and returns its `design_id` |
 | `freeform_get(design_id)` | The composition, port positions, joins and validation state |
+| `freeform_force_curve(design_id, revision)` | Force in N and travel in mm from `/api/builder/force_curve`, with optional target scoring |
 | `freeform_add_module`, `freeform_update_module`, `freeform_remove_module` | Place a catalog module with its defaults; move, rotate or change its parameters; remove it with its connection records |
 | `freeform_connect`, `freeform_disconnect` | Move one module so that a port meets another port or an anchor exactly; add or remove a connection record |
 | `validate_freeform(composition \| design_id, process)` | `/api/builder/validate`, `/precision` and `/buckling`, as the builder's **Validate** |
@@ -401,11 +402,25 @@ The guide and its Model limits are also available as the resources `flexure://do
 - Results omit the drawing data used by the workspaces: the outline path, composition and motion frames. Open the saved brief in Point design to inspect the geometry.
 - The indexer tool runs the beam check only. Run the plate check on both meshes in the Force & travel workspace.
 - A Moving stage candidate `id` works only with the exact settings of the search that returned it, in the same MCP server process. Otherwise the check returns the 409 "Regenerate the stage" message. The slotted stock plate, its optimisation and the drawings stay in the Moving stage workspace.
-- `validate_freeform` reports the builder's Validation card word (**Verified**, **Precision**, **Placement only**, **Invalid** or **Unchecked**). The modal and coupled-drive checks, the plate ratio and the force curve stay in the builder.
+- `validate_freeform` reports the builder's Validation card word (**Verified**, **Precision**, **Placement only**, **Invalid** or **Unchecked**). The modal and coupled-drive checks and the plate ratio stay in the builder.
 - Every Freeform edit returns the whole composition in the builder's file format. Save it as JSON and open it with **Load JSON** in the builder. An edit is refused, with a message naming the module, port or parameter, if the builder could not load the result. A parameter outside its range is accepted, as in the builder, and reported in `notes`.
 - Two ends are joined when they meet within 0.05 mm, as in the builder's audit. `freeform_connect` moves one module (never an anchor) so that they meet exactly. Moving a module can break other joins; each edit lists `joins_added` and `joins_removed`.
 - A validation through `design_id` stays with the geometry it checked, as in the builder. A new name or group keeps it current. Any change of position, rotation, parameters, anchors or connections makes it historical: `builder_validation.verified` becomes false until `validate_freeform` runs again. Pass `revision` to refuse an edit when the design changed since you read it.
 - Designs live in the MCP server process. Add or change anchors through the composition given to `freeform_new`.
+
+### Trace a Freeform design through MCP
+
+Start with `freeform_new` and `{"example_id":"parallel_guide"}`. Pass the returned ID and revision to `freeform_force_curve`. For example, if the first design is still at revision 1, use
+
+```json
+{"design_id":"freeform-1","revision":1,"stroke_mm":0.1,"direction":-1,"n_points":40}
+```
+
+Omit `stroke_mm` for the declared stroke. The step setting `n_points` ranges from 2 to 400 and defaults to 40. To compare with a saved force target, pass its JSON object as `target`. Omitting `direction` uses the target direction or +1 without a target. Read `trace.target_score` separately from the step check.
+
+Read `trace.points` in order. Force and input travel follow the drive direction. Output travel follows the indicated model axis. Check `trace.ok`, `reached_stroke`, `ended`, `step_check` and `notes` before using the samples. A stopped trace can contain useful points. If tracing fails, read `trace.reason`. A force zero alone does not establish stability.
+
+A stale revision is refused. Read the design again with `freeform_get` before tracing the edited geometry. Tracing leaves validation unchanged and gives no export approval.
 
 ### Ask an assistant to propose a guide
 
