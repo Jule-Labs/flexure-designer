@@ -38,6 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--dry-run", action="store_true"); c.set_defaults(fn=_check)
     from flexure_designer_gen3.builder.width_coupon import add_width_coupon_parser
     add_width_coupon_parser(sub)
+    from flexure_designer_gen3.builder.width_coupon_check import add_check_parser
+    add_check_parser(sub)
     try:  # Task 6 registers `coupon`; import lazily so a missing module never breaks --help
         from flexure_designer_gen3.builder.coupon import add_cli_subparser
         add_cli_subparser(sub)

@@ -60,6 +60,18 @@ Open `coupon-run-01/coupon.svg` and check that it imports at **156 × 45 mm** fo
 
 Compare each profile separately. A surviving specimen alone cannot establish a reliable process minimum. The command leaves the application's process limits unchanged.
 
+### Match the measurement sheet to the drawing
+
+Before interpreting the readings, check that the CSV still describes the original coupon.
+
+```sh
+uv run flexure-designer check-width-coupon coupon-run-01/coupon.svg coupon-run-01/measurements.csv
+```
+
+The example should match 12 specimens. The command checks each engraved ID, profile, nominal width, process and sheet thickness. Sorting rows, reordering columns and adding readings or notes are fine. Keep rows for specimens that did not survive. If a row is missing or mismatched, check the engraved ID and the original export before changing your records.
+
+Use the original SVG from the same exporter version. The command reconstructs the nominal drawing and rejects edits, including CAD reformatting. It reads both files without changing them. Matching confirms the nominal layout only. Identical layouts from different runs are indistinguishable. The check cannot confirm how a part was cut, validate readings or set a process minimum.
+
 ## 4. Kerf and width error
 
 **Kerf** is the width of material the cutter removes. If the tool runs along the middle of the line, it takes half a kerf from each side. A web between two cuts then ends up one kerf too thin. With a 0.25 mm kerf, the value Moving stage starts with, a 0.6 mm web would be 0.35 mm.
