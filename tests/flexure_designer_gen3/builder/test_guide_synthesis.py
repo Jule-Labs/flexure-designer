@@ -38,6 +38,7 @@ def test_recover_non_nominal_guide_and_report_disagreement():
 def test_locked_width_cannot_reach_target():
     result = gs.search(target(), widths_mm=[0.5])
     assert result["selected"] is result["verification"] is None
+    assert result["alternatives"] == []
     assert result["bounds_mm"] == [0.5, 0.5]
     assert "1 passed it but missed" in result["failure"]
 
@@ -87,8 +88,58 @@ def test_finer_failure_does_not_replace_search_result(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "options", [{"budget": 0}, {"widths_mm": []}, {"widths_mm": [float("nan")]}]
+    "options",
+    [
+        {"verify_top": 0},
+        {"verify_top": True},
+        {"verify_top": 1.5},
+        {"budget": 0},
+        {"widths_mm": []},
+        {"widths_mm": [float("nan")]},
+    ],
 )
 def test_bad_options(options):
     with pytest.raises(ValueError):
         gs.search(target(), **options)
+
+
+def test_shortlist_keeps_search_winner_despite_reference_disagreement():
+    result = gs.search(target(), widths_mm=[0.6, 0.5997, 0.5], verify_top=5)
+    assert result["ranked_widths_mm"] == [0.6, 0.5997]
+    assert len(result["attempts"]) == 3
+    assert result["verification"]["linear_reference"]["within_band"] is False
+    assert set(gs.widths(composition_from_dict(result["selected"])).values()) == {0.6}
+    (other,) = result["alternatives"]
+    assert other["rank"] == 2 and other["width_mm"] == 0.5997
+    assert set(gs.widths(composition_from_dict(other["composition"])).values()) == {0.5997}
+    assert other["verification"]["linear_reference"]["within_band"] is True
+    assert other["verification"]["finer"]["eligible"]
+    json.dumps(result, allow_nan=False)
+
+
+def test_failed_finer_trace_does_not_stop_or_reorder_shortlist(monkeypatch):
+    def trace(comp, *, n_points, **kwargs):
+        width = gs.widths(comp)["left_blade"]
+        if n_points == 20 and width == 0.5:
+            return {"ok": False, "reason": "solver stopped"}
+        return {
+            "ok": True,
+            "ended": "stroke",
+            "direction": 1,
+            "step_check": {"status": "ok"},
+            "peak_force_n": 7.65,
+            "points": [{"input_mm": 0, "force_n": 0}, {"input_mm": 0.1, "force_n": 7.65}],
+        }
+
+    monkeypatch.setattr(gs, "force_displacement_curve", trace)
+    widths = [0.5, 0.55, 0.6]
+    default = gs.search(target(), widths_mm=widths)
+    result = gs.search(target(), widths_mm=widths, verify_top=2)
+    assert default["alternatives"] == []
+    for key in ("attempts", "selected", "verification", "ranked_widths_mm"):
+        assert default[key] == result[key]
+    assert result["verification"]["reference_unavailable"]
+    assert result["ranked_widths_mm"] == widths
+    (other,) = result["alternatives"]
+    assert other["width_mm"] == 0.55
+    assert other["verification"]["linear_reference"] is not None

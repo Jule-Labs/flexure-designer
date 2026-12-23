@@ -80,10 +80,12 @@ def _verify(comp, target, winner):
     return check
 
 
-def search(target: ForceTarget, *, widths_mm=DEFAULT_WIDTHS, seed=75, budget=5):
-    """Rank equal-width guides by RMS error, then retrace only the winner."""
+def search(target: ForceTarget, *, widths_mm=DEFAULT_WIDTHS, seed=75, budget=5, verify_top=1):
+    """Rank guides by RMS error and recheck up to verify_top eligible widths."""
     if type(budget) is not int or budget < 1 or type(seed) is not int:
         raise ValueError("Use an integer seed and positive integer budget")
+    if type(verify_top) is not int or verify_top < 1:
+        raise ValueError("verify_top must be a positive integer")
     grid = sorted(set(widths_mm))
     if not grid or any(type(w) not in (float, int) or not 0.05 <= w <= 5 for w in grid):
         raise ValueError("Supply blade widths within the module range of 0.05 to 5 mm")
@@ -116,14 +118,28 @@ def search(target: ForceTarget, *, widths_mm=DEFAULT_WIDTHS, seed=75, budget=5):
         "attempts": attempts,
         "ranked_widths_mm": [a["width_mm"] for a in ranked],
         "selected": None,
+        "verify_top": verify_top,
         "verification": None,
+        "alternatives": [],
         "failure": None,
     }
-    if ranked:
-        comp = design(ranked[0]["width_mm"])
-        report["selected"] = composition_to_dict(comp)
-        report["verification"] = _verify(comp, target, ranked[0])
-    else:
+    for rank, candidate in enumerate(ranked[:verify_top], start=1):
+        comp = design(candidate["width_mm"])
+        check = _verify(comp, target, candidate)
+        if rank == 1:
+            report["selected"] = composition_to_dict(comp)
+            report["verification"] = check
+        else:
+            report["alternatives"].append(
+                {
+                    "rank": rank,
+                    "width_mm": candidate["width_mm"],
+                    "rms_error_n": candidate["score"]["rms_error_n"],
+                    "composition": composition_to_dict(comp),
+                    "verification": check,
+                }
+            )
+    if not ranked:
         rejected = sum(not a["gate"]["passed"] for a in attempts)
         report["failure"] = (
             f"Of {len(attempts)} widths tried, {rejected} failed the geometry/process gate "
@@ -139,10 +155,22 @@ def main():
     parser.add_argument("--seed", type=int, default=75)
     parser.add_argument("--budget", type=int, default=5)
     parser.add_argument("--widths-mm", type=float, nargs="+", default=DEFAULT_WIDTHS)
+    parser.add_argument(
+        "--verify-top",
+        type=int,
+        default=1,
+        help="Recheck up to this many eligible widths in rank order, including the winner",
+    )
     args = parser.parse_args()
     try:
         target = ForceTarget.model_validate_json(args.target.read_bytes())
-        result = search(target, seed=args.seed, budget=args.budget, widths_mm=args.widths_mm)
+        result = search(
+            target,
+            seed=args.seed,
+            budget=args.budget,
+            widths_mm=args.widths_mm,
+            verify_top=args.verify_top,
+        )
         print(json.dumps(result, indent=2, allow_nan=False))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
