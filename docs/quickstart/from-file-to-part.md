@@ -36,6 +36,8 @@ The [width coupon](../../examples/guide-6061-width-coupon.svg) is a 60 × 30 mm 
 
 ![The width coupon, enlarged, with its three webs](../images/quickstart/part-coupon.png)
 
+Save a copy of the [blank measurement CSV](../../examples/guide-6061-width-coupon.csv) as `measurements.csv`. The top, middle and bottom rows match the drawing. Check the stock and process fields against your actual setup.
+
 1. Cut it from the same sheet, on the same machine and with the same settings as the part.
 2. Check the overall size, to catch a scaling error.
 3. Measure each web at three places. Write down the resolution of your instrument.
@@ -122,3 +124,30 @@ The workshop ZIP of the indexer has a drawing with the thin leaves, the clamped 
 Measure the blades at both ends and in the middle, then measure travel and force. Compare them with the simulation report. The [3 mm guide study](../experiments/2026-12-17-guide-stock.md#collecting-evidence) lists what to record and has a CSV header for it. No measured part has confirmed this design yet, so your first part is a test.
 
 See [What a passing design means](../validation.md) for what the checks cover.
+
+## Review coupon readings
+
+Use one UTF-8 CSV per coupon. Keep the header and give each specimen a unique ID.
+Record stock thickness, material, process (`laser`, `waterjet` or `wire_edm`),
+machine settings in `setup` and instrument resolution in mm. Keep rows for missing webs.
+
+- Enter `yes` in `survived` for an intact web. Record three widths in mm along a
+  `leaf` or three readings at the narrowest throat of a `notch`.
+- Enter `no` for a failed web and leave the widths empty. Leave survival blank
+  until inspected. Record damage or warping even when the web survives.
+- Run the review from the directory containing your copy.
+
+```sh
+uv run flexure-designer review-widths measurements.csv
+uv run flexure-designer review-widths measurements.csv --json
+```
+
+The report separates processes, materials, stock thicknesses, setups, profiles and
+nominal widths. For each survivor with three readings it shows the range and the
+mean measured width minus the nominal width. A negative error means an undersized
+web. Damage remains visible alongside the numbers. JSON retains each reading,
+including blanks as `null`. A question mark in the text report means the material
+or setup is missing.
+
+Review failures, damage, instrument resolution and repeatability before choosing
+a minimum web. The command leaves the CSV and application settings unchanged.

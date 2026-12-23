@@ -29,6 +29,8 @@ def _check(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="flexure-designer", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    from flexure_designer_gen3.builder.width_review import add_review_parser
+    add_review_parser(sub)
     s = sub.add_parser("serve", help="launch the builder web UI (gen3 server)")
     s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8078)
     s.add_argument("--reload", action="store_true"); s.set_defaults(fn=_serve)
