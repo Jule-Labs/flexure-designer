@@ -3,6 +3,7 @@
 from html import escape
 
 from .composition import composition_to_dict
+from .guide_pin import PANEL, pin_button
 from .guide_search import FAMILIES, GuideSearch, build, resized
 
 
@@ -157,11 +158,13 @@ details{margin-top:12px;overflow-wrap:anywhere} summary{cursor:pointer;color:#15
                 parts.append(
                     f"<li><b>#{index} · {row['family']}</b> · {parent}"
                     f"<small>{metrics['force']:.3f} N · {metrics['stress']:.1f} MPa</small>"
-                    f"<strong class='{row['status']}'>{row['status']}</strong> {misses}</li>"
+                    f"<strong class='{row['status']}'>{row['status']}</strong> {misses}"
+                    f"{pin_button(mode, generation, row)}</li>"
                 )
             parts.append(
                 f"</ol><a download href='{mode}-{generation}.flexure.json'>"
                 f"Download generation</a>{details}</article>"
             )
         parts.append("</section>")
+    parts.append(PANEL)
     return "\n".join(parts) + "</main></html>\n"
