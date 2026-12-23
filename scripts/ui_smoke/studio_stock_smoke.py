@@ -1,6 +1,7 @@
 """Check the aluminum example, saved brief, verification and export invalidation."""
 
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,7 +26,9 @@ def main():
             page.locator("#save-button").click()
         saved = Path(directory) / "guide.json"
         download.value.save_as(saved)
-        assert json.loads(saved.read_text())["spec"] == json.loads(example.read_text())["spec"]
+        expected = json.loads(example.read_text())["spec"]
+        expected.setdefault("coupler_mm", None)
+        assert json.loads(saved.read_text())["spec"] == expected
         with page.expect_response("**/api/studio/restore") as restored:
             page.locator("#load-file").set_input_files(example)
         assert restored.value.ok
@@ -40,7 +43,7 @@ def main():
         assert not export.count() or not export.is_enabled()
         page.locator('[name="process"]').select_option("laser")
         with page.expect_response(
-            "**/api/builder/validate?process=laser", timeout=60000
+            re.compile(r"/api/builder/validate\?process=laser(?:&|$)"), timeout=60000
         ) as checked:
             page.get_by_role("button", name="Edit in Builder").click()
         builder = workspace_view(page, 1)
