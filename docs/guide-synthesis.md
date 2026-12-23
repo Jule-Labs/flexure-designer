@@ -35,6 +35,21 @@ resolution from 10 to 20. Compare the peak change, selected branch index and
 branch count, eligibility, and both traces. Matching branch indices and counts
 cannot prove that the two paths coincide.
 
+In `verification.linear_reference`, `max_error_input_mm` locates the largest
+absolute difference from the target. For a varying tolerance, the smallest
+remaining allowance can occur elsewhere. Inspect `tightest_margin` for the
+input, target force, reference force and local tolerance. Its `margin_n` is
+the tolerance minus the absolute force error. The example gives 7.68 N
+against 7.65 ± 0.02 N at 0.1 mm, missing the band by 0.01 N.
+
+The check uses target knots and both ends of the requested interval,
+interpolating force and tolerance at clipped ends. Tied extrema use the first
+input, allowing four times floating-point epsilon times the larger force
+scale at the two points (including tolerance for margins). The reported
+maximum error and pass check still use the full set of values. The pass check allows 1e-12 N for rounding. Without a tolerance,
+`tightest_margin` is null. The existing endpoint comparison uses the end of
+the finer trace, which can extend beyond the target interval.
+
 The independent small-displacement estimate sums two fixed-guided stiffnesses
 of 12 EI/L³. The stage covers the last 5 mm of each 20 mm blade, leaving
 15 mm exposed. For the selected guide the finer trace reaches about 7.647 N.

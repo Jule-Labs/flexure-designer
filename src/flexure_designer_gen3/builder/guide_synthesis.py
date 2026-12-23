@@ -34,6 +34,46 @@ def _evaluate(comp, target, resolution):
     }
 
 
+def _first_tie(values, best, scale):
+    rounding = 4 * np.finfo(float).eps * np.maximum(scale, scale[best])
+    return int(np.flatnonzero(np.abs(values - values[best]) <= rounding)[0])
+
+
+def _reference_band(comp, target):
+    """Locate the peak absolute error and the least remaining force tolerance."""
+    x = [p.input_mm for p in target.points]
+    lo, hi = target.interval_mm
+    # Between knots, absolute error is convex and tolerance minus error is
+    # concave. Both worst cases occur at a knot or a clipped interval end.
+    grid = [lo, *(v for v in x if lo < v < hi), hi]
+    forces = [reference_force(comp, v) for v in grid]
+    desired = np.interp(grid, x, [p.force_n for p in target.points])
+    error = np.abs(forces - desired)
+    # Subtracting nearly equal forces can leave different rounding errors
+    # at mathematically tied points. Scale by the operands, not the residual.
+    scale = np.maximum(np.abs(forces), np.abs(desired))
+    peak = _first_tie(error, int(np.argmax(error)), scale)
+    report = {
+        "max_error_n": float(error.max()),
+        "max_error_input_mm": grid[peak],
+        "within_band": None,
+        "tightest_margin": None,
+    }
+    if target.points[0].tolerance_n is not None:
+        band = np.interp(grid, x, [p.tolerance_n for p in target.points])
+        margin = band - error
+        i = _first_tie(margin, int(np.argmin(margin)), np.maximum(scale, band))
+        report["within_band"] = bool(np.all(error <= band + 1e-12))
+        report["tightest_margin"] = {
+            "input_mm": grid[i],
+            "target_force_n": float(desired[i]),
+            "reference_force_n": forces[i],
+            "tolerance_n": float(band[i]),
+            "margin_n": float(margin[i]),
+        }
+    return report
+
+
 def _verify(comp, target, winner):
     fine = _evaluate(comp, target, 2 * winner["n_points"])
     old, new = winner["score"], fine["score"]
@@ -59,20 +99,8 @@ def _verify(comp, target, winner):
         except ValueError as exc:
             check["reference_unavailable"] = str(exc)
             return check
-        # Compare the tangent over the target knots and both interval ends.
-        x = [p.input_mm for p in target.points]
-        lo, hi = target.interval_mm
-        grid = [lo, *(v for v in x if lo < v < hi), hi]
-        error = abs(
-            np.array([reference_force(comp, v) for v in grid])
-            - np.interp(grid, x, [p.force_n for p in target.points])
-        )
-        tolerance = [p.tolerance_n for p in target.points]
         check["linear_reference"] = {
-            "max_error_n": float(max(error)),
-            "within_band": None
-            if tolerance[0] is None
-            else bool(np.all(error <= np.interp(grid, x, tolerance) + 1e-12)),
+            **_reference_band(comp, target),
             "input_mm": end["input_mm"],
             "force_n": force,
             "fine_minus_linear_n": end["force_n"] - force,
