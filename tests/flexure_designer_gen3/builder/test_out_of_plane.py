@@ -7,7 +7,7 @@ Test inventory:
   1. ratio (h/t)^2 exact for t=0.5, h=3 → ratio must be exactly 36.
   2. Doubling h → k_op scales as h^3 (8×); k_ip scales as h (2×).
   3. Composition report on build_guide finds 2 blades, weakest_ratio > 0, finite sag.
-  4. Thick blade t==h edge case does not crash torsion formula (no division by 0).
+  4. Square section reproduces the Saint-Venant torsion coefficient.
   5. to_dict JSON round-trip succeeds and tier label is present.
 """
 from __future__ import annotations
@@ -106,16 +106,11 @@ def test_composition_report_guide_recipe():
 
 
 # ---------------------------------------------------------------------------
-# Test 4 — t == h edge case does not crash
+# Test 4 — square section
 # ---------------------------------------------------------------------------
 
-def test_square_cross_section_torsion_no_crash():
-    """When t == h (square section) the torsion formula must not crash.
-
-    The thin-rectangle approximation J ≈ (1/3) * b * a^3 with b = a = t
-    gives J = (1/3) * t^4, which is finite and positive for any t > 0.
-    Ratio must equal 1.0 exactly.
-    """
+def test_square_cross_section_torsion():
+    """The thin-strip limit would overestimate square-section stiffness."""
     params = {
         "length_mm": 15.0,
         "thickness_mm": 1.0,
@@ -123,12 +118,9 @@ def test_square_cross_section_torsion_no_crash():
     }
     rpt = blade_out_of_plane_report(params)
 
-    # No exception raised; ratio is 1.0 (square section)
     assert rpt["stiffness_ratio_op_over_ip"] == pytest.approx(1.0, rel=1e-10)
-
-    # Torsional stiffness is finite and positive
-    assert math.isfinite(rpt["k_tor_nmm_per_rad"])
-    assert rpt["k_tor_nmm_per_rad"] > 0.0
+    expected = (200_000 / 2.6) * 0.140577015 / 15
+    assert rpt["k_tor_nmm_per_rad"] == pytest.approx(expected, rel=1e-8)
 
 
 # ---------------------------------------------------------------------------
