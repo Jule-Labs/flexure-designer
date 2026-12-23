@@ -1495,6 +1495,7 @@
     transition: opacity var(--duration-fast) var(--ease-out);
     pointer-events: none;
   }
+  #export-toast.info { background: var(--surface-2); color: var(--info); border-color: var(--accent); }
   #export-toast.hidden { display: none; opacity: 0; }
 
   /* ================================================================
@@ -2116,6 +2117,10 @@
   .gen-back-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
 
   /* hint line under technique selector */
+  #export-menu { max-height: 80vh; overflow-y: auto; }
+  #laser-hint { display: none; }
+  #export-menu:has(option[value="slot_plate_laser"]:checked) #laser-hint { display: block; }
+  #export-menu:has(option[value="slot_plate_laser"]:checked) :is(#fab-hint, #fab-note) { display: none; }
   .fab-hint {
     font-size: 11px;
     color: var(--text-secondary);
@@ -2478,9 +2483,14 @@
               <optgroup label="Slot plate (dense monolithic plate)">
                 <option value="slot_plate_fdm">Slot plate &#x2014; FDM</option>
                 <option value="slot_plate_edm">Slot plate &#x2014; wire EDM</option>
-                <option value="slot_plate_laser">Slot plate &#x2014; laser (0.6 mm)</option>
+                <option value="slot_plate_laser">Slot plate &#x2014; laser</option>
               </optgroup>
             </select>
+          </div>
+          <div class="fab-hint" id="laser-hint">
+            <strong>Laser DXF and SVG</strong> use nominal dimensions. Set kerf compensation
+            in CAM. Check pierces and lead-ins for each closed cut, loose cutouts that could
+            tip, and heat effects on thin webs. Match the limits to your sheet thickness.
           </div>
           <div class="fab-hint" id="fab-hint">Skeleton: minimal-material part. Slot plate: dense monolithic plate, slots define the flexures.</div>
           <div class="menu-tech" style="padding-top:0;"><span id="fab-note" style="font-size:11px;color:var(--text-secondary);"></span></div>
@@ -4628,9 +4638,10 @@ let _toastTimer = null;
 // P0-A: transient warning toast for edit-time orphan feedback (reuses the
 // export-toast surface + timer). Distinct from showExportError so the copy is
 // the orphan message verbatim, not an "Export failed:" prefix.
-function showEditWarning(msg) {
+function showEditWarning(msg, informational = false) {
   const el = document.getElementById("export-toast");
   if (!el) return;
+  el.classList.toggle("info", informational);
   el.textContent = msg;
   el.classList.remove("hidden");
   el.style.opacity = "1";
@@ -4645,6 +4656,7 @@ function showEditWarning(msg) {
 function showExportError(msg) {
   const el = document.getElementById("export-toast");
   if (!el) return;
+  el.classList.remove("info");
   el.textContent = "Export failed: " + msg;
   el.classList.remove("hidden");
   el.style.opacity = "1";
@@ -8295,7 +8307,9 @@ function _exportQuery(technique) {
 // The file is delivered either way; say so when the part is below the process limits.
 function _showExportLimits(response) {
   const warning = response.headers.get("X-Flexure-Limit-Warning");
-  if (warning) showEditWarning("Exported with a warning. " + warning);
+  const review = response.headers.get("X-Flexure-Laser-Review");
+  const messages = [warning && "Exported with a warning. " + warning, review].filter(Boolean);
+  if (messages.length) showEditWarning(messages.join(" "), !warning);
 }
 
 async function exportDxf() {

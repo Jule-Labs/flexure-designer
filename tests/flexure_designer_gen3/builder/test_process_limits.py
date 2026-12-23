@@ -255,3 +255,34 @@ def test_page_defaults_match_the_server():
     assert {
         k.strip(): float(v) for k, v in (p.split(":") for p in literal.split(","))
     } == _PROCESS_FLOOR_MM
+
+
+@pytest.mark.parametrize("fmt", ["dxf", "svg"])
+@pytest.mark.parametrize("width", [0.5, 1.0])
+def test_laser_review_matches_download_and_preserves_width_warnings(fmt, width):
+    import io
+    import xml.etree.ElementTree as ET
+
+    import ezdxf
+
+    r = post(f"export/{fmt}", guide(width), technique="slot_plate_laser")
+    assert r.status_code == 200
+    assert (WARNING in r.headers) == (width < 0.6)
+    # This plate has one exterior. Count the actual closed contours in the file.
+    if fmt == "dxf":
+        model = ezdxf.read(io.StringIO(r.text)).modelspace()
+        rings = sum(e.closed for e in model.query("LWPOLYLINE"))
+    else:
+        paths = ET.fromstring(r.content).findall(".//{*}path")
+        rings = sum(path.attrib["d"].count("Z") for path in paths)
+    assert rings > 1
+    review = r.headers["X-Flexure-Laser-Review"]
+    assert f"{rings - 1} internal contours" in review
+    assert "No kerf compensation" in review and "lead-ins" in review
+
+
+@pytest.mark.parametrize("technique", ["raw", "slot_plate_fdm", "slot_plate_edm"])
+def test_other_outlines_do_not_get_laser_plate_notes(technique):
+    r = post("export/dxf", guide(1.0), technique=technique, process="laser")
+    assert r.status_code == 200
+    assert "X-Flexure-Laser-Review" not in r.headers
