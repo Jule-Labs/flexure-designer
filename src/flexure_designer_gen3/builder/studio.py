@@ -446,8 +446,11 @@ def _web_below_floor(web, process):
 
 
 def _measure(selection):
+    return _measure_composition(selection, selection.build())
+
+
+def _measure_composition(selection, c):
     s = selection.spec
-    c = selection.build()
     plate, report = refine_slot_plate(c, process=s.process)
     if plate.geom_type != "Polygon" or not plate.is_valid or plate.is_empty:
         raise ValueError("Layout did not produce a connected plate.")
@@ -815,11 +818,17 @@ def _full_checks(s, candidate, card):
 
 @compliant_body_model()
 def verify(selection: Selection):
-    candidate, plate = _measure(selection)
+    return _verify_composition(selection, selection.build())
+
+
+@compliant_body_model()
+def _verify_composition(selection, comp):
+    """Use one geometry for the beam, slot plate and independent full checks."""
+    candidate, plate = _measure_composition(selection, comp)
     # Running Gmsh in the main thread of an isolated child also keeps the
     # local web server responsive during the two mesh refinements.
     card = bounded_evaluate(
-        selection.build(),
+        comp,
         selection.spec.requirements(),
         target=__name__ + ":evaluate_studio",
         timeout_s=240.0,

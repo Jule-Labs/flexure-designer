@@ -20,3 +20,7 @@ Every candidate undergoes the same linear beam comparison and manufacturing chec
 With the library guide, a 1 mm imposed stroke, 3 mm sheet, laser cutting, default force objective and 0.6 mm blades, the folded layout predicts 1.028 N and 62.91 MPa. The direct layout predicts 4.070 N and 159.22 MPa, above the 138 MPa limit. At 0.5 mm both layouts meet the screened limits. These are linear predictions. Plate results and physical measurements require separate checks.
 
 Regression coverage lives in `test_guide_search.py` and `scripts/ui_smoke/guide_search_smoke.py`.
+
+### Recheck Evolve finalists
+
+Run the [parallel-guide verification example](experiments/guide-finalists.md) to compare the screening order with Studio checks on the actual blade widths and layout of each survivor.
