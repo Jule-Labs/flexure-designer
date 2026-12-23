@@ -38,3 +38,26 @@ uv run python -m flexure_designer_gen3.builder.width_study guide.flexure.json pl
 - Robust ranking counts passed variations, breaking ties by lower nominal force and then filename. A bias-only study counts the biased case. With zero bias and zero variation both orders agree. If no eligible candidate passes any requested variation, robust selection is empty.
 - Uniform studies report a simulated fraction with all draws in the denominator, including unresolved draws. A separate bias-only reference is excluded from that fraction. Bounds studies report counts without assigning probabilities. An independent recheck requires a different seed, no reused draws and the same uncertainty assumptions.
 - The reader compares reported evidence. It does not certify the solver results or establish measured production yield. Recheck drift, stiffness, rotation and the realized plate separately before relying on a choice.
+
+## Could missing results change the choice?
+
+Read `robust_sensitivity` alongside the case details. In the example above the
+0.65 mm guide has two confirmed passes and the 0.60 mm guide has two confirmed
+failures. There are no unresolved draws, so `challengers` is empty.
+
+If both thin-guide draws were unresolved instead, its pass count could range
+from zero to two. At two passes it would tie the wider guide and win on lower
+nominal force. The thin guide would appear in `challengers`, while
+`confirmed_choice` would still name the wide guide. Inspect the unresolved
+cases before relying on that choice.
+
+- `pass_count_bounds` includes only nominally eligible candidates. The upper
+  count treats every unresolved variation as a potential pass for that candidate
+  and holds the other counts fixed. This conservative bound can include cases
+  with other reported failures. It makes no probability estimate.
+- `could_change` is true if a challenger can overtake the current choice under
+  those assumptions, including by winning a tie on force and then filename.
+  If no variation passed, the choice stays null and the list identifies designs
+  that could gain a first pass. With variation disabled the nominal order applies.
+- This analysis always describes the robust objective. It leaves `selected`,
+  the independent recheck and both ranking orders unchanged.
