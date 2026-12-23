@@ -1,6 +1,7 @@
 """Issue #45, stage 2: the experimental isotropic plywood approximation."""
 
 import copy
+import math
 from dataclasses import replace
 
 import pytest
@@ -91,6 +92,26 @@ def test_stage_1_ids_do_not_change():
     assert old.id == "user-test-sheet-43f19ed27630"
     assert "experimental" not in old.report()
     assert "panel_shear_mpa" not in old.report()["properties"]
+
+
+@pytest.mark.parametrize("angle", [0.0, 37.25, 180.0, 361.0, -22.0])
+def test_face_grain_angle_is_optional_and_accepts_any_finite_float(angle):
+    m = edited(face_grain_angle_deg=angle)
+    assert m.face_grain_angle_deg == angle
+
+
+@pytest.mark.parametrize("angle", [True, "30", float("nan"), float("inf"), -float("inf")])
+def test_face_grain_angle_requires_a_finite_float(angle):
+    with pytest.raises(ValueError, match="invalid user material"):
+        edited(face_grain_angle_deg=angle)
+
+
+def test_face_grain_angle_is_rejected_for_non_plywood():
+    data = {"name": "Steel", "thickness_mm": [1.0, 1.0],
+            "E_mpa": {"value": 200000, "status": "published", "source": "s"},
+            "face_grain_angle_deg": 0.0}
+    with pytest.raises(ValueError, match="invalid user material"):
+        user_material(data)
 
 
 def test_the_stock_travels_with_the_design():
@@ -185,6 +206,59 @@ def test_flexures_in_two_directions_cannot_all_follow_the_grain():
     (problem,) = stock_problems(crossed)
     assert "cannot all follow the face grain" in problem
     assert audit(crossed)["stress_ceiling_mpa"] is None
+
+
+def test_face_grain_alignment_is_modulo_180_with_inclusive_one_degree_tolerance():
+    m = edited(face_grain_angle_deg=90.0)
+    aligned = guide(m)
+    assert stock_problems(aligned) == []
+    assert stock_problems(guide(edited(face_grain_angle_deg=269.0))) == []
+    assert stock_problems(guide(edited(face_grain_angle_deg=-89))) == []
+    (problem,) = stock_problems(guide(edited(face_grain_angle_deg=88.99)))
+    assert "more than 1°" in problem
+
+
+@pytest.mark.parametrize("center_first", [False, True])
+def test_fixed_grain_checks_each_blade_independently(center_first):
+    comp = guide(edited(face_grain_angle_deg=90.0))
+    left, right, stage = comp.modules
+    blades = []
+    mounts = []
+    for blade, angle, mount in zip((left, right), (89.25, 90.75), comp.anchors[:2], strict=True):
+        length = blade.parameters["length_mm"]
+        x = blade.x_mm - length * math.cos(math.radians(angle))
+        y = 25.0 - length * math.sin(math.radians(angle))
+        blades.append(replace(blade, x_mm=x, y_mm=y, rotation_deg=angle))
+        mounts.append(replace(mount, x_mm=x, y_mm=y))
+    center = replace(left, instance_id="center_blade", x_mm=20.0, y_mm=10.0,
+                     parameters={**left.parameters, "length_mm": 15.0})
+    mounts.append(replace(comp.anchors[0], id="baseC", x_mm=20.0, y_mm=10.0))
+    if center_first:
+        blades.insert(0, center)
+    else:
+        blades.append(center)
+    stage = replace(stage, extra_snap_points=({"id": "center", "local_x_mm": 0.0,
+                                               "local_y_mm": 0.0},))
+    comp = replace(comp, modules=(*blades, stage), anchors=(*mounts, *comp.anchors[2:]))
+    assert stock_problems(comp) == []
+    assert audit(comp)["stress_ceiling_mpa"] == 31.8
+
+def test_fixed_grain_needs_readable_blade_axes(monkeypatch):
+    from flexure_designer_gen3.builder import plywood
+
+    monkeypatch.setattr(plywood, "_blade_angles", lambda *_: [])
+    assert "cannot be checked" in stock_problems(guide(edited(face_grain_angle_deg=90)))[0]
+
+
+def test_mismatched_face_grain_withholds_strength_and_survives_save_load():
+    comp = guide(edited(face_grain_angle_deg=0.0))
+    result = audit(comp)
+    assert result["stress_ceiling_mpa"] is None
+    assert result["user_materials"][0]["stress_limit_mpa"] is None
+    saved = composition_to_dict(comp)
+    assert saved["user_materials"][0]["face_grain_angle_deg"] == 0.0
+    loaded = composition_from_dict(copy.deepcopy(saved))
+    assert audit(loaded)["stress_ceiling_mpa"] is None
 
 
 # --- Checks that plywood cannot have -----------------------------------------------------

@@ -130,7 +130,7 @@ function page(reply) {
   const target = {
     elements: {name: {value: "Sheet"}, stock: {value: ""}, note: {value: ""},
       thickness_low: {value: ""}, thickness_high: {value: ""},
-      plies: {value: ""}, sheet_plies: {value: ""}},
+      plies: {value: ""}, sheet_plies: {value: ""}, face_grain_angle_deg: {value: ""}},
     querySelectorAll: () => [property("E_mpa", "10000"), property("nu", ""),
       property("strength", "", {kind: "yield_mpa"}), property("density_kg_m3", ""),
       property("fatigue_mpa", "")],
@@ -202,4 +202,11 @@ test("the page has each element once and its inline scripts parse", () => {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.ok(scripts.length);
   for (const [, code] of scripts) new vm.Script(code);
+});
+
+test("plywood grain keeps zero and signed angles, and stays optional", () => {
+  for (const angle of ["0", "-90", "42.5"]) {
+    assert.equal(api.definition(form({face_grain_angle_deg: angle})).face_grain_angle_deg, Number(angle));
+  }
+  assert.equal("face_grain_angle_deg" in api.definition(form({face_grain_angle_deg: ""})), false);
 });
