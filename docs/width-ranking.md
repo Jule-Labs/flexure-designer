@@ -25,6 +25,14 @@ Read `selected`, `nominal_order` and `robust_order`. The two candidates share th
 
 The nominal objective selects the thinner design. The robust objective selects the thicker design because it clears more of the same scenarios. Each case in `candidates` includes the checks it missed. The recheck uses the selected geometry and a separate seed. Its results are reported separately and never used to choose the winner.
 
+## See which scenarios change the decision
+
+Read `paired_scenarios` under either objective. The baseline is the eligible candidate with the lowest nominal force magnitude. Each other nominally eligible design lists its extra nominal force in N and the names of the matched variations in five groups. A case goes into `unresolved` if either screen lacks evidence. Otherwise both designs pass, both fail, or only one passes.
+
+In the example, `guide-65-17.json` costs about 0.306 N more at nominal dimensions. Both `sample_1` and `sample_2` appear in `alternative_only_pass`. Look up those names in the thinner design’s `cases` to see the minimum web failures, and in `offsets_mm` to see the blade changes. Two simulated draws cannot establish production yield.
+
+The groups cover the same variations used for ranking. They exclude the independent recheck and any separate bias reference unless bias is the only variation. With no variation the groups are empty. With no eligible baseline the comparison is null.
+
 ## Compare other reports
 
 Use one distinct filename per candidate. Input follows the Studio JSON report from [width study #112](https://github.com/Jule-Labs/flexure-designer/pull/112). The bundled files were generated with commit `43a33fd0`, changing only `size.thickness` in the example project and using the plan saved in each report. To reproduce them in a checkout with the study module, save the plan object as JSON and run

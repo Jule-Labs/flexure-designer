@@ -75,6 +75,44 @@ def _scenarios(plan, ids, cases):
     return actual
 
 
+def _variation_names(offsets):
+    """Use bias alone only when there are no sampled or bounded variations."""
+    names = sorted(name for name in offsets if name not in ("nominal", "bias"))
+    return names or (["bias"] if "bias" in offsets else [])
+
+
+def _paired_scenarios(studies, nominal):
+    """Compare matched outcomes against the lowest nominal force magnitude."""
+    if not nominal:
+        return None
+    baseline = studies[nominal[0]].summary
+    names = _variation_names(baseline["cases"])
+    alternatives = {}
+    groups = {
+        ("pass", "pass"): "both_pass",
+        ("pass", "fail"): "baseline_only_pass",
+        ("fail", "pass"): "alternative_only_pass",
+        ("fail", "fail"): "both_fail",
+    }
+    for candidate in nominal[1:]:
+        other = studies[candidate].summary
+        outcomes = {key: [] for key in groups.values()}
+        outcomes["unresolved"] = []
+        for name in names:
+            pair = baseline["cases"][name]["status"], other["cases"][name]["status"]
+            outcomes[groups.get(pair, "unresolved")].append(name)
+        alternatives[candidate] = {
+            "extra_nominal_force_n": abs(other["nominal_force_n"])
+            - abs(baseline["nominal_force_n"]),
+            "outcomes": outcomes,
+        }
+    return {
+        "baseline": nominal[0],
+        "evaluated_variations": len(names),
+        "alternatives": alternatives,
+    }
+
+
 def _study(report):
     selection = Selection.model_validate(report["selection"])
     plan = Plan.model_validate(report["plan"])
@@ -134,9 +172,7 @@ def _study(report):
             ),
         }
     nominal = next(c for c in cases if c["name"] == "nominal")
-    names = [name for name in offsets if name not in ("nominal", "bias")]
-    if not names and plan.bias_mm:
-        names = ["bias"]
+    names = _variation_names(offsets)
     passed = sum(results[n]["status"] == "pass" for n in names)
     nominal_force = nominal.get("force_n")
     if type(nominal_force) not in (int, float) or not math.isfinite(nominal_force):
@@ -217,6 +253,7 @@ def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
         "process_limits": limits,
         "offsets_mm": offsets,
         "candidates": {n: study.summary for n, study in studies.items()},
+        "paired_scenarios": _paired_scenarios(studies, nominal),
     }
     if recheck is not None:
         selected, check_plan, floors, fresh, summary = _study(recheck)

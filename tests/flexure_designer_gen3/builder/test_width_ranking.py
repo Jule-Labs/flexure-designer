@@ -34,12 +34,71 @@ def test_reversal_and_independent_recheck(pair):
     assert pair == original
 
 
+def test_paired_scenarios_follow_names_and_ignore_objective_and_recheck(pair):
+    expected = compare(pair, recheck=report(65, 42))["paired_scenarios"]
+    assert expected["baseline"] == "thin"
+    assert expected["evaluated_variations"] == 2
+    wide = expected["alternatives"]["wide"]
+    assert wide["extra_nominal_force_n"] == pytest.approx(0.30636817325)
+    assert wide["outcomes"] == {
+        "alternative_only_pass": ["sample_1", "sample_2"],
+        "baseline_only_pass": [],
+        "both_pass": [],
+        "both_fail": [],
+        "unresolved": [],
+    }
+    pair["wide"]["cases"].reverse()
+    pair["thin"]["cases"][0]["force_n"] *= -1
+    assert compare(pair, objective="nominal")["paired_scenarios"] == expected
+
+
+def test_paired_scenarios_keep_unresolved_distinct_from_losses(pair):
+    pair["thin"]["cases"][1]["motion_clearance"] = None
+    pair["wide"]["cases"][2]["geometry_passed"] = False
+    pair["ineligible"] = report(60)
+    pair["ineligible"]["cases"][0]["force_n"] = None
+    result = compare(pair)
+    alternatives = result["paired_scenarios"]["alternatives"]
+    assert list(alternatives) == ["wide"]
+    outcomes = alternatives["wide"]["outcomes"]
+    assert outcomes["unresolved"] == ["sample_1"]
+    assert outcomes["both_fail"] == ["sample_2"]
+    assert not outcomes["alternative_only_pass"]
+    assert result["selected"] == "wide"
+    pair["thin"]["cases"][0]["geometry_passed"] = False
+    assert compare(pair)["paired_scenarios"]["alternatives"] == {}
+    pair["wide"]["cases"][0]["geometry_passed"] = False
+    assert compare(pair)["paired_scenarios"] is None
+
+
+def test_baseline_only_pass_and_bias_reference_excluded(pair):
+    for data in pair.values():
+        data["plan"]["bias_mm"] = 0.01
+        bias = deepcopy(data["cases"][0])
+        bias["name"] = "bias"
+        data["cases"].append(bias)
+        for case in data["cases"][1:]:
+            case["bias_mm"] = 0.01
+            case["widths_mm"] = {
+                k: v + 0.01 + case["offsets_mm"].get(k, 0)
+                for k, v in data["cases"][0]["widths_mm"].items()
+            }
+    pair["thin"]["cases"][1].update(process_limits_passed=True, failures=[])
+    pair["wide"]["cases"][1]["geometry_passed"] = False
+    paired = compare(pair)["paired_scenarios"]
+    outcomes = paired["alternatives"]["wide"]["outcomes"]
+    assert outcomes["baseline_only_pass"] == ["sample_1"]
+    assert outcomes["alternative_only_pass"] == ["sample_2"]
+    assert sum(map(len, outcomes.values())) == paired["evaluated_variations"] == 2
+
+
 def test_nominal_recovery_and_bias_only(pair):
     for data in pair.values():
         data["plan"].update(distribution="bounds", variation_mm=0, seed=None, samples=None)
         data["cases"] = data["cases"][:1]
     result = compare(pair)
     assert result["selected"] == "thin"
+    assert result["paired_scenarios"]["evaluated_variations"] == 0
     assert result["robust_order"] == result["nominal_order"]
     assert result["robust_sensitivity"]["confirmed_choice"] == "thin"
     assert not result["robust_sensitivity"]["could_change"]
@@ -51,7 +110,10 @@ def test_nominal_recovery_and_bias_only(pair):
         case["widths_mm"] = {k: v - 0.02 for k, v in case["widths_mm"].items()}
         case["process_limits_passed"] = min(case["widths_mm"].values()) >= 0.6
         data["cases"].append(case)
-    assert compare(pair)["selected"] == "wide"
+    result = compare(pair)
+    assert result["selected"] == "wide"
+    outcomes = result["paired_scenarios"]["alternatives"]["wide"]["outcomes"]
+    assert outcomes["alternative_only_pass"] == ["bias"]
 
 
 def test_unresolved_kept_in_denominator_and_no_false_winner(pair):
@@ -130,6 +192,8 @@ def test_bounds_count_without_probability(pair):
         report_data["cases"] = cases
     ranked = compare(pair)
     assert ranked["selected"] == "wide"
+    outcomes = ranked["paired_scenarios"]["alternatives"]["wide"]["outcomes"]
+    assert len(outcomes["both_pass"]) == len(outcomes["alternative_only_pass"]) == 5
     assert ranked["candidates"]["thin"]["passed"] == 5
     assert ranked["candidates"]["wide"]["passed"] == 10
     assert "simulated_pass_fraction" not in ranked["candidates"]["wide"]
