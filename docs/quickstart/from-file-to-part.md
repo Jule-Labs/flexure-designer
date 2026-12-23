@@ -56,6 +56,8 @@ uv run flexure-designer width-coupon --process laser --thickness 3 \
 
 Open `coupon-run-01/coupon.svg` and check that it imports at **156 × 45 mm** for this example. Each column has an 18 mm straight leaf web above a pair of opposed 3 mm radius notches. The label gives the minimum nominal width in mm. Repeat a width in the list to include another specimen.
 
+For CAD import, add `--dxf` to the command to also write `coupon.dxf`. Import the DXF at 1:1 in millimetres. Check the same 156 × 45 mm outline and the 0.3 mm gap between the first pair of facing semicircles. The `CUT` layer uses closed lightweight polylines with circular arc segments. The `ENGRAVE` layer uses editable text. If your importer flattens the arcs or drops text, check the throat dimensions and specimen IDs against the SVG and CSV. Use one drawing per job to avoid duplicate contours.
+
 - Assign black outlines in the `cut` group to cutting. Blue text in `engrave` is for marking only. Convert the text to paths if your importer requires it, or omit it and use the column order in the CSV. Check the operation preview before machining.
 - Choose `laser`, `waterjet` or `wire_edm`. Process and sheet thickness in mm are recorded for traceability. The drawing is nominal, with no kerf adjustment, lead-ins or start holes. Review those in CAM for your setup.
 - Fill in `measurements.csv` using the engraved IDs. Record the material, machine settings, instrument resolution, survival and any damage or warping. Take three readings along each leaf (L). For a notch (N), repeat the measurement at the narrowest throat three times. If a web is missing, record failed survival and leave the widths blank.
