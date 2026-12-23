@@ -119,6 +119,45 @@ class CircularNotchProfile:
 
 
 @dataclass(frozen=True)
+class EllipticalNotchProfile:
+    """Opposed half-ellipses with axial and transverse (radial) semiaxes in mm."""
+
+    axial_radius: float
+    radial_radius: float
+    min_thickness: float
+
+    def __post_init__(self) -> None:
+        dimensions = self.axial_radius, self.radial_radius, self.min_thickness
+        if not all(math.isfinite(v) and v > 0 for v in dimensions):
+            raise ValueError("EllipticalNotchProfile needs finite positive dimensions")
+
+    @property
+    def length_mm(self) -> float:
+        return 2.0 * float(self.axial_radius)
+
+    @property
+    def blank_thickness_mm(self) -> float:
+        return float(self.min_thickness) + 2.0 * float(self.radial_radius)
+
+    def thickness_at(self, s_mm: float) -> float:
+        a = float(self.axial_radius)
+        b = float(self.radial_radius)
+        x = min(max(float(s_mm), 0.0), 2.0 * a) - a
+        return float(self.min_thickness) + 2.0 * b * (1.0 - math.sqrt(max(1.0 - (x / a) ** 2, 0.0)))
+
+    def outline_half_widths(self, n: int = 64) -> list[tuple[float, float]]:
+        if n < 1:
+            raise ValueError("Use at least one outline segment")
+        a = float(self.axial_radius)
+        pts = []
+        for k in range(n + 1):
+            phi = math.pi * k / n
+            s = a - a * math.cos(phi)
+            pts.append((s, 0.5 * self.thickness_at(s)))
+        return pts
+
+
+@dataclass(frozen=True)
 class ProfileChain:
     """Profiles laid end to end along one axis (e.g. a stiff block, a notch, a stiff block)."""
 
