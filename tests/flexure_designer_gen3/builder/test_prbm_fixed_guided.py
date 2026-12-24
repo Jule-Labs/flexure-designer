@@ -17,8 +17,8 @@ from scipy.integrate import solve_bvp
 from flexure_designer.prbm import (
     PrbBeamState,
     PrbModel,
-    prbm_2r_fixed_guided,
     legacy_prbm_fixed_guided_compliance,
+    prbm_2r_fixed_guided,
     solve_mechanism_prbm,
 )
 

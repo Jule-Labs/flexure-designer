@@ -36,7 +36,11 @@ from flexure_designer_gen3.builder.connectivity import (
     check_port_connectivity,
 )
 from flexure_designer_gen3.builder.manufacturability_gate import PROCESS_LIMIT_CHECKS
-from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, find_material, print_warnings
+from flexure_designer_gen3.builder.materials import (
+    COMPLIANT_MODULE_IDS,
+    find_material,
+    print_warnings,
+)
 from flexure_designer_gen3.builder.plywood import (
     material_reports,
     plywood_materials,
@@ -135,7 +139,7 @@ class CompositionAuditResult:
 def _beam_width_band(mi: ModuleInstance) -> dict[str, Any] | None:
     """Isotropic free and laterally constrained bending limits, without changing the solve."""
     params = mi.parameters or {}
-    material = find_material(params.get("material", "spring_steel"))
+    material = find_material(str(params.get("material", "spring_steel")))
     if material is None:
         return None
     dimensions = {p.name: params.get(p.name, p.default)

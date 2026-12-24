@@ -71,7 +71,7 @@ class PrbModel:
                              [end,          np.inf, 18 / 5]]))
 
     @classmethod
-    def legacy_prb_3r(cls) -> "PrbModel":
+    def legacy_prb_3r(cls) -> PrbModel:
         """Legacy model. 4 segments, 3 torsion springs.
         Segment lengths sum to 1.01.
         K_theta values are dimensionless (multiply by EI/L to get N·mm/rad).
