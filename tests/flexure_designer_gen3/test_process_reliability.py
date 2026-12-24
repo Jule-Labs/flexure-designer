@@ -70,7 +70,7 @@ def test_health_responds_while_solver_waits(tmp_path, monkeypatch):
 
     async def probe():
         transport = httpx.ASGITransport(app=server.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
             work = asyncio.create_task(
                 client.post("/api/builder/plate_ratio", json={"marker": str(marker)})
             )
