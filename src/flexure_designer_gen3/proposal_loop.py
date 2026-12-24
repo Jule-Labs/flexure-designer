@@ -80,6 +80,7 @@ async def propose(client, max_force: float, budget: int):
     best = None
     best_composition = None
     baseline = canonical(composition_to_dict(get_example("parallel_guide")))
+    seen_ids = set()
     for width in WIDTHS_MM[:budget]:
         seed = await _call(client, "freeform_new", example_id="parallel_guide")
         design_id = seed.get("design_id") if isinstance(seed, dict) else None
@@ -101,31 +102,45 @@ async def propose(client, max_force: float, budget: int):
         ):
             row["failed"] = ["missing or malformed seed geometry or identity"]
             continue
+        if design_id in seen_ids:
+            row["failed"] = ["reused seed design ID"]
+            continue
+        seen_ids.add(design_id)
         # Independently construct the only permitted edit, including the locked geometry.
         expected = deepcopy(baseline)
         for module in expected["modules"]:
             if module["instance_id"] == "left_blade":
                 module["parameters"]["thickness_mm"] = width
-        edited = await _call(
-            client,
-            "freeform_update_module",
-            design_id=design_id,
-            revision=revision,
-            instance_id="left_blade",
-            parameters={"thickness_mm": width},
-        )
+        try:
+            edited = await _call(
+                client,
+                "freeform_update_module",
+                design_id=design_id,
+                revision=revision,
+                instance_id="left_blade",
+                parameters={"thickness_mm": width},
+            )
+        except ValueError as exc:
+            row["failed"] = [str(exc)]
+            continue
+        # The local server increments the revision once for each committed edit.
+        if (
+            not isinstance(edited, dict)
+            or edited.get("design_id") != design_id
+            or type(edited.get("revision")) is not int
+            or edited["revision"] != revision + 1
+            or edited.get("composition") != expected
+        ):
+            row["failed"] = ["stale or incomplete builder validation"]
+            continue
+        revision = row["revision"] = edited["revision"]
         checked = await _call(client, "validate_freeform", design_id=design_id, process="wire_edm")
         design = await _call(client, "freeform_get", design_id=design_id)
-        row["revision"] = edited.get("revision") if isinstance(edited, dict) else None
-        revision = row["revision"]
         if (
-            type(revision) is not int
-            or edited.get("design_id") != design_id
-            or not _current(checked, design_id, revision)
+            not _current(checked, design_id, revision)
             or checked.get("process") != "wire_edm"
             or not isinstance(checked.get("audit"), dict)
             or checked["audit"].get("badge") != "audit-valid"
-            or edited.get("composition") != expected
             or not _current(design, design_id, revision)
             or not isinstance(design.get("composition"), dict)
             or design["composition"] != edited.get("composition")
