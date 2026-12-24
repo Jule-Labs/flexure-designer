@@ -380,7 +380,7 @@ def _node_from_dict(d: dict[str, Any]) -> "Leaf | Node":
 
 def tree_to_json(tree: "Leaf | Node") -> str:
     """Serialize a Tree to a JSON string."""
-    return json.dumps(tree_to_dict(tree), indent=2, sort_keys=False)
+    return json.dumps(tree_to_dict(tree), allow_nan=False, indent=2, sort_keys=False)
 
 
 def tree_from_json(text: str) -> "Leaf | Node":

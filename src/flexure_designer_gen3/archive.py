@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import enum
-import json
+from flexure_designer._json_strict import dumps_strict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -34,7 +34,7 @@ class ArchiveEntry:
     def to_json(self) -> str:
         d = asdict(self)
         d["verdict"] = self.verdict.value
-        return json.dumps(d, indent=2, sort_keys=True)
+        return dumps_strict(d, indent=2, sort_keys=True)
 
 
 @dataclass
@@ -52,11 +52,6 @@ class PareteArchive:
 
 
 def write_archive(archive: PareteArchive) -> None:
-    # Lazy import: the strict-JSON writer lives in the builder package whose
-    # __init__ pulls in nonlinear, which imports this module — importing at
-    # module load time would create a circular import.
-    from flexure_designer_gen3.builder._json_strict import dumps_strict
-
     archive.run_dir.mkdir(parents=True, exist_ok=True)
     (archive.run_dir / "archive.json").write_text(
         dumps_strict(archive.to_dict(), indent=2, sort_keys=True)
@@ -96,11 +91,6 @@ def write_candidate_artifacts(
     Creates the directory structure and writes each non-None payload to its
     corresponding JSON file. Returns the candidate directory path.
     """
-    # Strict writer (NaN/Inf -> None): metrics payloads can carry non-finite
-    # floats from a failed solve; permissive json.dumps would emit invalid JSON
-    # (reviewer Part-3a-backend F2). Lazy import avoids the archive -> builder
-    # -> nonlinear -> archive cycle (same as write_archive).
-    from flexure_designer_gen3.builder._json_strict import dumps_strict  # noqa: PLC0415
     cand_dir = run_dir / "candidates" / candidate_id
     cand_dir.mkdir(parents=True, exist_ok=True)
     if architecture_payload is not None:

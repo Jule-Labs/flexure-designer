@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import base64
 import io
-import json
+from flexure_designer._json_strict import dump_strict
 import sys
 import time
 from datetime import datetime, timezone
@@ -250,7 +250,7 @@ def _run_gate1_evaluate(run_dir: Path, kind: str = "compound") -> dict:
 
     # Write gate1_evaluation.json to the run dir (mirrors what the script's main() does)
     with (run_dir / "gate1_evaluation.json").open("w") as f:
-        json.dump(result, f, indent=2)
+        dump_strict(result, f, indent=2)
 
     return result
 
@@ -458,7 +458,7 @@ def gen2_run_v2a(
     final_metrics_dict["fixed_cell_count"] = int(fixed_solid_mask.sum())
 
     with (run_dir / "metrics.json").open("w") as f:
-        json.dump([final_metrics_dict], f, indent=2)
+        dump_strict([final_metrics_dict], f, indent=2)
 
     # Per-η robust diagnostics
     per_eta_diagnostic: dict[str, Any] = {
@@ -468,10 +468,10 @@ def gen2_run_v2a(
     }
     per_eta_diagnostic["worst_field"] = final_res.components.get("worst_field", "unknown")
     with (run_dir / "per_eta_metrics.json").open("w") as f:
-        json.dump(per_eta_diagnostic, f, indent=2)
+        dump_strict(per_eta_diagnostic, f, indent=2)
 
     with (run_dir / "worst_field_trace.json").open("w") as f:
-        json.dump(worst_field_trace, f, indent=2)
+        dump_strict(worst_field_trace, f, indent=2)
 
     config_out: dict[str, Any] = {
         "experiment_name": run_dir_base,
@@ -491,7 +491,7 @@ def gen2_run_v2a(
         "stage_history": stage_history,
     }
     with (run_dir / "config.json").open("w") as f:
-        json.dump(config_out, f, indent=2)
+        dump_strict(config_out, f, indent=2)
 
     # --- Gate 1 evaluation ---
     gate_evaluation = _run_gate1_evaluate(run_dir, kind=kind)

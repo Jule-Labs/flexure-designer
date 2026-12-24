@@ -117,7 +117,7 @@ class FlexureProblemSpec:
 
 
 def spec_to_json(spec: FlexureProblemSpec) -> str:
-    return json.dumps(asdict(spec), indent=2, sort_keys=True)
+    return json.dumps(asdict(spec), allow_nan=False, indent=2, sort_keys=True)
 
 
 def _decode_region(payload: dict) -> Region:

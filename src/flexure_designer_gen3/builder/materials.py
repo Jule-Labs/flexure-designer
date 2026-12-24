@@ -43,12 +43,12 @@ Public API:
         MATERIALS. Kept for backward compatibility with callers that only
         need density.
 
-    density_for_composition(comp, default=7850.0) -> float
+    density_for_composition(comp, default=None) -> float
         Returns the density for a composition, based on the most-common material
         parameter among its modules (defaulting to "spring_steel" if absent).
         A mixed-material composition is a screen-level simplification: it is
         priced entirely at the dominant material's density, not per-module.
-        Unrecognized material names fail soft to `default` rather than raise.
+        Unrecognized material names raise unless a fallback density is supplied.
 
     with_material(comp, material) -> Composition
         Returns a modified DEEP COPY of comp with every compliant module's
@@ -479,10 +479,7 @@ def dominant_material(comp: Composition) -> str:
     Falls back to "spring_steel" if no module declares a "material"
     parameter. Does not consult MATERIAL_DENSITY_KG_M3 — the returned name
     may not be a registered material (callers that need a density should go
-    through density_for_composition, which fails soft to a default density
-    for unrecognized names — this fail-soft behavior is by design, since
-    density lookups sit in prediction/estimation paths where an approximate
-    answer beats a crash).
+    through density_for_composition, which rejects unknown names).
 
     Parameters:
         comp : Composition
@@ -510,7 +507,7 @@ def dominant_material(comp: Composition) -> str:
     return min(names, key=lambda name: (-materials.count(name), name))
 
 
-def density_for_composition(comp: Composition, default: float = 7850.0) -> float:
+def density_for_composition(comp: Composition, default: float | None = None) -> float:
     """Return the effective material density for a composition.
 
     Finds the dominant material among the composition's modules (a majority
@@ -520,26 +517,8 @@ def density_for_composition(comp: Composition, default: float = 7850.0) -> float
     the whole composition is priced at the single dominant material's
     density, not a per-module weighted average.
 
-    If the dominant material's name is not registered in
-    MATERIAL_DENSITY_KG_M3 (e.g. a freeform name written directly into a
-    module's parameters), this fails soft and returns `default` rather than
-    raising — deliberate, since this function is used in prediction paths
-    where an approximate density beats a crash.
-
-    Parameters:
-        comp : Composition
-            The composition to query.
-        default : float, optional
-            Fallback density (kg/m³) if the material is not found in the table.
-            Default is 7850.0 (spring_steel density).
-
-    Returns:
-        float
-            The effective density in kg/m³.
-
-    Raises:
-        ValueError
-            If the dominant material is user-supplied and has no density (issue #45).
+    Raises ValueError for unknown names unless an explicit fallback density
+    in kg/m³ was supplied. User materials always require a measured density.
     """
     material = dominant_material(comp)
     if is_user_id(material):
@@ -547,7 +526,11 @@ def density_for_composition(comp: Composition, default: float = 7850.0) -> float
         if density is None:
             raise ValueError(f"no density was given for user material {material!r}")
         return density
-    return MATERIAL_DENSITY_KG_M3.get(material, default)
+    if material in MATERIAL_DENSITY_KG_M3:
+        return MATERIAL_DENSITY_KG_M3[material]
+    if default is not None:
+        return default
+    raise ValueError(f"unknown material {material!r}: density unavailable")
 
 
 def with_material(comp: Composition, material: str) -> Composition:

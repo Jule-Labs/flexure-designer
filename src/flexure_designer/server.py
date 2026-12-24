@@ -380,7 +380,7 @@ def _run_worker(
     mesh_size: float,
 ) -> None:
     """Entry point for the child process that executes the GA."""
-    import json as _json
+    from flexure_designer._json_strict import dump_strict, dumps_strict
     from pathlib import Path as _Path
 
     rd = _Path(run_dir)
@@ -388,7 +388,7 @@ def _run_worker(
 
     # Write initial status. ``total_gens`` is overwritten below once we've
     # loaded the spec and can mirror exploration_mode scaling.
-    _json.dump(
+    dump_strict(
         {"status": "running", "current_gen": 0, "total_gens": generations,
          "best_score_per_gen": [], "mean_score_per_gen": []},
         open(progress_file, "w"),
@@ -420,7 +420,7 @@ def _run_worker(
         def on_progress(gen_idx: int, info: dict[str, float]) -> None:
             best_per_gen.append(info["best"])
             mean_per_gen.append(info["mean"])
-            _json.dump(
+            dump_strict(
                 {
                     "status": "running",
                     "current_gen": gen_idx + 1,
@@ -522,7 +522,7 @@ def _run_worker(
                 "platform_centroid": platform_centroid,
                 "plate_outline": [list(p) for p in render_spec.plate.outline],
             }
-            (rd / "deformation.json").write_text(_json.dumps(deform_data))
+            (rd / "deformation.json").write_text(dumps_strict(deform_data))
         except Exception:
             # Don't fail the whole run if FEA re-eval misbehaves; the viewer
             # will simply 404 and the user can still download artifacts.
@@ -580,7 +580,7 @@ def _run_worker(
                 engineering_metrics = None
         # === end engineering metrics ===
 
-        _json.dump(
+        dump_strict(
             {
                 "status": "done",
                 "current_gen": eff_gens,
@@ -602,7 +602,7 @@ def _run_worker(
         )
 
     except Exception as exc:
-        _json.dump(
+        dump_strict(
             {"status": "error", "error": str(exc),
              "best_score_per_gen": [], "current_gen": 0, "total_gens": generations},
             open(progress_file, "w"),

@@ -94,7 +94,7 @@ Metric definitions (merged plan H4 contract)
 from __future__ import annotations
 
 import csv
-import json
+from flexure_designer._json_strict import dumps_strict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
@@ -935,7 +935,7 @@ def write_finite_stroke_artifacts(
         "residual_norm_per_step": list(result.residual_norm_per_step),
     }
     load_steps_path.write_text(
-        json.dumps(load_steps_payload, indent=2, sort_keys=True)
+        dumps_strict(load_steps_payload, indent=2, sort_keys=True)
     )
     paths["load_steps"] = load_steps_path
 
@@ -1034,7 +1034,7 @@ def write_finite_stroke_artifacts(
         ],
     }
     metrics_path.write_text(
-        json.dumps(metrics_payload, indent=2, sort_keys=True)
+        dumps_strict(metrics_payload, indent=2, sort_keys=True)
     )
     paths["metrics"] = metrics_path
 

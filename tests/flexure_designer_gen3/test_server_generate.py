@@ -429,6 +429,12 @@ class _FakeProc:
     """Stand-in for the spawned subprocess: only .pid is read by the endpoint."""
     pid = 4242
 
+    def wait(self):
+        return 0
+
+    def poll(self):
+        return 0
+
 
 @pytest.fixture
 def start_client(run_root: Path, monkeypatch: pytest.MonkeyPatch):

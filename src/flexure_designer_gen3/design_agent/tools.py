@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from flexure_designer._json_strict import dumps_strict
 import math
 import os
 import subprocess
@@ -61,7 +62,7 @@ def append_ledger(rd: Path, sub: str, wall_s: float, outcome: str, **extra) -> N
     rec = {"t": time.time(), "subcommand": sub, "wall_s": round(wall_s, 3), "outcome": outcome}
     rec.update(extra)
     with open(rd / "ledger.jsonl", "a") as f:
-        f.write(json.dumps(rec) + "\n")
+        f.write(dumps_strict(rec) + "\n")
 
 
 def usage_counts(ledger: list[dict]) -> dict[str, int]:
@@ -254,7 +255,7 @@ def _build_worker(out_path: str, design: str = "design.py") -> int:
                 res["ok"] = True
     except BaseException as e:  # noqa: BLE001 (SyntaxError/SystemExit included)
         res["errors"].append(_format_design_exc(design, e))
-    Path(out_path).write_text(json.dumps(res))
+    Path(out_path).write_text(dumps_strict(res))
     return 0
 
 
@@ -270,7 +271,7 @@ def run_build_child(rd: Path, timeout_s: float = BUILD_TIMEOUT_S, design: str = 
             f"sys.exit(_build_worker({str(out)!r}, {design!r}))")
     try:
         proc = subprocess.run([sys.executable, "-c", code], cwd=rd, timeout=timeout_s,
-                              capture_output=True, text=True, start_new_session=True)
+                              capture_output=True, text=True, start_new_session=os.name == "posix")
     except subprocess.TimeoutExpired:
         return {"ok": False, "errors": [f"build timed out after {timeout_s:g} s (infinite loop?)"],
                 "warnings": [], "table": []}
@@ -397,7 +398,7 @@ def cmd_submit(rd: Path, args) -> tuple[int, str, dict]:
         return 1, "no_design", {}
     (rd / "submitted_design.py").write_text(d.read_text())
     sub = {"t": time.time(), "design_sha": sha_file(d), "composition_sha": sha_file(rd / "composition.json")}
-    (rd / "submitted.json").write_text(json.dumps(sub))
+    (rd / "submitted.json").write_text(dumps_strict(sub))
     print("SUBMITTED design.py as the final answer. Stop now; only the independent re-evaluation counts.")
     return 0, "submitted", {"design_sha": sub["design_sha"]}
 

@@ -795,7 +795,7 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
             # user asked for. For a 1:1 mechanism (gain≈1) this is unchanged; for an amplifier
             # it shifts the target so the achieved input lands at the declared value (the
             # consistency gate below then confirms it).
-            _declared_in = float(declared_stroke) if declared_stroke else 0.05
+            _declared_in = float(declared_stroke) if declared_stroke else 1.0
             _gain = kin.get("gain")
             stroke = _declared_in * abs(_gain) if (_gain and math.isfinite(_gain)) else _declared_in
             # tol_abs=1e-4: the default 1e-9 is unreachable for multi-stage
@@ -945,7 +945,7 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
         # declared stroke. Confirm it did; if gain-targeting missed (strong nonlinearity),
         # surface the residual so the badge stays honest.
         _ain = coupled.get("actual_input_stroke_mm")
-        _ref = declared_stroke if declared_stroke else 0.05
+        _ref = declared_stroke if declared_stroke else 1.0
         if _ain is not None and _ref:
             coupled["input_stroke_ok"] = abs(_ain - _ref) <= comp.input_stroke_tolerance_frac * _ref
             if not coupled["input_stroke_ok"]:

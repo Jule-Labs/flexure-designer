@@ -227,7 +227,8 @@ def isolated_check(
                         stock,
                         profile.model_dump() if profile else None,
                         screen_only,
-                    ]
+                    ],
+                    allow_nan=False,
                 ),
                 capture_output=True,
                 text=True,

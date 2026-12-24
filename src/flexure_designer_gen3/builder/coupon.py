@@ -5,6 +5,8 @@ chosen fraction of the gauge's full scale. Geometry (drive tab, frame slot, hard
 nut pocket, shims) lives in a separate module, `coupon_geometry.py`. Kit writer + CLI (Task 6).
 """
 from __future__ import annotations
+
+from flexure_designer._json_strict import dumps_strict
 import copy, math
 from dataclasses import dataclass
 from flexure_designer_gen3.builder.stiffness_map import stiffness_map
@@ -1418,7 +1420,7 @@ def write_kit(name: str, out_dir, *, material: str = "pla",
         "dropped_mechanism_ids": dropped_ids,
         "missing_burial_coverage_ids": tuple(missing_coverage_ids),
     }
-    (out_dir / "labels.json").write_text(_json.dumps(manifest, indent=2))
+    (out_dir / "labels.json").write_text(dumps_strict(manifest, indent=2))
 
     mat_props = material_props(material)
     facts = {
@@ -1468,7 +1470,6 @@ def write_kit(name: str, out_dir, *, material: str = "pla",
 
 def add_cli_subparser(sub) -> None:
     """Register the `coupon` subcommand on the gen3 CLI (see `cli.py`)."""
-    import json
     from pathlib import Path
 
     p = sub.add_parser("coupon", help="generate a calibration coupon kit")
@@ -1505,7 +1506,7 @@ def add_cli_subparser(sub) -> None:
                   "writes a kit that fails the manufacturability gate, with a warning.",
                   file=sys.stderr)
             return 2
-        print(json.dumps(m, indent=2))
+        print(dumps_strict(m, indent=2))
         return 0
 
     p.set_defaults(fn=_run)
