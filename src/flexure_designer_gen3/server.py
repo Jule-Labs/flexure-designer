@@ -1,20 +1,7 @@
-"""Gen 3 Flexure Designer — FastAPI server (UI MVP v1).
+"""Current FastAPI application for Studio, Freeform, stage design and archive review.
 
-Day 94: viewer-only (read-only archive browser at GET /).
-Day 95 Step 2: adds spec persistence + run-trigger endpoints.
-
-New endpoints (Day 95):
-    POST /api/specs/synthesize
-    GET  /api/specs
-    GET  /api/specs/{hash}
-    POST /api/runs          (spawns driver subprocess)
-    GET  /api/runs/{spec}/{timestamp}/progress
-    DELETE /api/runs/{spec}/{timestamp}
-
-Day 94 viewer endpoints unchanged.
-
-Launch:
-    PYTHONPATH=src .venv/bin/python -m uvicorn flexure_designer_gen3.server:app --reload --port 8000
+Run ``uv run flexure-designer serve`` to listen on http://127.0.0.1:8078.
+The OpenAPI schema at /openapi.json describes the available endpoints.
 """
 from __future__ import annotations
 

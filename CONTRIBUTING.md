@@ -44,6 +44,12 @@ uv run flexure-designer check
 uv build --wheel
 ```
 
+The `check` command requires a source checkout and the dev extra. It resolves the tests relative to the installed source module. A wheel installation omits the repository test suite.
+
+CI runs the builder, first-generation and density tests separately. The broader Gen 3 research suite and historical Gen 2 evaluator scripts report failures without blocking releases while those inputs are missing. Core mechanics and process reliability tests also run in the required cross-platform job.
+
+Run `uv run --locked python scripts/check_quality.py` on Python 3.12 to compare Ruff for the repository and strict mypy for `src` against `scripts/quality-baseline.json`. Each diagnostic code has its own ceiling. After fixing violations, run the same command with `--record` and review the diff before committing it. A count can hide a new violation when another of the same kind disappears, so review changed lines as well.
+
 The builder suite can take a long time. Use `uv run pytest -m slow` for explicitly marked studies. Some historical archive tests require solver runs that are outside this preview. A missing historical run is not evidence that a design works.
 
 For a browser check, keep the local server running, install Chrome and run the following in a second terminal. The browser scripts require Playwright. The CSV tests require Node.js.

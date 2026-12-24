@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# server.sh — manage the Gen 3 Flexure Designer FastAPI server (Day 94+).
+# server.sh — manage the Gen 3 Flexure Designer FastAPI server.
 #
 # Usage:
 #   ./server.sh start    — launch uvicorn in background, log to logs/server.log
@@ -22,25 +22,26 @@ cd "$SCRIPT_DIR"
 LOG_DIR="$SCRIPT_DIR/logs"
 LOG_FILE="$LOG_DIR/server.log"
 PID_FILE="$LOG_DIR/server.pid"
-PORT="${FLEXURE_SERVER_PORT:-8000}"
+IDENTITY_FILE="$LOG_DIR/server.identity"
+PORT="${FLEXURE_SERVER_PORT:-8078}"
 HOST="${FLEXURE_SERVER_HOST:-127.0.0.1}"
 
 mkdir -p "$LOG_DIR"
 
-_is_running() {
-    [[ -f "$PID_FILE" ]] || return 1
-    local pid
-    pid="$(cat "$PID_FILE" 2>/dev/null || echo "")"
-    [[ -n "$pid" ]] || return 1
-    kill -0 "$pid" 2>/dev/null
+_server_identity() {
+    local pid="$1" identity
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+    identity="$(LC_ALL=C ps -ww -p "$pid" -o lstart= -o command=)" || return 1
+    [[ "$identity" == *" -m uvicorn flexure_designer_gen3.server:app --host "* ]] || return 1
+    printf '%s\n' "$identity"
 }
 
-_resolve_python() {
-    if [[ -x "$SCRIPT_DIR/.venv/bin/python" ]]; then
-        echo "$SCRIPT_DIR/.venv/bin/python"
-    else
-        command -v python3 || command -v python
-    fi
+_is_running() {
+    [[ -s "$PID_FILE" && -s "$IDENTITY_FILE" ]] || return 1
+    local pid identity
+    pid="$(cat "$PID_FILE")" || return 1
+    identity="$(_server_identity "$pid")" || return 1
+    [[ "$identity" == "$(cat "$IDENTITY_FILE")" ]]
 }
 
 cmd_start() {
@@ -49,14 +50,18 @@ cmd_start() {
         exit 1
     fi
 
-    local python
-    python="$(_resolve_python)"
+    local python="$SCRIPT_DIR/.venv/bin/python"
+    if [[ ! -x "$python" ]]; then
+        echo 'Missing project environment. Run `uv sync --locked --extra dev` first.' >&2
+        exit 1
+    fi
     echo "starting server on http://$HOST:$PORT (python: $python)"
     echo "logs: $LOG_FILE"
 
     # Rotate any previous log so debugging starts clean each run.
     if [[ -f "$LOG_FILE" ]]; then
-        mv "$LOG_FILE" "$LOG_FILE.prev"
+        tail -c 4194304 "$LOG_FILE" > "$LOG_FILE.prev"
+        : > "$LOG_FILE"
     fi
 
     # Launch in background with PYTHONPATH set, redirect stdout+stderr to log.
@@ -69,9 +74,9 @@ cmd_start() {
 
     # Verify it actually started (give uvicorn a moment to fail-fast on port collision etc).
     sleep 1
-    if ! _is_running; then
+    if ! _server_identity "$new_pid" > "$IDENTITY_FILE" || ! _is_running; then
         echo "server failed to start — check $LOG_FILE"
-        rm -f "$PID_FILE"
+        rm -f "$PID_FILE" "$IDENTITY_FILE"
         tail -n 20 "$LOG_FILE" >&2 || true
         exit 1
     fi
@@ -82,8 +87,8 @@ cmd_start() {
 
 cmd_stop() {
     if ! _is_running; then
-        echo "server not running"
-        rm -f "$PID_FILE"
+        echo "No matching server process. Leaving any unrelated process alone."
+        rm -f "$PID_FILE" "$IDENTITY_FILE"
         return 0
     fi
 
@@ -91,13 +96,14 @@ cmd_stop() {
     pid="$(cat "$PID_FILE")"
     echo "stopping server (PID $pid)"
 
+    _is_running && [[ "$(cat "$PID_FILE")" == "$pid" ]] || return 1
     kill -TERM "$pid" 2>/dev/null || true
 
     # Wait up to 5s for graceful shutdown.
     local i
     for i in {1..50}; do
-        if ! kill -0 "$pid" 2>/dev/null; then
-            rm -f "$PID_FILE"
+        if ! _is_running; then
+            rm -f "$PID_FILE" "$IDENTITY_FILE"
             echo "stopped"
             return 0
         fi
@@ -106,14 +112,15 @@ cmd_stop() {
 
     # Forced kill if it didn't terminate gracefully.
     echo "forcing kill (SIGKILL)"
+    _is_running && [[ "$(cat "$PID_FILE")" == "$pid" ]] || return 1
     kill -KILL "$pid" 2>/dev/null || true
     sleep 0.2
-    rm -f "$PID_FILE"
+    rm -f "$PID_FILE" "$IDENTITY_FILE"
     echo "killed"
 }
 
 cmd_restart() {
-    cmd_stop || true
+    cmd_stop
     sleep 0.3
     cmd_start
 }
@@ -138,7 +145,7 @@ cmd_status() {
         fi
     else
         echo "not running"
-        [[ -f "$LOG_FILE" ]] && echo "  last log: $LOG_FILE (tail with: $0 logs)"
+        if [[ -f "$LOG_FILE" ]]; then echo "  last log: $LOG_FILE (tail with: $0 logs)"; fi
     fi
 }
 

@@ -14,6 +14,7 @@ from typing import Optional
 from flexure_designer_next.problem import (
     Material2D,
     Port,
+    PrecisionStageProblem,
     Region,
 )
 
@@ -103,9 +104,6 @@ def precision_stage_to_multiport(v1: "PrecisionStageProblem") -> MultiPortProble
       - measurements for output stroke (mean) and CC (orthogonal mean)
       - objective terms for stroke_band, cross_coupling, volume
     """
-    # Avoid circular import at module load
-    from flexure_designer_next.problem import PrecisionStageProblem  # noqa: F401
-
     # Ports — V1 has input_port and output_port (may be the same Region but distinct names)
     ports = tuple({v1.input_port, v1.output_port})
 
