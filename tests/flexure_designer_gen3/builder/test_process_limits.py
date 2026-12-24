@@ -286,3 +286,42 @@ def test_other_outlines_do_not_get_laser_plate_notes(technique):
     r = post("export/dxf", guide(1.0), technique=technique, process="laser")
     assert r.status_code == 200
     assert "X-Flexure-Laser-Review" not in r.headers
+
+
+@pytest.mark.parametrize("fmt", ["svg", "dxf"])
+def test_laser_smallest_contour_uses_enclosed_area_and_plate_coordinates(monkeypatch, fmt):
+    from shapely import MultiPolygon, Polygon, box
+
+    # The triangle encloses 6 mm² but its bounding box is larger than the 8 mm² rectangle.
+    left = Polygon(box(-10, 0, 0, 20).exterior, [box(-8, 3, -6, 7).exterior])
+    right = Polygon(box(1, 0, 15, 20).exterior, [[(4, 2), (8, 2), (4, 5)]])
+    plate = MultiPolygon([left, right])
+    monkeypatch.setattr(server, "_builder_fab_geometry", lambda *_: plate)
+    response = post(f"export/{fmt}", guide(1.0), technique="slot_plate_laser")
+    assert response.status_code == 200
+    note = response.headers["X-Flexure-Laser-Review"]
+    assert "2 internal contours" in note
+    assert "Smallest encloses 6 mm^2" in note
+    assert "Cut bounds in plate XY (mm): (4, 2) to (8, 5)" in note
+    if fmt == "svg":
+        # The file mirrors Y about the center of the plate, unlike the review note.
+        assert "M4.0000 18.0000 L8.0000 18.0000 L4.0000 15.0000" in response.text
+    else:
+        import io
+
+        import ezdxf
+
+        model = ezdxf.read(io.StringIO(response.text)).modelspace()
+        rings = [Polygon(e.get_points("xy")) for e in model.query("LWPOLYLINE")]
+        assert len(rings) == 4
+        assert min(rings, key=lambda p: p.area).bounds == (4, 2, 8, 5)
+
+
+def test_laser_review_omits_empty_detail_and_breaks_area_ties_by_bounds():
+    from shapely import Polygon, box
+
+    outer = box(0, 0, 20, 20)
+    assert "Smallest" not in server._laser_review(outer)
+    holes = [box(12, 4, 14, 6).exterior, box(2, 4, 4, 6).exterior]
+    for order in (holes, holes[::-1]):
+        assert "(2, 4) to (4, 6)" in server._laser_review(Polygon(outer.exterior, order))
