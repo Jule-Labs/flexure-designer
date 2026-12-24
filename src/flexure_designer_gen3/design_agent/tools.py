@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from flexure_designer._json_strict import dumps_strict
 import math
 import os
 import subprocess
@@ -24,6 +23,8 @@ import sys
 import time
 import traceback
 from pathlib import Path
+
+from flexure_designer._json_strict import dumps_strict
 
 DEFAULT_BUDGET = {"max_full_evaluates": 12, "max_fast_evaluates": 60, "max_builds": 80,
                   "max_wall_s": 2700.0}

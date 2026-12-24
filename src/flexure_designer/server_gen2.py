@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import base64
 import io
-from flexure_designer._json_strict import dump_strict
 import sys
 import time
 from datetime import datetime, timezone
@@ -25,6 +24,7 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from PIL import Image, ImageDraw
 
+from flexure_designer._json_strict import dump_strict
 from flexure_designer.page_policy import page_response
 from flexure_designer_next.run_v1 import run_v1_smoke
 

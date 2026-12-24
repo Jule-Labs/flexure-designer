@@ -33,7 +33,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -1340,7 +1340,7 @@ def start_run(body: dict) -> dict[str, str]:
         try:
             run_dir.mkdir(parents=True)
         except FileExistsError as exc:
-            raise HTTPException(status_code=409, detail="Run timestamp in use. Retry shortly.") from exc
+            raise HTTPException(409, "Run timestamp in use. Retry shortly.") from exc
         with driver_log_path.open("wb") as driver_log:
             popen = subprocess.Popen(
                 cmd, cwd=str(_PROJECT_ROOT), env=env,
@@ -2985,7 +2985,9 @@ def _synth_bistable(body: dict) -> dict:
     }
 
 
-def _solver_result(solver: Callable, args: tuple) -> tuple:
+def _solver_result(
+    solver: Callable[..., dict[str, Any]], args: tuple[Any, ...]
+) -> tuple[int, Any, Mapping[str, str] | None]:
     # FastAPI HTTPException cannot round-trip through multiprocessing pickle.
     try:
         return 200, solver(*args), None
@@ -2993,11 +2995,15 @@ def _solver_result(solver: Callable, args: tuple) -> tuple:
         return exc.status_code, exc.detail, exc.headers
 
 
-async def _run_solver(solver: Callable, *args: Any) -> dict:
+async def _run_solver(
+    solver: Callable[..., dict[str, Any]], *args: Any
+) -> dict[str, Any]:
     """Let gmsh install signals in a worker's main thread, keeping HTTP responsive."""
     code, payload, headers = await anyio.to_process.run_sync(_solver_result, solver, args)
     if code != 200:
         raise HTTPException(status_code=code, detail=payload, headers=headers)
+    if not isinstance(payload, dict):
+        raise HTTPException(500, "Invalid solver response")
     return payload
 
 
@@ -3006,7 +3012,7 @@ async def builder_synthesize(body: dict) -> dict:
     return await _run_solver(_solve_synthesize, body)
 
 
-def _solve_synthesize(body: dict) -> dict:
+def _solve_synthesize(body: dict[str, Any]) -> dict[str, Any]:
     """Goal-driven flexure SYNTHESIS: dispatch on method to one of the three invent/design
     synthesizers, run its own verifier, and return the composition (loadable onto the
     canvas) + an honest tier + headline verdict. Body: {"method": "fact"|"mechanism"|
@@ -3454,9 +3460,9 @@ async def builder_modal(body: dict, process: _ProcessName = "wire_edm",
     return await _run_solver(_solve_modal, body, process, min_feature_mm, min_slot_mm)
 
 
-def _solve_modal(body: dict, process: _ProcessName = "wire_edm",
+def _solve_modal(body: dict[str, Any], process: _ProcessName = "wire_edm",
                         min_feature_mm: _LimitMm = None,
-                        min_slot_mm: _LimitMm = None) -> dict:
+                        min_slot_mm: _LimitMm = None) -> dict[str, Any]:
     """Realized-continuum modal analysis for a composed flexure carrying a payload.
 
     Solves K φ = ω² M φ on the realized ACQUIRED per-process slot-plate solid
@@ -3508,9 +3514,9 @@ async def builder_coupling(body: dict, process: _ProcessName = "wire_edm",
     return await _run_solver(_solve_coupling, body, process, min_feature_mm, min_slot_mm)
 
 
-def _solve_coupling(body: dict, process: _ProcessName = "wire_edm",
+def _solve_coupling(body: dict[str, Any], process: _ProcessName = "wire_edm",
                            min_feature_mm: _LimitMm = None,
-                           min_slot_mm: _LimitMm = None) -> dict:
+                           min_slot_mm: _LimitMm = None) -> dict[str, Any]:
     """Open-loop compliance coupling matrix for a multi-DOF flexure composition.
 
     Requires ≥2 ``input``-role anchors in the composition. For each input
@@ -4003,7 +4009,7 @@ async def builder_plate_ratio(body: dict) -> dict:
     return await _run_solver(_solve_plate_ratio, body)
 
 
-def _solve_plate_ratio(body: dict) -> dict:
+def _solve_plate_ratio(body: dict[str, Any]) -> dict[str, Any]:
     """Plate-FEA ("realized") transmission ratio next to the beam-model ratio.
 
     The beam ratio is not trustworthy for lever mechanisms (10 to 100 % off the plate FEA of
@@ -4125,7 +4131,7 @@ async def builder_realized_deformation(body: dict) -> dict:
     return await _run_solver(_solve_realized_deformation, body)
 
 
-def _solve_realized_deformation(body: dict) -> dict:
+def _solve_realized_deformation(body: dict[str, Any]) -> dict[str, Any]:
     """Realized-FEA deformation of the REALIZED per-process slot-plate solid, for the live viewer.
 
     Body: {composition: {...}, process: "wire_edm"|"fdm"|"laser", limits?: {min_feature_mm?,
@@ -4533,7 +4539,9 @@ def generate_list_runs() -> dict:
             "n_candidates": None,
             "n_verified": None,
             "best_ratio": None,
-            "mtime": dt.datetime.fromtimestamp(log_path.stat().st_mtime, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "mtime": dt.datetime.fromtimestamp(log_path.stat().st_mtime, dt.UTC).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            ),
             "state": state,
         })
 
@@ -4813,7 +4821,7 @@ def _trim_run_log(path: Path) -> None:
         logger.warning("Could not trim %s", path, exc_info=True)
 
 
-def _reap_generation(run_id: str, proc: subprocess.Popen, directory: Path) -> None:
+def _reap_generation(run_id: str, proc: subprocess.Popen[Any], directory: Path) -> None:
     rc = proc.wait()
     with _GEN_LOCK:
         try:

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from flexure_designer._json_strict import dumps_strict
 import os
 import queue
 import re
@@ -28,6 +27,7 @@ import threading
 import time
 from pathlib import Path
 
+from flexure_designer._json_strict import dumps_strict
 from flexure_designer_gen3.builder.design_bench.requirements import Requirements
 from flexure_designer_gen3.design_agent import tools as T
 from flexure_designer_gen3.design_agent.bounded import bounded_evaluate

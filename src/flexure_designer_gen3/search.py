@@ -864,7 +864,9 @@ def run_search_multi_family(
             gen_callback=gen_callback,
         )
         all_entries.extend(sub.entries)
-    return PareteArchive(run_dir=run_dir or Path(tempfile.gettempdir()) / "gen3_run", entries=all_entries)
+    return PareteArchive(
+        run_dir=run_dir or Path(tempfile.gettempdir()) / "gen3_run", entries=all_entries
+    )
 
 
 # ---------------------------------------------------------------------------

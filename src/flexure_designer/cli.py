@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from flexure_designer._json_strict import dumps_strict
 import sys
 from pathlib import Path
 
+from flexure_designer._json_strict import dumps_strict
 from flexure_designer.exporters.dxf import export_candidate_dxf
 from flexure_designer.exporters.png import export_candidate_png
 from flexure_designer.exporters.stl import export_candidate_stl

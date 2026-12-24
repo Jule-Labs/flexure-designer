@@ -380,8 +380,9 @@ def _run_worker(
     mesh_size: float,
 ) -> None:
     """Entry point for the child process that executes the GA."""
-    from flexure_designer._json_strict import dump_strict, dumps_strict
     from pathlib import Path as _Path
+
+    from flexure_designer._json_strict import dump_strict, dumps_strict
 
     rd = _Path(run_dir)
     progress_file = rd / "progress.json"

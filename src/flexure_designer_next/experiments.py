@@ -7,7 +7,6 @@ deferred to v1 (post-Gate-3).
 """
 from __future__ import annotations
 
-from flexure_designer._json_strict import dumps_strict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from flexure_designer._json_strict import dumps_strict
 from flexure_designer_next.problem import (
     Material2D,
     Port,

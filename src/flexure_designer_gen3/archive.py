@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import enum
-from flexure_designer._json_strict import dumps_strict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from flexure_designer._json_strict import dumps_strict
 
 
 class Verdict(str, enum.Enum):

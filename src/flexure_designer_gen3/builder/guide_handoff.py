@@ -111,7 +111,8 @@ def handoff(selection: studio.Selection, directory: Path, *, check: bool = False
     if not check:
         directory.mkdir(parents=True)
         drawing.write_bytes(data)
-        manifest.write_text(json.dumps(metadata, allow_nan=False, indent=2) + "\n", encoding="utf-8")
+        text = json.dumps(metadata, allow_nan=False, indent=2)
+        manifest.write_text(text + "\n", encoding="utf-8")
     return metadata
 
 
