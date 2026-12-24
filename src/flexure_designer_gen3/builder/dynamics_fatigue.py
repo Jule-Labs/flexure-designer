@@ -96,14 +96,14 @@ def resonance_hz(comp: Composition, *, payload_kg: float = 0.5,
     """First natural frequency (Hz), payload as a point mass at the output. None on failure.
 
     density_kg_m3 controls the material density used for the structure's own lumped mass
-    (default 7850 = spring steel, matching modal.py/first_mode_hz's default) — a lighter
+    (by default the dominant material density) — a lighter
     material (e.g. printed PLA) raises the resonant frequency for the same stiffness.
 
     With a user-supplied material (issue #45) the default is that material's density, and
     the result is None if it has none."""
     try:
         if density_kg_m3 is None:
-            density_kg_m3 = modal_density(comp)
+            density_kg_m3 = modal_density(comp, default=None)
         if density_kg_m3 is None:
             return None
         r = first_mode_hz(comp, payload_kg=payload_kg, density_kg_m3=density_kg_m3,
