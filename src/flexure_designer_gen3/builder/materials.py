@@ -247,11 +247,13 @@ MATERIALS: dict[str, Material] = {
     "spring_steel": Material("spring_steel", 200000.0, 0.30, 1500.0, 600.0, 7850.0, False,
                              "Estimated reversed-bending strength", alpha_per_k=12e-6,
                              provenance={"fatigue_50pct_mpa": PropertySource(
-                                 "estimated", "Approximate 1095 chart reading in docs/materials.md [13,14]",
+                                 "estimated",
+                                 "Approximate 1095 chart reading in docs/materials.md [13,14]",
                                  "1 mm strip, reversed bending. Cycle count unspecified. "
                                  "No published value at 2.5–3.5 mm.")}),
     "Al6061T6": Material("Al6061T6", 69000.0, 0.33, 276.0, 96.0, 2700.0, False,
-                         "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit", alpha_per_k=23.6e-6,
+                         "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit",
+                         alpha_per_k=23.6e-6,
         provenance={"fatigue_50pct_mpa": PropertySource(
             "estimated", "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit",
             "No true endurance limit. 97 MPa at 5 × 10⁸ cycles in docs/materials.md [9].")}),
@@ -260,7 +262,8 @@ MATERIALS: dict[str, Material] = {
         provenance={"fatigue_50pct_mpa": PropertySource(
             "estimated", "PLACEHOLDER fatigue 0.58×yield",
             "No cited S-N data or surface condition.")}),
-    "PEEK": Material("PEEK", 3600.0, 0.38, 97.0, 35.0, 1320.0, False, "PLACEHOLDER fatigue ~0.36×yield",
+    "PEEK": Material("PEEK", 3600.0, 0.38, 97.0, 35.0, 1320.0, False,
+                     "PLACEHOLDER fatigue ~0.36×yield",
         provenance={"fatigue_50pct_mpa": PropertySource(
             "estimated", "PLACEHOLDER fatigue ~0.36×yield",
             "No cited S-N data or specimen condition.")}),

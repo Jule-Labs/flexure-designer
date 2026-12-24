@@ -58,10 +58,13 @@ def _resolve_fatigue_material(comp: Composition) -> tuple[str, float | None, flo
         return "unknown", None, None
     label = names[0] if len(names) == 1 else "mixed"
     mats = [material_props(name) for name in names]
-    strengths = [m.yield_mpa for m in mats]
-    endurance = [m.fatigue_50pct_mpa for m in mats]
-    return (label, min(strengths) if None not in strengths else None,
-            min(endurance) if None not in endurance else None)
+    strengths = [m.yield_mpa for m in mats if m.yield_mpa is not None]
+    endurance = [m.fatigue_50pct_mpa for m in mats if m.fatigue_50pct_mpa is not None]
+    return (
+        label,
+        min(strengths) if len(strengths) == len(mats) else None,
+        min(endurance) if len(endurance) == len(mats) else None,
+    )
 
 
 class _LinShim:

@@ -69,11 +69,10 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
-from flexure_designer_gen3.builder.composition import Composition
-from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.buckling import BucklingResult, compute_buckling_load_factor
-
+from flexure_designer_gen3.builder.composition import Composition
+from flexure_designer_gen3.builder.lowering import LoweredModel, lower_composition_to_model
+from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 
 __all__ = ["BucklingVerdict", "verify_buckling"]
 
@@ -142,7 +141,9 @@ class BucklingVerdict:
         }
 
 
-def _reference_loads(comp, lowered, moment_springs):
+def _reference_loads(
+    comp: Composition, lowered: LoweredModel, moment_springs: list[Any]
+) -> tuple[dict[str, tuple[float, float, float]], str]:
     """Scale the resolved input to its stroke, otherwise use its declared force."""
     anchor = next((a for a in comp.anchors if a.id == lowered.input_anchor_id), None)
     if anchor is None or not lowered.base_loads:
@@ -161,13 +162,14 @@ def _reference_loads(comp, lowered, moment_springs):
         note = "Declared input magnitude applied on the input axis."
     if not math.isfinite(scale):
         raise ValueError("Nonfinite reference load")
-    return {node: tuple(scale * x for x in lowered.base_loads[node])}, note
+    fx, fy, moment = lowered.base_loads[node]
+    return {node: (scale * fx, scale * fy, scale * moment)}, note
 
 
 def verify_buckling(
     comp: Composition,
     *,
-    moment_springs: list | None = None,
+    moment_springs: list[Any] | None = None,
 ) -> BucklingVerdict:
     """Compute the linearized buckling load factor for a builder composition.
 
@@ -224,7 +226,7 @@ def verify_buckling(
     # ---- Step 2: compute buckling load factor ------------------------------
     try:
         if moment_springs is None:
-            moment_springs = getattr(model, "pivot_moment_springs", ())
+            moment_springs = list(getattr(model, "pivot_moment_springs", ()))
         loads, reference_note = _reference_loads(comp, lowered, moment_springs)
         result: BucklingResult = compute_buckling_load_factor(
             model,

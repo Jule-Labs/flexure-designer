@@ -368,6 +368,7 @@ def test_zero_gradient_gives_zero_gradient_drift() -> None:
 
 def test_thermal_stock_and_missing_output():
     from dataclasses import replace
+
     from flexure_designer_gen3.builder.materials import with_material
 
     comp = _single_blade_cantilever()

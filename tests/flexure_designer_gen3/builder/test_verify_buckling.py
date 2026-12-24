@@ -224,7 +224,8 @@ def test_verify_buckling_builder_comp_round_trip():
     else:
         # A missing factor is safe only for a verified negative spectrum.
         assert not verdict.has_buckling_root
-        assert verdict.safe_under_declared_load == verdict.stable == (verdict.status == "tension_dominated")
+        assert verdict.safe_under_declared_load == verdict.stable
+        assert verdict.stable == (verdict.status == "tension_dominated")
 
 
 # ---------------------------------------------------------------------------
@@ -352,6 +353,7 @@ def test_snap_through_requires_arc_length_continuation():
 
 def test_buckling_unavailable_without_input_or_on_solver_failure(monkeypatch):
     from dataclasses import replace
+
     from flexure_designer_gen3.builder.architectures import get_builder
 
     guide = get_builder("fact_y_guide")({})
@@ -371,6 +373,7 @@ def test_buckling_unavailable_without_input_or_on_solver_failure(monkeypatch):
 
 def test_buckling_factor_uses_declared_stroke():
     from dataclasses import replace
+
     from flexure_designer_gen3.builder.architectures import get_builder
 
     guide = get_builder("fact_y_guide")({})
@@ -398,6 +401,7 @@ def test_buckling_extreme_compression_and_all_fixed():
 
 def test_rotational_input_reports_only_moment():
     from dataclasses import replace
+
     from flexure_designer_gen3.builder.architectures import get_builder
 
     guide = get_builder("fact_y_guide")({})
