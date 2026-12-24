@@ -541,7 +541,6 @@ def _audit(
         "sign_ok": result.finite_transform_sign_ok,
         "bending_stress_proxy_in_plane_mpa": float(result.bending_stress_proxy_in_plane_mpa),
         "stress_proxy_mpa": float(result.stress_proxy_mpa),
-        "converged": bool(result.converged),
         "note": (
             "Single-primitive isolation audit: base (hinge root) clamped 3 DOFs, "
             "unit y-force at input-arm tip, output read from output-arm tip."
