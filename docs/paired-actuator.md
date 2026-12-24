@@ -24,6 +24,29 @@ The actuator carries 0.142222 N. Adding the two force magnitudes would count
 the same load twice. Try `--stroke-mm -0.1` to close the gap and reverse
 the forces and displacements.
 
+## Estimate motion from unloaded stroke
+
+If you know the actuator’s free stroke and axial stiffness, supply both
+values in place of `--stroke-mm`. For example, try an illustrative 2 N/mm
+spring stiffness with the same leaves.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.paired_actuator examples/paired-actuator.json --free-stroke-mm 0.1 --actuator-stiffness-n-mm 2
+```
+
+In Python use `paired_response(comp, free_stroke_mm=0.1, actuator_stiffness_n_mm=2)`.
+The stroke must be finite and nonzero, and stiffness must be finite and positive.
+A negative stroke commands closing and must leave a positive unloaded gap.
+
+For frame compliance C (mm/N) and actuator stiffness k (N/mm), the free
+stroke equals the loaded gap change plus spring deflection. The opening
+force is F = free stroke / (C + 1/k), and the loaded gap change is C × F.
+Here the opposing forces have magnitude 0.083117 N. The gap increases by
+0.058442 mm and the high tip moves 0.029221 mm. The same output gives two gains.
+
+- `signed_displacement_gain` divides output by `relative_stroke_mm`, the loaded gap change (gain 0.5).
+- `signed_free_stroke_gain` divides output by the unloaded command (gain 0.292208).
+
 ## Use your own design
 
 Pass a Freeform composition JSON file with two input anchors and one output.
@@ -38,7 +61,7 @@ From Python, call `paired_response(comp, stroke_mm=0.1)` from
 `flexure_designer_gen3.builder.paired_actuator`. The inputs are ordered
 by their original coordinate along the force axis. For a unit opening load
 the solver applies −1 N to the lower coordinate and +1 N to the higher one.
-It divides the requested stroke by the resulting difference in travel and
+In prescribed mode it divides the requested stroke by the resulting difference in travel and
 scales both loads and the output by that factor. Gain is signed output
 travel divided by signed relative stroke.
 
@@ -51,6 +74,7 @@ Doubling the upper width makes that leaf eight times stiffer. The test
 then recovers −0.08 and +0.01 mm for a 0.09 mm extension.
 
 Run `uv run pytest -q tests/flexure_designer_gen3/builder/test_paired_actuator.py`.
-This is a small-displacement, in-plane beam calculation with a prescribed
-loaded stroke. It excludes actuator stiffness, preload, buckling, contact,
-stress limits and manufacturing checks. No physical measurements are implied.
+This small-displacement, in-plane beam model assumes bidirectional loading
+and either a prescribed gap change or a linear actuator spring. It excludes
+preload, buckling, contact, stress limits and manufacturing checks. The
+example stiffness is illustrative. No physical measurements are implied.

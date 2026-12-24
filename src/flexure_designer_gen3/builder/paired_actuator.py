@@ -17,14 +17,30 @@ from .composition import Composition, composition_from_dict
 from .lowering import lower_composition_to_model
 
 
-def paired_response(comp: Composition, *, stroke_mm: float) -> dict:
+def paired_response(
+    comp: Composition,
+    *,
+    stroke_mm: float | None = None,
+    free_stroke_mm: float | None = None,
+    actuator_stiffness_n_mm: float | None = None,
+) -> dict:
     """Open (+) or close (-) the gap between exactly two input anchors.
 
-    The actuator sets relative stroke, not travel at either endpoint. Anchor
-    force and stroke settings belong to the separate single-input analysis.
+    Prescribe the loaded gap change or supply a free stroke and axial stiffness.
+    Anchor force and stroke settings belong to the separate single-input analysis.
     """
-    if type(stroke_mm) not in (int, float) or not math.isfinite(stroke_mm) or not stroke_mm:
-        raise ValueError("Specify a finite nonzero relative stroke in mm.")
+    if (stroke_mm is None) == (free_stroke_mm is None):
+        raise ValueError("Specify exactly one of stroke_mm and free_stroke_mm.")
+    if (free_stroke_mm is None) != (actuator_stiffness_n_mm is None):
+        raise ValueError("Supply actuator stiffness only with a free stroke, and vice versa.")
+    command = stroke_mm if stroke_mm is not None else free_stroke_mm
+    if type(command) not in (int, float) or not math.isfinite(command) or not command:
+        raise ValueError("Specify a finite nonzero stroke in mm.")
+    stiffness = actuator_stiffness_n_mm
+    if stiffness is not None and (
+        type(stiffness) not in (int, float) or not math.isfinite(stiffness) or stiffness <= 0
+    ):
+        raise ValueError("Actuator stiffness must be finite and positive in N/mm.")
     inputs = [a for a in comp.anchors if a.role == "input"]
     outputs = [a for a in comp.anchors if a.role == "output"]
     if len(inputs) != 2 or len(outputs) != 1:
@@ -40,11 +56,7 @@ def paired_response(comp: Composition, *, stroke_mm: float) -> dict:
                 # Composition JSON may encode user-entered numeric values as
                 # strings. Accept those, but keep booleans out (float(True) is 1).
                 try:
-                    numeric_value = (
-                        float(value)
-                        if type(value) in (int, float, str)
-                        else math.nan
-                    )
+                    numeric_value = float(value) if type(value) in (int, float, str) else math.nan
                 except (TypeError, ValueError, OverflowError):
                     numeric_value = math.nan
                 if not math.isfinite(numeric_value) or numeric_value <= 0:
@@ -73,7 +85,7 @@ def paired_response(comp: Composition, *, stroke_mm: float) -> dict:
     gap = pos[right][idx] - pos[left][idx]
     if gap <= 0 or abs(pos[right][1 - idx] - pos[left][1 - idx]) > 1e-8:
         raise ValueError("Use distinct ports collinear with the force axis.")
-    if gap + stroke_mm <= 0:
+    if gap + command <= 0:
         raise ValueError("The closing stroke must leave a positive gap.")
 
     fixed = set(lo.fixed_dofs).union(get_pivot_grounded_dofs(lo.model))
@@ -106,14 +118,19 @@ def paired_response(comp: Composition, *, stroke_mm: float) -> dict:
     compliance = b - a
     if not math.isfinite(compliance) or compliance <= 0:
         raise ValueError("No positive relative compliance.")
-    force = stroke_mm / compliance
+    # The free stroke equals frame travel plus elastic deflection of the actuator.
+    actuator_compliance = 0.0 if stiffness is None else 1.0 / stiffness
+    force = command / (compliance + actuator_compliance)
+    loaded = command if stiffness is None else compliance * force
+    if not loaded or not force:
+        raise ValueError("Paired response is below numerical resolution.")
     output = travel(*lo.output_dof) * force
-    if not all(map(math.isfinite, (force, a * force, b * force, output, output / stroke_mm))):
+    if not all(map(math.isfinite, (force, a * force, b * force, output, output / loaded))):
         raise ValueError("Nonfinite paired response.")
-    return {
+    report = {
         "model": "linear-in-plane",
         "drive_axis": axis,
-        "relative_stroke_mm": stroke_mm,
+        "relative_stroke_mm": loaded,
         "initial_gap_mm": gap,
         "inputs": [
             {"id": low.id, "force_n": -force, "travel_mm": a * force},
@@ -122,23 +139,38 @@ def paired_response(comp: Composition, *, stroke_mm: float) -> dict:
         "output_id": outputs[0].id,
         "output_axis": outputs[0].motion_axis,
         "output_mm": output,
-        "signed_displacement_gain": output / stroke_mm,
+        "signed_displacement_gain": output / loaded,
     }
+
+    if stiffness is not None:
+        report.update(
+            free_stroke_mm=command,
+            actuator_stiffness_n_mm=stiffness,
+            signed_free_stroke_gain=output / command,
+        )
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("composition", type=Path)
-    parser.add_argument("--stroke-mm", type=float, required=True)
+    drive = parser.add_mutually_exclusive_group(required=True)
+    drive.add_argument("--stroke-mm", type=float, help="prescribed loaded gap change")
+    drive.add_argument("--free-stroke-mm", type=float, help="unloaded actuator stroke")
+    parser.add_argument("--actuator-stiffness-n-mm", type=float, help="required with free stroke")
     args = parser.parse_args()
     try:
         data = json.loads(args.composition.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or data.get("kind") != "builder_composition":
             raise ValueError("Supply a Freeform builder composition JSON file.")
         comp = composition_from_dict(data)
-        print(
-            json.dumps(paired_response(comp, stroke_mm=args.stroke_mm), indent=2, allow_nan=False)
+        report = paired_response(
+            comp,
+            stroke_mm=args.stroke_mm,
+            free_stroke_mm=args.free_stroke_mm,
+            actuator_stiffness_n_mm=args.actuator_stiffness_n_mm,
         )
+        print(json.dumps(report, indent=2, allow_nan=False))
     except (OSError, KeyError, TypeError, ValueError) as exc:
         parser.error(str(exc))
 
