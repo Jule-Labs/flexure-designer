@@ -23,7 +23,9 @@ Parameters:
   fillet_radius_mm          default 0.3  [0.0, 2.0]  (geometry hint, not yet used in FE)
 
 Internal (Python API only, not a catalog ParameterSpec yet; issue #23):
-  profile    "rectangular" (default, unchanged) | "circular"
+  profile    "rectangular" (default, unchanged) | "circular" | "elliptical"
+             "elliptical": axial semiaxis notch_length_mm / 2 and required transverse
+             semiaxis ellipse_depth_mm. No validated interval for this rigid-lug model.
              "circular": right-circular notch of radius r = notch_length_mm / 2 with minimum
              thickness notch_thickness_mm at mid-length. The notch outline is the true cut
              (t + 2 r wide at its ends); lugs, ports and regions are unchanged. Modelled
@@ -59,6 +61,7 @@ from flexure_designer_gen3.nonlinear import (
 from flexure_designer_gen3.builder.materials import material_E_mpa
 from flexure_designer_gen3.builder.variable_section import (
     CircularNotchProfile,
+    EllipticalNotchProfile,
     stepped_chain,
     stepped_segments,
 )
@@ -74,12 +77,13 @@ _RIGID_STIFFNESS_RATIO = 1000.0
 STRESS_CEILING_MPA = 1500.0
 
 #: Notch profiles the analysis model accepts (``params["profile"]``).
-PROFILES = ("rectangular", "circular")
+PROFILES = ("rectangular", "circular", "elliptical")
 #: Radius / minimum-thickness range in which the stepped circular-notch beam model agreed with plate
 #: FEA within 5 % (moment and transverse-force compliance; docs/experiments/2026-12-19-circular-notch.md).
 CIRCULAR_VALIDATED_R_OVER_T = (10.0, 20.0)
 #: Default stepped-segment count for the circular profile (discretisation error < 0.5 % for r/t <= 20).
-CIRCULAR_DEFAULT_N_SEG = 16
+CURVED_DEFAULT_N_SEG = 16
+CIRCULAR_DEFAULT_N_SEG = CURVED_DEFAULT_N_SEG
 
 
 # ---------------------------------------------------------------------------
@@ -120,9 +124,34 @@ def _circular_profile(params: dict[str, Any]) -> CircularNotchProfile:
     )
 
 
-def _circular_notch_ring(params: dict[str, Any], n1: tuple[float, float], th: float):
-    """Closed ring of the true circular-notch outline (local coordinates), starting at n1 along the axis."""
-    half = _circular_profile(params).outline_half_widths(64)
+def _elliptical_profile(params: dict[str, Any]) -> EllipticalNotchProfile:
+    depth = params.get("ellipse_depth_mm")
+    if (
+        isinstance(depth, bool) or not isinstance(depth, (int, float))
+        or not math.isfinite(depth) or depth <= 0
+    ):
+        raise ValueError("Elliptical profile requires finite positive ellipse_depth_mm")
+    return EllipticalNotchProfile(
+        axial_radius=0.5 * float(params.get("notch_length_mm", 3.0)),
+        radial_radius=float(depth),
+        min_thickness=float(params.get("notch_thickness_mm", 0.4)),
+    )
+
+
+def _curved_profile(params: dict[str, Any]) -> CircularNotchProfile | EllipticalNotchProfile:
+    if _profile_name(params) == "elliptical":
+        return _elliptical_profile(params)
+    return _circular_profile(params)
+
+
+def _segment_count(params: dict[str, Any]) -> int:
+    default = 8 if _profile_name(params) == "rectangular" else CURVED_DEFAULT_N_SEG
+    return max(1, int(params.get("n_seg", default)))
+
+
+def _curved_notch_ring(params: dict[str, Any], n1: tuple[float, float], th: float):
+    """Closed curved notch outline in local coordinates."""
+    half = _curved_profile(params).outline_half_widths(64)
     d = (math.cos(th), math.sin(th))
     nrm = (-math.sin(th), math.cos(th))
 
@@ -200,8 +229,8 @@ def _geometry(
             for (x, y) in pts
         ]
 
-    if _profile_name(params) == "circular":
-        notch_ring = _circular_notch_ring(params, n1, th)
+    if _profile_name(params) != "rectangular":
+        notch_ring = _curved_notch_ring(params, n1, th)
     else:
         notch_ring = rect(n1, n2, nNotch)
     return {
@@ -300,10 +329,7 @@ def _analysis(
     E = material_E_mpa(params.get("material", "spring_steel"))
     n0, n1, n2, n3 = _key_points(params)
     profile = _profile_name(params)
-    default_n_seg = CIRCULAR_DEFAULT_N_SEG if profile == "circular" else 8
-    n_seg = int(params.get("n_seg", default_n_seg))  # intentionally fixed/internal — not a UI ParameterSpec
-    if n_seg < 1:
-        n_seg = 1
+    n_seg = _segment_count(params)
     t = float(params.get("notch_thickness_mm", 0.4))
     oop = float(params.get("out_of_plane_thickness_mm", 3.0))
     La = float(params.get("lug_length_mm", 6.0))
@@ -338,11 +364,11 @@ def _analysis(
     dy = (n2[1] - n1[1]) / n_seg
     seg_len = math.hypot(dx, dy)
     notch_nodes: list[NonlinearNode] = []
-    if profile == "circular":
+    if profile != "rectangular":
         # Stepped variable-section neck (issue #23): each segment has the local thickness of the cut.
         # Same node / element names and roles as the uniform neck below.
         chain = stepped_chain(
-            stepped_segments(_circular_profile(params), n_seg),
+            stepped_segments(_curved_profile(params), n_seg),
             tw(*n1), tw(*n2), E_mpa=E, depth_mm=oop, instance_id=instance_id)
         notch_nodes = list(chain.nodes)
         nodes.extend(chain.nodes)
@@ -558,13 +584,26 @@ def _audit(
                 "below that range the beam model is too stiff (about 19 % at r/t = 1). The stress proxy "
                 "uses the neck thickness without a stress-concentration factor."),
         })
+    elif profile == "elliptical":
+        ellipse = _elliptical_profile(params)
+        profile_fields.update({
+            "ellipse_depth_mm": ellipse.radial_radius,
+            "axial_to_radial_ratio": ellipse.axial_radius / ellipse.radial_radius,
+            "depth_to_thickness": ellipse.radial_radius / ellipse.min_thickness,
+            "profile_in_validated_range": None,
+            "profile_note": (
+                "Experimental elliptical notch. Only four of ten simulated plate specimens "
+                "met the 5% compliance criterion. No validated range exists for this rigid-lug "
+                "model. The stress proxy omits stress concentration."
+            ),
+        })
     return {
         "available": True,
         "tier": "live FE (V1)",
         "ok": bool(result.converged) and result.bending_stress_proxy_in_plane_mpa < STRESS_CEILING_MPA,
         "converged": bool(result.converged),
         **profile_fields,
-        "n_seg": int(params.get("n_seg", CIRCULAR_DEFAULT_N_SEG if profile == "circular" else 8)),
+        "n_seg": _segment_count(params),
         "target_output_stroke_mm": float(target_output_stroke_mm),
         "actual_output_stroke_mm": float(result.final_output_stroke_mm),
         "max_abs_element_rotation_rad": float(result.max_abs_element_rotation_rad),

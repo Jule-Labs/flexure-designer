@@ -76,3 +76,26 @@ less than 5% absolute error for both loads at both 8 and 16 elements.
 At a/b = 0.5 and b/t = 3 the coarsest mesh differed by 0.664%, so it
 would miss the 0.5% mesh criterion. The two finer meshes differed by only
 0.181%. The roughly 27% beam discrepancy persists after refinement.
+
+## Python hinge module
+
+Use the same parameters for the outline and the stepped beam. The longitudinal
+semiaxis is half the notch length. Set the transverse semiaxis explicitly in
+millimetres with `ellipse_depth_mm`. The two cuts leave `notch_thickness_mm`
+at the waist. Equal semiaxes reproduce the circular profile.
+
+```python
+from flexure_designer_gen3.builder.registry import resolve_model
+
+params = dict(profile="elliptical", notch_length_mm=8.0,
+              ellipse_depth_mm=2.0, notch_thickness_mm=0.4)
+outline = resolve_model("notch_hinge.geometry")(params, 0, 0)["outline"]
+audit = resolve_model("notch_hinge.audit")(params)
+print(audit["profile_note"])
+```
+
+The hinge uses rigid lugs and 16 neck segments by default. The plate study
+above includes compliant blocks. Even at a matching ratio, the hinge audit
+returns `None` for `profile_in_validated_range`. Convergence alone cannot
+establish peak stress or compliance accuracy. This option is experimental
+and Python-only. Browser editing and manufacturing export remain open.
