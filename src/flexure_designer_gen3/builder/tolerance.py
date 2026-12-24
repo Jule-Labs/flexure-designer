@@ -29,20 +29,21 @@ Fail-closed: a composition with no input/output, or whose nominal linear solve f
 from __future__ import annotations
 
 import dataclasses
-from functools import lru_cache
+from functools import cache
 from typing import Any
 
 import numpy as np
-from shapely.errors import ShapelyError
+from shapely.errors import ShapelyError  # type: ignore[import-untyped]
 
 from flexure_designer_gen3.builder.audit import _stress_ceiling_mpa
-from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, uses_user_material
 from flexure_designer_gen3.builder.composition import Composition
-from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.fabrication import _PROCESS_FLOOR_MM
+from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.manufacturability_gate import gate_manufacturability
+from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, uses_user_material
 from flexure_designer_gen3.builder.precision import precision_report
-from flexure_designer_gen3.builder.registry import MODULE_REGISTRY
+from flexure_designer_gen3.builder.process_limits import ProcessLimits
+from flexure_designer_gen3.builder.registry import MODULE_REGISTRY, ParameterSpec
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
 
@@ -54,8 +55,8 @@ _PROCESS_TOLERANCE_MM: dict[str, tuple[float, float]] = {
 _IN_PLANE_KEYS = {"thickness_mm", "notch_thickness_mm", "hinge_thickness_mm", "blade_width_mm"}
 
 
-@lru_cache(maxsize=None)
-def _flexure_dimensions(module_id: str):
+@cache
+def _flexure_dimensions(module_id: str) -> tuple[ParameterSpec, ParameterSpec]:
     """Select the declared bending dimension and stock depth, including implicit defaults."""
     parameters = MODULE_REGISTRY[module_id].parameters
     width, = (p for p in parameters if p.name in _IN_PLANE_KEYS)
@@ -63,7 +64,9 @@ def _flexure_dimensions(module_id: str):
     return width, depth
 
 
-def _perturb(comp: Composition, rng, in_tol: float, oop_delta: float):
+def _perturb(
+    comp: Composition, rng: np.random.Generator, in_tol: float, oop_delta: float
+) -> tuple[Composition, list[float], float]:
     """Sample independent feature widths and one common stock variation."""
     t_deltas: list[float] = []
     min_thickness = float("inf")
@@ -76,7 +79,7 @@ def _perturb(comp: Composition, rng, in_tol: float, oop_delta: float):
             p[width.name] = max(1e-3, float(p.get(width.name, width.default)) + dt)
             p[depth.name] = max(1e-3, float(p.get(depth.name, depth.default)) + oop_delta)
             t_deltas.append(dt)
-            min_thickness = min(min_thickness, p[width.name])
+            min_thickness = min(min_thickness, float(p[width.name]))
             new_mods.append(dataclasses.replace(m, parameters=p))
         else:
             new_mods.append(m)
@@ -142,7 +145,10 @@ def _eval_sample(comp: Composition, process: str, rated_stroke_mm: float,
     return out
 
 
-def _derive_spec(nominal: dict, rated_stroke_mm: float, process: str, strength: float | None, limits=None) -> dict:
+def _derive_spec(
+    nominal: dict[str, Any], rated_stroke_mm: float, process: str, strength: float | None,
+    limits: ProcessLimits | None = None,
+) -> dict[str, Any]:
     """Sensible requirements from the nominal design when the caller gives none."""
     r = nominal.get("ratio") or 1.0
     return {
@@ -221,7 +227,8 @@ def tolerance_analysis(
     out: dict[str, Any] = {"ok": False, "process": process, "n_samples": 0,
                            "fidelity": "linear-regime estimate", "note": ""}
     if process not in _PROCESS_TOLERANCE_MM:
-        out["note"] = f"unknown process {process!r}, expected one of {sorted(_PROCESS_TOLERANCE_MM)}"
+        choices = sorted(_PROCESS_TOLERANCE_MM)
+        out["note"] = f"unknown process {process!r}, expected one of {choices}"
         return out
     in_tol, oop_tol = _PROCESS_TOLERANCE_MM[process]
     out["tolerance_3sigma_mm"] = {"in_plane": in_tol, "out_of_plane": oop_tol}

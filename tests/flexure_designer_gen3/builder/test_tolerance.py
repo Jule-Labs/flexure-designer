@@ -189,6 +189,7 @@ def test_weakest_material_limits_mixed_batch(monkeypatch):
 
 def test_all_compliant_dimensions_perturbed_even_when_implicit():
     import numpy as np
+
     from flexure_designer_gen3.builder import ModuleInstance
     from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS
     from flexure_designer_gen3.builder.tolerance import _perturb
@@ -205,7 +206,7 @@ def test_all_compliant_dimensions_perturbed_even_when_implicit():
     comp = dataclasses.replace(get_builder("fact_y_guide")({}), modules=modules)
     sample, deltas, minimum = _perturb(comp, np.random.default_rng(42), 0.02, 0.013)
     assert len(set(deltas)) == len(widths)
-    for m, delta in zip(sample.modules, deltas):
+    for m, delta in zip(sample.modules, deltas, strict=True):
         key, nominal = widths[m.module_id]
         assert 0 < abs(delta) <= 0.02
         assert m.parameters[key] == pytest.approx(nominal + delta)

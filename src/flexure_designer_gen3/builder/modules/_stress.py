@@ -1,9 +1,16 @@
 """Static strength check shared by the live, isolated module audits."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from flexure_designer_gen3.builder.materials import material_props
 
+if TYPE_CHECKING:
+    from flexure_designer_gen3.nonlinear_finite_stroke import FiniteStrokeResult
 
-def strength_verdict(params, result) -> dict:
+
+def strength_verdict(params: dict[str, Any], result: FiniteStrokeResult) -> dict[str, Any]:
     """Keep solver convergence observable even when strength cannot be verified."""
     material = params.get("material", "spring_steel")
     ceiling = material_props(material).yield_mpa
