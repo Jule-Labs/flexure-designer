@@ -78,9 +78,9 @@ from flexure_designer_gen3.nonlinear import (
     NonlinearNode,
 )
 from flexure_designer_gen3.builder.materials import material_E_mpa
+from flexure_designer_gen3.builder.modules._stress import strength_verdict
 
 _RIGID_STIFFNESS_RATIO = 1000.0
-STRESS_CEILING_MPA = 1500.0
 
 #: Fraction of the half-span the rigid mount pads occupy (top + bottom bands).
 _PAD_FRAC = 0.22
@@ -419,7 +419,7 @@ def _audit(
     return {
         "available": True,
         "tier": "live FE (V1)",
-        "ok": bool(result.converged) and result.bending_stress_proxy_in_plane_mpa < STRESS_CEILING_MPA,
+        **strength_verdict(params, result),
         "converged": bool(result.converged),
         "n_seg": int(params.get("n_seg", 4)),
         "target_output_stroke_mm": float(target_output_stroke_mm),
@@ -427,10 +427,9 @@ def _audit(
         "max_abs_element_rotation_rad": float(result.max_abs_element_rotation_rad),
         "bending_stress_proxy_in_plane_mpa": float(result.bending_stress_proxy_in_plane_mpa),
         "stress_proxy_mpa": float(result.stress_proxy_mpa),
-        "failure_reason": result.failure_reason,
         "note": (
             "Cross-spring isolation audit: port_ground clamped 3 DOFs, unit moment "
-            "on port_body rz; gate = converged + bending < STRESS_CEILING_MPA."
+            "on port_body rz; gate = converged + bending < material yield."
         ),
     }
 

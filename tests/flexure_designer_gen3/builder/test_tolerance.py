@@ -163,3 +163,79 @@ def test_endpoint_round_trips():
     assert d["ok"] is True
     assert 0.0 <= d["yield_frac"] <= 1.0
     assert "distributions" in d and "sensitivity" in d
+
+
+@pytest.mark.parametrize("material,expected", [("petg", 47.0), ("Al6061T6", 276.0)])
+def test_default_stress_limit_follows_material(material, expected):
+    from flexure_designer_gen3.builder.materials import with_material
+
+    guide = with_material(get_builder("fact_y_guide")({}), material)
+    result = tolerance_analysis(guide, "fdm", n_samples=2, require_gate=False)
+    assert result["ok"] and result["spec"]["max_stress_mpa"] == expected
+
+
+def test_weakest_material_limits_mixed_batch(monkeypatch):
+    from flexure_designer_gen3.builder import tolerance
+    from flexure_designer_gen3.builder.materials import with_material
+
+    guide = with_material(get_builder("fact_y_guide")({}), "spring_steel")
+    blade = next(m for m in guide.modules if m.module_id == "fixed_guided_blade")
+    blade.parameters["material"] = "petg"
+    monkeypatch.setattr(tolerance, "_max_bending_stress_mpa", lambda *_: 48.0)
+    result = tolerance_analysis(guide, n_samples=3, require_gate=False)
+    assert result["spec"]["max_stress_mpa"] == 47.0
+    assert result["fail_breakdown"]["stress"] == 3 and result["yield_frac"] == 0
+
+
+def test_all_compliant_dimensions_perturbed_even_when_implicit():
+    import numpy as np
+    from flexure_designer_gen3.builder import ModuleInstance
+    from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS
+    from flexure_designer_gen3.builder.tolerance import _perturb
+
+    widths = {
+        "fixed_guided_blade": ("thickness_mm", 0.5),
+        "fixed_fixed_blade": ("thickness_mm", 0.5),
+        "notch_hinge": ("notch_thickness_mm", 0.4),
+        "cross_spring_pivot": ("blade_width_mm", 0.5),
+        "lever": ("hinge_thickness_mm", 0.5),
+    }
+    assert widths.keys() == COMPLIANT_MODULE_IDS
+    modules = tuple(ModuleInstance(k, k, 0, 0) for k in widths)
+    comp = dataclasses.replace(get_builder("fact_y_guide")({}), modules=modules)
+    sample, deltas, minimum = _perturb(comp, np.random.default_rng(42), 0.02, 0.013)
+    assert len(set(deltas)) == len(widths)
+    for m, delta in zip(sample.modules, deltas):
+        key, nominal = widths[m.module_id]
+        assert 0 < abs(delta) <= 0.02
+        assert m.parameters[key] == pytest.approx(nominal + delta)
+        assert m.parameters["out_of_plane_thickness_mm"] == pytest.approx(3.013)
+    assert minimum == sample.modules[2].parameters["notch_thickness_mm"]
+    assert all(not m.parameters for m in comp.modules)
+
+
+def test_unknown_process_has_no_tolerance_band():
+    result = tolerance_analysis(get_builder("fact_y_guide")({}), "laser", n_samples=1)
+    assert not result["ok"] and "laser" in result["note"]
+    assert "tolerance_3sigma_mm" not in result
+
+
+def test_gate_exception_reports_reason_and_counts_as_scrap(monkeypatch):
+    from flexure_designer_gen3.builder import tolerance
+
+    def broken_gate(*args, **kwargs):
+        raise RuntimeError("geometry unavailable")
+
+    monkeypatch.setattr(tolerance, "gate_manufacturability", broken_gate)
+    result = tolerance_analysis(get_builder("fact_y_guide")({}), n_samples=2)
+    assert "RuntimeError: geometry unavailable" in result["note"]
+    assert result["fail_breakdown"]["gate"] == 2 and result["yield_frac"] == 0
+
+
+def test_legacy_guide_without_live_analysis_fails_closed():
+    from flexure_designer_gen3.builder import ModuleInstance
+
+    module = ModuleInstance("legacy", "parallel_guide_y", 0, 0)
+    comp = dataclasses.replace(get_builder("fact_y_guide")({}), modules=(module,))
+    result = tolerance_analysis(comp, n_samples=1)
+    assert not result["ok"] and "parallel_guide_y" in result["note"]
