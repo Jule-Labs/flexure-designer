@@ -226,3 +226,16 @@ def test_stroke_claim_must_match_last_sample_even_after_full_target_coverage():
 def test_invalid_declared_stroke_cannot_confirm_completion(stroke):
     trace = make_trace(points((0, 1), (1, 3)), stroke_mm=stroke)
     assert not score_trace(make_target(interval_mm=(0, 1)), trace)["eligible"]
+
+
+def test_tolerance_miss_uses_local_band_at_worst_violation():
+    target = make_target([
+        {"input_mm": 0, "force_n": 0, "tolerance_n": 1},
+        {"input_mm": 1, "force_n": 2, "tolerance_n": 0.1},
+        {"input_mm": 2, "force_n": 4, "tolerance_n": 1},
+    ])
+    result = score_trace(target, make_trace(points((0, 0), (2, 5.2))))
+    assert result["max_error_n"] == pytest.approx(1.2)
+    assert result["tolerance_miss"] == pytest.approx({
+        "input_mm": 1, "force_n": 2.6, "target_n": 2, "tolerance_n": 0.1, "excess_n": 0.5,
+    })
