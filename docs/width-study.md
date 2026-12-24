@@ -9,6 +9,14 @@ uv run python -m flexure_designer_gen3.builder.width_study \
 
 The example screens four blades at a 1 mm input stroke. With the illustrative ±0.05 mm band, the 11 simulated cases give 0.882–1.449 N input force and 62.0–73.1 MPa peak stress. The nominal force is 1.143 N. A 0.55 mm blade is below the project's 0.60 mm laser minimum even when the beam solution converges.
 
+## Find clearance losses
+
+Read `clearance_summary` separately for `motion_clearance` (collisions during travel) and `slot_clearance` (minimum gap between cuts). Compare `nominal_passed` with `reference_passed` to see the effect of the shared bias. The reference is the bias-only case when bias is nonzero and the nominal case otherwise.
+
+For each check, `passed_cases`, `failed_cases` and `unavailable_cases` cover only the independent variations. Follow the names into `cases` for widths and solver messages. A failure appears in `lost_cases` only if the reference passed. An empty loss list can therefore mean the reference already failed or lacked evidence. With no independent variation all four lists are empty.
+
+For a deliberately extreme software test, set `variation_mm` to 2.5 in a copy of the example bounds plan. The `all_high` case loses motion clearance while still passing slot clearance. The `all_low` case has nonpositive widths, so neither clearance check is available. This range is only for testing the report.
+
 ## See what changes when one width varies
 
 For a nonzero bounds study, read `feature_effects.by_feature`. Each low and high entry gives the case name, finished width, changes in force, signed ratio and peak stress, and the clearance, geometry and process checks. Compare those checks with `reference_checks`. A delta is the case value minus the reference value. The reference is the bias-only case when the plan has a shared bias, otherwise nominal. All other widths stay at their reference values.
