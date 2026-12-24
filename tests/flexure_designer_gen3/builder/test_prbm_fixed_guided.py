@@ -18,7 +18,7 @@ from flexure_designer.prbm import (
     PrbBeamState,
     PrbModel,
     prbm_2r_fixed_guided,
-    prbm_fixed_guided_compliance,
+    legacy_prbm_fixed_guided_compliance,
     solve_mechanism_prbm,
 )
 
@@ -218,8 +218,45 @@ def test_2r_is_rejected_by_the_multi_body_solver():
 
 def test_legacy_prb3r_is_unchanged():
     """The coefficients and the documented 11 % small-deflection offset (issue #2)."""
-    seg = PrbModel.prb_3r().segments
+    seg = PrbModel.legacy_prb_3r().segments
     assert seg[:, 0].tolist() == [0.11, 0.40, 0.35, 0.15]
     assert seg[1:, 2].tolist() == [3.51, 2.99, 2.58]
-    ratio = prbm_fixed_guided_compliance(30.0, 1.0e6) / (30.0**3 / 12.0e6)
+    ratio = legacy_prbm_fixed_guided_compliance(30.0, 1.0e6) / (30.0**3 / 12.0e6)
     assert ratio == pytest.approx(1.111, abs=1e-3)
+
+
+def test_three_pivot_small_load_end_compliance():
+    """Recover both end DOFs from the model's energy Hessian and kinematics."""
+    model = PrbModel.prb_3r()
+    lengths = L * model.segments[:, 0]
+    state = PrbBeamState(np.zeros(4), lengths, 0.0, L, EI, model)
+    # First segment is clamped. Linearized tip y and rotation from the free angles.
+    jac = np.array([lengths[1:], [0., 0., 1.]])
+    stiffness = state.spring_hessian()[1:, 1:]
+    compliance = jac @ np.linalg.solve(stiffness, jac.T)
+    expected = np.array([[L**3 / 3, L**2 / 2], [L**2 / 2, L]]) / EI
+    np.testing.assert_allclose(compliance, expected, rtol=1e-12)
+    guided = compliance[0, 0] - compliance[0, 1]**2 / compliance[1, 1]
+    assert guided == pytest.approx(L**3 / (12 * EI), rel=1e-12)
+
+
+@pytest.mark.parametrize("f", [0.01, 0.5, 1.0])
+def test_three_pivot_rotating_tip_vs_elastica(f):
+    """Solve the discrete energy equilibrium against an independent continuous beam."""
+    from scipy.optimize import root
+
+    model = PrbModel.prb_3r()
+    lengths = L * model.segments[:, 0]
+    state = PrbBeamState(np.zeros(4), lengths, 0.0, L, EI, model)
+
+    def gradient(angles):
+        state.thetas[1:] = angles
+        return state.spring_gradient()[1:] - f * UNIT_N * lengths[1:] * np.cos(angles)
+
+    solution = root(gradient, np.zeros(3))
+    assert solution.success
+    state.thetas[1:] = solution.x
+    x, y = state.tip_position()
+    expected_y, expected_dx = elastica(f, guided=False)
+    assert rel(y / L, expected_y) < 0.02
+    assert rel(x / L - 1, expected_dx) < 0.10
