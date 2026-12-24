@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from flexure_designer_gen3.builder.width_coupon import coupon_svg
 from flexure_designer_gen3.builder.width_review import review_widths
 from flexure_designer_gen3.cli import main
 
@@ -131,6 +132,39 @@ def test_command_preserves_source_and_quoted_notes(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "L1 | failed" in text and "damage: missing" in text
     assert path.read_bytes() == data
+
+
+@pytest.mark.parametrize(
+    "process,reading,error",
+    [("laser", "0.61", None), ("waterjet", "0.61", "process"), ("laser", "NaN", "width_1_mm")],
+)
+def test_review_against_drawing(tmp_path, capsys, process, reading, error):
+    drawing = tmp_path / "coupon.svg"
+    csv_path = tmp_path / "measurements.csv"
+    svg = coupon_svg((0.6,), 3.0, process)
+    drawing.write_text(svg, encoding="utf-8")
+    data = (
+        sheet(
+            {"specimen_id": "N1", "profile": "notch", "survived": "no"},
+            {"specimen_id": "L1", "survived": "yes", "width_1_mm": reading},
+        )
+        .getvalue()
+        .encode("utf-8-sig")
+    )
+    csv_path.write_bytes(data)
+    args = ["review-widths", str(csv_path), "--drawing", str(drawing)]
+    if error:
+        assert main([*args, "--json"]) == 2
+        out, err = capsys.readouterr()
+        assert not out and error in err
+    else:
+        assert main([*args, "--json"]) == 0
+        result = json.loads(capsys.readouterr().out)
+        assert result["drawing_check"]["matched_specimens"] == 2
+        assert main(args) == 0
+        assert "Matched 2" in capsys.readouterr().out
+    assert csv_path.read_bytes() == data
+    assert drawing.read_text(encoding="utf-8") == svg
 
 
 def test_blank_guide_template_matches_svg_webs():

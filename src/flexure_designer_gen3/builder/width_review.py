@@ -1,12 +1,15 @@
 """Review one width coupon without inferring process limits or changing its CSV."""
 
 import csv
+import io
 import json
 import math
 import sys
 from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
+
+from .width_coupon_check import check_pair
 
 _READINGS = ("width_1_mm", "width_2_mm", "width_3_mm")
 _COLUMNS = {
@@ -137,6 +140,9 @@ def review_widths(stream: TextIO) -> dict:
 
 
 def _text(report):
+    if "drawing_check" in report:
+        check = report["drawing_check"]
+        print(f"Matched {check['matched_specimens']} specimens to nominal SVG. {check['scope']}")
     for group in report["groups"]:
         print(
             f"{group['process']} | {group['material'] or '?'} "
@@ -171,7 +177,18 @@ def _text(report):
 def _run(args):
     try:
         with args.csv.open(encoding="utf-8-sig", newline="") as stream:
-            report = review_widths(stream)
+            if args.drawing is None:
+                report = review_widths(stream)
+            else:
+                # Check and review the same snapshot, even if the sheet changes on disk.
+                sheet = io.StringIO(stream.read(), newline="")
+                count = check_pair(args.drawing.read_text(encoding="utf-8"), sheet)
+                sheet.seek(0)
+                report = review_widths(sheet)
+                report["drawing_check"] = {
+                    "matched_specimens": count,
+                    "scope": "Nominal layout only. Cut quality and readings are unverified.",
+                }
     except (OSError, ValueError, csv.Error) as exc:
         print(f"review-widths: {exc}", file=sys.stderr)
         return 2
@@ -185,5 +202,8 @@ def _run(args):
 def add_review_parser(sub):
     parser = sub.add_parser("review-widths", help="review as-cut coupon widths and survival")
     parser.add_argument("csv", type=Path, help="measurement CSV for one coupon")
+    parser.add_argument(
+        "--drawing", type=Path, help="require a match with the original width-coupon SVG"
+    )
     parser.add_argument("--json", action="store_true", help="include all individual readings")
     parser.set_defaults(fn=_run)
