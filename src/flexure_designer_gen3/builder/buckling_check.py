@@ -4,7 +4,7 @@
 to its coupled ``NonlinearModel`` via
 :func:`~flexure_designer_gen3.builder.lowering.lower_composition_to_model`, then calls
 :func:`~flexure_designer_gen3.buckling.compute_buckling_load_factor` with the
-declared ``base_loads`` and ``fixed_dofs`` from the lowered model.
+scaled ``base_loads`` and ``fixed_dofs`` from the lowered model.
 
 The result is a :class:`BucklingVerdict` — a frozen dataclass capturing:
 
@@ -15,10 +15,10 @@ The result is a :class:`BucklingVerdict` — a frozen dataclass capturing:
   ``safe_under_declared_load`` for that. (Renamed from ``buckles`` to avoid the
   misreading "this design buckles at the requested load".)
 - ``safe_under_declared_load``: True iff the structure does NOT buckle at or below
-  the declared load — i.e. ``load_factor is None`` (stable/tension) OR ``λ >= 1``.
+  the declared load — i.e. verified tension OR ``λ >= 1``.
 - ``buckling_load_n``: λ × |declared input load| (the absolute load in N at
   which buckling is predicted), or None when stable.
-- ``stable``: True when ``load_factor`` is None (tension-dominated; K_g
+- ``stable``: True only for a verified negative spectrum (tension-dominated; K_g
   stabilises rather than destabilises — no buckling root exists for this load
   direction).
 - ``n_nodes``: number of FE nodes in the lowered model.
@@ -43,7 +43,7 @@ NON-CLAIMS (read before interpreting results)
     This is the classic Euler buckling load — the *threshold for the onset of
     instability*.  Full post-buckle characterization (snap-through F–D trace,
     negative-stiffness regime, bistable equilibria) requires arc-length
-    continuation (Riks method), which is NOT implemented in this workbench.
+    continuation (Riks method), which is separate from this verifier.
     The co-rotational load-controlled Newton-Raphson solver diverges at the
     limit point; it does not trace through it.
 
@@ -59,11 +59,9 @@ NON-CLAIMS (read before interpreting results)
     ``NonlinearModel`` with offset nodes — it cannot be built via the builder
     catalog. This is a captured grammar limitation.
 
-(e) **Builder compression-sign gap**: ``Anchor.force_n`` lowers as a positive
-    direction only; a genuinely compressive (axial-buckling) load on a builder
-    composition requires explicit direct-model construction or a builder
-    extension.  Most builder compositions carry primarily transverse (bending)
-    loads on their blades, where buckling is not the dominant failure mode.
+(e) **Reference direction**: a declared translational stroke uses the
+    positive input axis. For a rotational input, the anchor magnitude is
+    interpreted in N·mm and the translational stroke field is ignored.
 """
 from __future__ import annotations
 
@@ -71,6 +69,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.builder.composition import Composition
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.buckling import BucklingResult, compute_buckling_load_factor
@@ -88,8 +87,7 @@ class BucklingVerdict:
     load_factor
         Linearized critical load factor λ (beam/co-rotational fidelity).
         The structure buckles when the applied load reaches λ × reference_load.
-        ``None`` when no positive eigenvalue exists (tension-dominated /
-        stable — K_g stiffens rather than destabilises).
+        When absent, see status for the reason.
     has_buckling_root
         ``True`` iff ``load_factor`` is a finite positive number, i.e. a
         buckling root was found at beam fidelity.  ``False`` when stable or
@@ -99,7 +97,7 @@ class BucklingVerdict:
         ``load_factor × |declared_input_load_N|``.  ``None`` when
         ``load_factor`` is ``None`` or when no input load is declared.
     stable
-        ``True`` when ``load_factor`` is None, indicating a tension-dominated
+        ``True`` only for a verified tension-dominated
         problem where K_g is positive semi-definite (adds stiffness).
     n_nodes
         Number of FE nodes in the lowered model (0 if lowering failed).
@@ -114,6 +112,10 @@ class BucklingVerdict:
     safe_under_declared_load: bool
     n_nodes: int
     notes: tuple[str, ...]
+    status: str = "not_evaluated"
+    reference_force_n: float | None = None
+    reference_moment_n_mm: float | None = None
+    buckling_moment_n_mm: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dict.  No Inf/NaN values; None → ``None``."""
@@ -126,6 +128,10 @@ class BucklingVerdict:
             return v
 
         return {
+            "status": self.status,
+            "reference_force_n": _safe(self.reference_force_n),
+            "reference_moment_n_mm": _safe(self.reference_moment_n_mm),
+            "buckling_moment_n_mm": _safe(self.buckling_moment_n_mm),
             "load_factor": _safe(self.load_factor),
             "has_buckling_root": self.has_buckling_root,
             "buckling_load_n": _safe(self.buckling_load_n),
@@ -136,12 +142,26 @@ class BucklingVerdict:
         }
 
 
-def _input_load_magnitude(base_loads: dict) -> float:
-    """Return the magnitude of the declared input load vector, or 0."""
-    total = 0.0
-    for fx, fy, m in base_loads.values():
-        total += fx ** 2 + fy ** 2 + m ** 2
-    return math.sqrt(total)
+def _reference_loads(comp, lowered, moment_springs):
+    """Scale the resolved input to its stroke, otherwise use its declared force."""
+    anchor = next((a for a in comp.anchors if a.id == lowered.input_anchor_id), None)
+    if anchor is None or not lowered.base_loads:
+        return {}, "No resolved input."
+    node, axis = lowered.input_dof
+    if anchor.max_stroke_mm and axis in (0, 1):
+        lin = solve_linear_frame(lowered.model, loads=lowered.base_loads,
+                                 fixed_dofs=lowered.fixed_dofs, moment_springs=moment_springs)
+        displacement = lin.displacements_mm[lin.dof_map[node][axis]]
+        if not math.isfinite(displacement) or displacement <= 0:
+            raise ValueError("No positive input compliance at the declared stroke")
+        scale = abs(anchor.max_stroke_mm) / float(displacement)
+        note = f"Linear force for {anchor.max_stroke_mm:g} mm input stroke."
+    else:
+        scale = anchor.force_n
+        note = "Declared input magnitude applied on the input axis."
+    if not math.isfinite(scale):
+        raise ValueError("Nonfinite reference load")
+    return {node: tuple(scale * x for x in lowered.base_loads[node])}, note
 
 
 def verify_buckling(
@@ -156,7 +176,7 @@ def verify_buckling(
     1. Lower the composition via
        :func:`~flexure_designer_gen3.builder.lowering.lower_composition_to_model`.
     2. Call :func:`~flexure_designer_gen3.buckling.compute_buckling_load_factor`
-       with the lowered model's ``base_loads`` and ``fixed_dofs``.
+       with scaled reference loads and the lowered model's ``fixed_dofs``.
     3. Wrap the result in a :class:`BucklingVerdict`.
 
     Parameters
@@ -203,9 +223,12 @@ def verify_buckling(
 
     # ---- Step 2: compute buckling load factor ------------------------------
     try:
+        if moment_springs is None:
+            moment_springs = getattr(model, "pivot_moment_springs", ())
+        loads, reference_note = _reference_loads(comp, lowered, moment_springs)
         result: BucklingResult = compute_buckling_load_factor(
             model,
-            loads=lowered.base_loads if lowered.base_loads else None,
+            loads=loads,
             fixed_dofs=lowered.fixed_dofs,
             moment_springs=moment_springs,
         )
@@ -217,6 +240,7 @@ def verify_buckling(
             stable=False,
             safe_under_declared_load=False,
             n_nodes=n_nodes,
+            status="solver_failed",
             notes=(
                 f"compute_buckling_load_factor failed: {exc}.",
             ),
@@ -225,30 +249,27 @@ def verify_buckling(
     # ---- Step 3: derive verdict fields ------------------------------------
     lf = result.load_factor
     has_buckling_root = lf is not None and math.isfinite(lf) and lf > 0.0
-    stable = lf is None  # tension-dominated; no positive eigenvalue
+    stable = result.status == "tension_dominated"
     # Safe at the operating point iff it does NOT buckle at or below the declared
     # load: stable (no root) OR the critical factor is >= 1.
     safe_under_declared_load = stable or (lf is not None and lf >= 1.0)
 
-    # buckling_load_n = λ × |declared input load|
-    buckling_load_n: float | None = None
-    if has_buckling_root and lf is not None:
-        mag = _input_load_magnitude(lowered.base_loads)
-        if mag > 0.0:
-            buckling_load_n = lf * mag
+    force = math.hypot(*(v for fx, fy, _ in loads.values() for v in (fx, fy)))
+    moment = math.hypot(*(m for _, _, m in loads.values()))
+    buckling_load_n = lf * force if lf is not None and force else None
+    buckling_moment = lf * moment if lf is not None and moment else None
 
     # Collect notes: solver note + fidelity non-claims summary.
     fidelity_note = (
         "NON-CLAIMS: (a) λ is BEAM/co-rotational fidelity — verify_realized "
         "cannot see buckling (no geometric stiffness in plane-stress FEA). "
         "(b) This is the linearized bifurcation threshold, NOT a snap-through "
-        "trace — full bistability needs arc-length continuation (absent). "
+        "trace — full bistability needs arc-length continuation. "
         "(c) Safety margin interpretation: declared load can be scaled λ× "
         "before buckling threshold. (d) No pre-curved-beam primitive in the "
-        "builder catalog. (e) Builder compression-sign gap: Anchor.force_n "
-        "lowers as positive-direction only."
+        "builder catalog. (e) Translational stroke assumes positive input direction."
     )
-    notes_out = (result.notes, fidelity_note)
+    notes_out = (result.notes, reference_note, fidelity_note)
 
     return BucklingVerdict(
         load_factor=lf,
@@ -258,4 +279,8 @@ def verify_buckling(
         safe_under_declared_load=safe_under_declared_load,
         n_nodes=n_nodes,
         notes=notes_out,
+        status=result.status,
+        reference_force_n=force,
+        reference_moment_n_mm=moment,
+        buckling_moment_n_mm=buckling_moment,
     )

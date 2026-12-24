@@ -333,6 +333,7 @@ def test_to_dict_round_trip() -> None:
         "output_dof",
         "n_elements",
         "x_ref_mm",
+        "unavailable_reason",
     }
     assert set(d2.keys()) == expected_keys, (
         f"Key mismatch: got {set(d2.keys())} expected {expected_keys}"
@@ -363,3 +364,30 @@ def test_zero_gradient_gives_zero_gradient_drift() -> None:
 
     assert r.output_drift_grad_mm == pytest.approx(0.0, abs=1e-30)
     assert r.parasitic_drift_grad_mm == pytest.approx(0.0, abs=1e-30)
+
+
+def test_thermal_stock_and_missing_output():
+    from dataclasses import replace
+    from flexure_designer_gen3.builder.materials import with_material
+
+    comp = _single_blade_cantilever()
+    for name, alpha in [("petg", 65e-6), ("Al6061T6", 23.6e-6), ("spring_steel", 12e-6)]:
+        stock = with_material(comp, name)
+        assert thermal_drift_report(stock).alpha_per_k == alpha
+        assert thermal_drift_report(stock, alpha_per_k=0).alpha_per_k == 0
+    missing = replace(comp, anchors=tuple(a for a in comp.anchors if a.role != "output"))
+    assert thermal_drift_report(missing).output_drift_grad_mm is None
+    assert thermal_drift_report(with_material(comp, "PEEK")).alpha_per_k is None
+
+
+def test_unresolved_output_and_ill_conditioned_system(monkeypatch):
+    from dataclasses import replace
+
+    comp = _single_blade_cantilever()
+    detached = replace(comp, anchors=tuple(
+        replace(a, x_mm=10000) if a.role == "output" else a for a in comp.anchors))
+    assert thermal_drift_report(detached).output_drift_uniform_mm_per_k is None
+    monkeypatch.setattr("numpy.linalg.cond", lambda matrix: float("inf"))
+    report = thermal_drift_report(comp)
+    assert report.output_drift_uniform_mm_per_k is None
+    assert "condition" in report.unavailable_reason

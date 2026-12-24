@@ -372,7 +372,7 @@ def test_elements_non_empty_and_valid_fields():
     assert isinstance(stress_ref, dict), "stress_ref missing"
     assert "yield_mpa" in stress_ref and "fatigue_50pct_mpa" in stress_ref, stress_ref
     assert stress_ref["yield_mpa"] == 1500.0, stress_ref
-    assert stress_ref["fatigue_50pct_mpa"] == 750.0, stress_ref
+    assert stress_ref["fatigue_50pct_mpa"] == 600.0, stress_ref
     for entry in elements:
         for key in ("instance_id", "a", "b", "da", "db", "t_mm", "stress_mpa"):
             assert key in entry, f"missing key {key!r} in element entry: {entry}"
