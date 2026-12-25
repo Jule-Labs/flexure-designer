@@ -74,9 +74,16 @@ def _max_bending_stress_mpa(comp: Composition, rated_stroke_mm: float) -> float 
 
 
 def _eval_sample(comp: Composition, process: str, rated_stroke_mm: float,
-                 require_gate: bool, limits=None) -> dict[str, Any]:
+                 require_gate: bool, limits=None, *, nominal: bool = False) -> dict[str, Any]:
     """Fast linear metrics + gate for one (perturbed) composition. Fail-closed: any
     lowering/solve exception → ok=False (a sample that can't be evaluated is not a pass)."""
+    # Nominal stock already has its own diagnostic in tolerance_analysis.
+    # A shared thickness draw can move a valid design outside its source range.
+    if not nominal:
+        from flexure_designer_gen3.builder.plywood import stock_problems
+
+        if stock_problems(comp):
+            return {"ok": False, "failure": "stock"}
     try:
         pr = precision_report(comp)
     except Exception:  # noqa: BLE001 — fail-closed per sample
@@ -197,7 +204,7 @@ def tolerance_analysis(
         return out
     in_anchor = next((a for a in comp.anchors if a.role == "input"), None)
     rated = float(getattr(in_anchor, "max_stroke_mm", 0.0)) or 1.0
-    nom = _eval_sample(comp, process, rated, require_gate, limits)
+    nom = _eval_sample(comp, process, rated, require_gate, limits, nominal=True)
     if not nom.get("ok"):
         out["note"] = "nominal linear solve failed — cannot assess tolerance"
         return out
@@ -261,9 +268,9 @@ def tolerance_analysis(
         thin = [t for t in (min_thickness, s.get("min_thickness")) if t is not None and t != float("inf")]
         s["min_thickness"] = min(thin, default=None)
         if not s.get("ok"):
-            # a sample whose perturbed geometry can't even be evaluated is scrap — it counts
-            # as a FAILURE in the yield denominator (reviewer High), surfaced as "solve".
-            fail_breakdown["solve"] = fail_breakdown.get("solve", 0) + 1
+            # Keep unevaluable draws in the denominator, separated by cause.
+            reason = s.get("failure", "solve")
+            fail_breakdown[reason] = fail_breakdown.get(reason, 0) + 1
             continue
         metrics["ratio"].append(s["ratio"]); metrics["parasitic"].append(s["parasitic"])
         metrics["stress_mpa"].append(s.get("stress_mpa"))
@@ -279,6 +286,7 @@ def tolerance_analysis(
     n_solved = len(metrics["ratio"])
     out["n_samples"] = n_samples           # ALL requested samples = the yield denominator
     out["n_solved"] = n_solved             # how many produced a usable metric set
+    out["fail_breakdown"] = fail_breakdown
     if n_solved == 0:
         out["note"] = "no samples solved — cannot assess tolerance"
         return out
@@ -287,7 +295,6 @@ def tolerance_analysis(
     # from the denominator (reviewer High — excluding them inflated the yield).
     out["yield_frac"] = n_pass / n_samples
     out["distributions"] = {k: _dist(v) for k, v in metrics.items()}
-    out["fail_breakdown"] = fail_breakdown
 
     # sensitivity: |Pearson corr| of each driver vs each metric (the asymmetry driver,
     # std_d_thickness, is the one that surfaces parasitic). Ranked, top entries kept.
