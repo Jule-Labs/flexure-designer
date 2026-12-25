@@ -54,6 +54,24 @@ rx = Fy/Ktilt and ry = −Fx/Ktilt. Load-point travel is centre travel
 plus rx y − ry x. The shear fraction reports the share of centre travel
 due to shear, about 3.09% here.
 
+## Outer clamp reactions
+
+Add `"clamp_index": 0` to the example JSON object to inspect one support.
+Index zero lies on +X. Indices increase counterclockwise as viewed from +Z.
+Omit the index to keep the original response.
+
+The example returns a `clamp_reaction` at (40, 0) mm with a Z force of
+−0.30262 N, an X moment of +0.01434 N·mm and a Y moment of −4.37644 N·mm.
+These are the loads the clamp applies to the spring, measured about the
+clamp itself in global axes. Reverse their signs for loads on the fixture.
+
+For a leg with radial and tangential hub rotations α and β, its reaction
+is Fz = −k [centre travel − (r + L/2) β]. The radial moment is −GJα/L
+and the tangential moment is Fz L/2 − EIβ/L. To check balance about the
+hub centre, add y Fz to each X moment and subtract x Fz from each Y moment
+using the returned clamp coordinates. Tests sum these reactions with the
+external load and compare each support with the assembled frame.
+
 ## Checks and limits
 
 Run `uv run pytest -q tests/flexure_designer_gen3/builder/test_radial_*.py`.
