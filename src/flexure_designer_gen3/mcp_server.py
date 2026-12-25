@@ -653,7 +653,8 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             "freeform_add_module, freeform_update_module, freeform_remove_module, "
             "freeform_connect and freeform_disconnect edit it, and validate_freeform with "
             "its design_id checks it. Any geometry edit makes an earlier validation "
-            "historical. Use freeform_force_curve with the design id and revision for a "
+            "historical. Use freeform_force_curve or freeform_bistable_states with the "
+            "design id and revision for a "
             "read-only beam trace. A trace does not validate the design. "
             "Report the validation tier and the caveat with "
             "every result, and read model_limits before recommending a design. " + CAVEAT
@@ -719,6 +720,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                     "freeform_new",
                     "freeform_get",
                     "freeform_force_curve",
+                    "freeform_bistable_states",
                     "freeform_add_module",
                     "freeform_update_module",
                     "freeform_remove_module",
@@ -1219,6 +1221,39 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             design_id=design_id,
             revision=revision,
             trace=trace,
+        )
+
+    @server.tool(
+        title="Check Freeform toggle equilibria",
+        annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    )
+    async def freeform_bistable_states(
+        design_id: DesignIdArg,
+        revision: Annotated[
+            int, Field(strict=True, ge=1, description="Revision from freeform_get.")
+        ],
+        max_arc_steps: Annotated[int, Field(strict=True, ge=20, le=2000)] = 240,
+    ) -> dict[str, Any]:
+        """Trace a saved toggle along one equilibrium path. Returns shapes in mm and a
+        force curve in mm and N. Read states.metrics.bistable_result, second_state_stability
+        and states.note. A snapped shape alone does not establish stability. A finite trace
+        can miss other equilibria. Does not edit, validate or authorize export."""
+        design = designs.get(design_id, revision)
+        path = f"/api/builder/bistable_states?max_arc_steps={max_arc_steps}"
+        states = (await local.post(path, design["composition"])).json()
+        verdict = states["metrics"]["bistable_result"]
+        labels = {
+            "bistable": "Locally stable second equilibrium",
+            "not_found_within_limits": "No stable second equilibrium found within trace limits",
+        }
+        return _envelope(
+            "Beam estimate",
+            "info" if verdict in labels else "incomplete",
+            labels.get(verdict, "Unresolved toggle stability"),
+            states["note"] if verdict != "bistable" else "Local in-plane beam stability only.",
+            design_id=design_id,
+            revision=revision,
+            states=states,
         )
 
     @server.tool(title="Add a Freeform module")

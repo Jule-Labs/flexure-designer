@@ -39,6 +39,7 @@ TOOLS = {
     "freeform_new",
     "freeform_get",
     "freeform_force_curve",
+    "freeform_bistable_states",
     "freeform_add_module",
     "freeform_update_module",
     "freeform_remove_module",
@@ -107,6 +108,8 @@ def test_tools_and_resources_are_listed():
     assert {t.name for t in tools} == TOOLS
     curve = next(t for t in tools if t.name == "freeform_force_curve")
     assert curve.annotations.read_only_hint is True
+    states = next(t for t in tools if t.name == "freeform_bistable_states")
+    assert states.annotations.read_only_hint is True
     assert all(t.description for t in tools)
     assert {str(r.uri) for r in resources} == {
         "flexure://docs/guide",
@@ -490,6 +493,62 @@ def test_stdio_process_answers_json_rpc():
     assert found["caveat"] == mcp_server.CAVEAT and found["candidates"]
 
 
+def test_freeform_bistable_states_matches_route_and_preserves_validation():
+    from fastapi.testclient import TestClient
+
+    from flexure_designer_gen3.server import app
+
+    async def script(client):
+        families = _ok(await client.call_tool("list_families", {}))
+        assert "freeform_bistable_states" in families["freeform"]["tools"]
+        seed = _ok(await client.call_tool("freeform_new", {"example_id": "parallel_guide"}))
+        design = {"design_id": seed["design_id"]}
+        _ok(await client.call_tool("validate_freeform", design))
+        before = _ok(await client.call_tool("freeform_get", design))
+        args = {**design, "revision": before["revision"], "max_arc_steps": 20}
+        result = _ok(await client.call_tool("freeform_bistable_states", args))
+        assert _ok(await client.call_tool("freeform_get", design)) == before
+        return before, result
+
+    before, result = session(script)
+    assert before["builder_validation"]["verified"]
+    assert result["design_id"] == before["design_id"]
+    assert result["revision"] == before["revision"]
+    expected = TestClient(app).post(
+        "/api/builder/bistable_states?max_arc_steps=20", json=before["composition"]
+    ).json()
+    assert expected["metrics"]["solver_steps"] == 20
+    assert result["states"] == expected
+    assert result["validation"]["status"] == "info"
+
+
+def test_freeform_bistable_states_reports_unresolved_without_input():
+    async def script(client):
+        seed = _ok(await client.call_tool("freeform_new", {"width_mm": 80, "height_mm": 60}))
+        args = {"design_id": seed["design_id"], "revision": seed["revision"]}
+        return _ok(await client.call_tool("freeform_bistable_states", args))
+
+    result = session(script)
+    assert result["validation"]["status"] == "incomplete"
+    assert result["states"]["metrics"]["bistable_result"] == "unresolved"
+    assert result["states"]["snapped"] is None
+    assert result["states"]["note"]
+
+
+def test_freeform_bistable_states_rejects_stale_revision_and_invalid_budgets():
+    async def script(client):
+        seed = _ok(await client.call_tool("freeform_new", {"example_id": "parallel_guide"}))
+        args = {"design_id": seed["design_id"], "revision": seed["revision"]}
+        tool = "freeform_bistable_states"
+        for budget in (19, 2001, "20", 20.5):
+            _error(await client.call_tool(tool, {**args, "max_arc_steps": budget}))
+        edit = {**args, "instance_id": "left_blade", "parameters": {"thickness_mm": 0.45}}
+        _ok(await client.call_tool("freeform_update_module", edit))
+        assert "revision" in _error(await client.call_tool(tool, args))
+
+    session(script)
+
+
 def test_freeform_force_curve_matches_route_and_preserves_validation():
     from fastapi.testclient import TestClient
 
@@ -580,3 +639,32 @@ def test_force_curve_keeps_partial_samples_without_claiming_completion(monkeypat
     result = session(script)
     assert result["validation"]["status"] == "incomplete"
     assert result["trace"] == stopped(None)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("guided,expected", [
+    (False, "not_found_within_limits"), (True, "bistable"),
+])
+def test_freeform_snapped_shape_alone_does_not_establish_stability(guided, expected):
+    from dataclasses import replace
+
+    from flexure_designer_gen3.builder.bistable_toggle import build_bistable_toggle
+    from flexure_designer_gen3.builder.composition import Anchor, composition_to_dict
+
+    toggle = build_bistable_toggle()
+    if guided:
+        drive = next(a for a in toggle.anchors if a.role == "input")
+        pin = Anchor("apex_rotation", "mount", drive.x_mm, drive.y_mm, pin_dofs=("rz",))
+        toggle = replace(toggle, anchors=(*toggle.anchors, pin))
+
+    async def script(client):
+        body = {"composition": composition_to_dict(toggle)}
+        seed = _ok(await client.call_tool("freeform_new", body))
+        args = {"design_id": seed["design_id"], "revision": seed["revision"]}
+        return _ok(await client.call_tool("freeform_bistable_states", args))
+
+    result = session(script)
+    assert result["states"]["has_snap"]
+    assert result["states"]["metrics"]["bistable_result"] == expected
+    assert result["validation"]["status"] == "info"
+    assert result["validation"]["label"].startswith("Locally stable") == guided
