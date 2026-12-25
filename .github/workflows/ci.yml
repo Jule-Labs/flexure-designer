@@ -35,7 +35,7 @@ jobs:
       - run: uv run --locked pytest --collect-only -q
       - name: Compare Ruff and strict mypy with the reviewed baseline
         if: runner.os == 'Linux'
-        run: uv run --locked python scripts/check_quality.py
+        run: uv run --locked --extra dev --extra proposer python scripts/check_quality.py
       - name: Check examples, mechanics and local API
         run: |
           uv run --locked pytest -q -m 'not slow' \
