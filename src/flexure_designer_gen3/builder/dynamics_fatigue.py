@@ -42,6 +42,7 @@ from flexure_designer_gen3.builder.materials import (
 from flexure_designer_gen3.builder.plywood import (
     material_reports,
     plywood_materials,
+    stock_problems,
 )
 from flexure_designer_gen3.modal import first_mode_hz
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
@@ -58,6 +59,9 @@ def _resolve_fatigue_material(comp: Composition) -> tuple[str, float | None, flo
         return "unknown", None, None
     label = names[0] if len(names) == 1 else "mixed"
     mats = [material_props(name) for name in names]
+    # A plywood limit outside its specified stock cannot bound the global peak, even in a mix.
+    if stock_problems(comp):
+        return label, None, None
     strengths = [m.yield_mpa for m in mats if m.yield_mpa is not None]
     endurance = [m.fatigue_50pct_mpa for m in mats if m.fatigue_50pct_mpa is not None]
     return (
