@@ -393,6 +393,7 @@ claude mcp add flexure -- uv run --directory "$PWD" --extra mcp flexure-designer
 | `freeform_new(example_id \| composition \| width_mm, height_mm)` | Starts an editable Freeform design and returns its `design_id` |
 | `freeform_get(design_id)` | The composition, port positions, joins and validation state |
 | `freeform_force_curve(design_id, revision)` | Force in N and travel in mm from `/api/builder/force_curve`, with optional target scoring |
+| `freeform_bistable_states(design_id, revision)` | Toggle equilibria, force trace and local stability from `/api/builder/bistable_states` |
 | `freeform_add_module`, `freeform_update_module`, `freeform_remove_module` | Place a catalog module with its defaults; move, rotate or change its parameters; remove it with its connection records |
 | `freeform_connect`, `freeform_disconnect` | Move one module so that a port meets another port or an anchor exactly; add or remove a connection record |
 | `validate_freeform(composition \| design_id, process)` | `/api/builder/validate`, `/precision` and `/buckling`, as the builder's **Validate** |
@@ -425,6 +426,16 @@ Omit `stroke_mm` for the declared stroke. The step setting `n_points` ranges fro
 Read `trace.points` in order. Force and input travel follow the drive direction. Output travel follows the indicated model axis. Check `trace.ok`, `reached_stroke`, `ended`, `step_check` and `notes` before using the samples. A stopped trace can contain useful points. If tracing fails, read `trace.reason`. A force zero alone does not establish stability.
 
 A stale revision is refused. Read the design again with `freeform_get` before tracing the edited geometry. Tracing leaves validation unchanged and gives no export approval.
+
+### Check a toggle through MCP
+
+Pass the Freeform toggle composition to `freeform_new` as `composition`. Use the returned `design_id` and `revision` with `freeform_bistable_states`. The tool reads that revision without changing its validation or authorizing export.
+
+Read `states.metrics.bistable_result` and `states.note` before using the shapes. The [unguided toggle](#inspect-an-unguided-toggle) can return `states.has_snap=true` with `second_state_stability` equal to `unstable`. The shape shows where force returns to zero. Only `bistable` indicates a locally stable second position in this beam model.
+
+The trace always drives the input toward −Y regardless of its declared axis. Rotate a toggle that snaps another way before tracing. More steps cannot reverse the load. Check `states.metrics.max_path_stress_mpa` against `path_stress_limit_mpa`. A locally stable second position can require more stress than the material limit along the way.
+
+If the direction is correct, the result is `not_found_within_limits` and `states.metrics.trace_end` is `step_budget`, try increasing `max_arc_steps` from 240 to 600 (allowed range 20–2000). A longer trace still follows one path. For `unresolved`, report the diagnostic and leave stability undecided.
 
 ### Ask an assistant to propose a guide
 
