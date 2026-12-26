@@ -20,14 +20,19 @@ def radial_response(
     force_n: float,
     x_mm: float = 0.0,
     y_mm: float = 0.0,
+    clamp_index: int | None = None,
 ) -> dict:
     """Apply a signed Z force to a rigid hub on equally spaced, outer-clamped legs.
 
     The free span starts at the hub attachment radius. Width lies in the
     sheet and depth runs along Z. Offsets are measured from the hub centre.
+    Request one clamp reaction by zero-based index, counterclockwise from +X.
+    Forces and moments act on the spring at the outer clamp in global axes.
     """
     if type(legs) is not int or legs < 3:
         raise ValueError("Use at least three equally spaced legs.")
+    if clamp_index is not None and (type(clamp_index) is not int or not 0 <= clamp_index < legs):
+        raise ValueError("clamp_index must be an integer from zero through legs minus one.")
     dimensions = (length_mm, hub_radius_mm, width_mm, depth_mm, E_mpa)
     if any(
         type(v) not in (int, float) or not math.isfinite(v)
@@ -62,7 +67,7 @@ def radial_response(
     load = center + rx * y_mm - ry * x_mm
     if not all(math.isfinite(v) for v in (k_z, k_tilt, center, rx, ry, load)):
         raise ValueError("Nonfinite spring response. Check the dimensions and load.")
-    return {
+    response: dict[str, object] = {
         "model": "linear-radial-beam",
         "legs": legs,
         "length_mm": length_mm,
@@ -82,6 +87,28 @@ def radial_response(
         "load_z_mm": load,
         "center_shear_fraction": shearing / (bending + shearing),
     }
+
+    if clamp_index is not None:
+        angle = math.tau * clamp_index / legs
+        c, s = math.cos(angle), math.sin(angle)
+        radial = rx * c + ry * s
+        tangent = -rx * s + ry * c
+        # The hub end translates by center - r*tangent. Its rotation
+        # contributes another half-span to the shear displacement.
+        fz = -k_leg * (center - lever * tangent)
+        mr = -twist * radial
+        mt = length_mm / 2 * fz - ei / length_mm * tangent
+        reaction = {
+            "x_mm": (hub_radius_mm + length_mm) * c,
+            "y_mm": (hub_radius_mm + length_mm) * s,
+            "fz_n": fz,
+            "mx_nmm": mr * c - mt * s,
+            "my_nmm": mr * s + mt * c,
+        }
+        if not all(math.isfinite(value) for value in reaction.values()):
+            raise ValueError("Nonfinite clamp reaction. Check the dimensions and load.")
+        response["clamp_reaction"] = {"index": clamp_index, **reaction}
+    return response
 
 
 def main():
