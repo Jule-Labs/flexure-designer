@@ -26,6 +26,8 @@ Open `flexure-auto-plate.dxf` in your CAD or CAM program and check three things.
 
 The outline is nominal. It shows the part you want, not the path of the tool.
 
+For a DXF paired with stock thickness, mounting coordinates and a revision check, follow the [verified guide handoff](../guide-handoff.md).
+
 ## 3. Cut a coupon first
 
 The app assumes that a laser can hold a 0.6 mm web. That is an assumption for screening, not a fact about your machine. Test it before you cut the part.
@@ -34,6 +36,8 @@ The [width coupon](../../examples/guide-6061-width-coupon.svg) is a 60 × 30 mm 
 
 ![The width coupon, enlarged, with its three webs](../images/quickstart/part-coupon.png)
 
+Save a copy of the [blank measurement CSV](../../examples/guide-6061-width-coupon.csv) as `measurements.csv`. The top, middle and bottom rows match the drawing. Check the stock and process fields against your actual setup.
+
 1. Cut it from the same sheet, on the same machine and with the same settings as the part.
 2. Check the overall size, to catch a scaling error.
 3. Measure each web at three places. Write down the resolution of your instrument.
@@ -41,7 +45,40 @@ The [width coupon](../../examples/guide-6061-width-coupon.svg) is a 60 × 30 mm 
 
 Now you know two numbers: the thinnest web that survives, and the **width error**, which is the measured width minus the drawn width. The coupon does not test fatigue life.
 
+### Compare leaf and notch widths on one plate
+
+To test your own widths, run this command from the repository root. Choose a new output directory for each run so you keep previous measurements.
+
+```sh
+uv run flexure-designer width-coupon --process laser --thickness 3 \
+  --widths 0.3 0.4 0.5 0.6 0.8 1.0 --out coupon-run-01
+```
+
+Open `coupon-run-01/coupon.svg` and check that it imports at **156 × 45 mm** for this example. Each column has an 18 mm straight leaf web above a pair of opposed 3 mm radius notches. The label gives the minimum nominal width in mm. Repeat a width in the list to include another specimen.
+
+For CAD import, add `--dxf` to the command to also write `coupon.dxf`. Import the DXF at 1:1 in millimetres. Check the same 156 × 45 mm outline and the 0.3 mm gap between the first pair of facing semicircles. The `CUT` layer uses closed lightweight polylines with circular arc segments. The `ENGRAVE` layer uses editable text. If your importer flattens the arcs or drops text, check the throat dimensions and specimen IDs against the SVG and CSV. Use one drawing per job to avoid duplicate contours.
+
+- Assign black outlines in the `cut` group to cutting. Blue text in `engrave` is for marking only. Convert the text to paths if your importer requires it, or omit it and use the column order in the CSV. Check the operation preview before machining.
+- Choose `laser`, `waterjet` or `wire_edm`. Process and sheet thickness in mm are recorded for traceability. The drawing is nominal, with no kerf adjustment, lead-ins or start holes. Review those in CAM for your setup.
+- Fill in `measurements.csv` using the engraved IDs. Record the material, machine settings, instrument resolution, survival and any damage or warping. Take three readings along each leaf (L). For a notch (N), repeat the measurement at the narrowest throat three times. If a web is missing, record failed survival and leave the widths blank.
+
+Compare each profile separately. A surviving specimen alone cannot establish a reliable process minimum. The command leaves the application's process limits unchanged.
+
+### Match the measurement sheet to the drawing
+
+Before interpreting the readings, check that the CSV still describes the original coupon.
+
+```sh
+uv run flexure-designer check-width-coupon coupon-run-01/coupon.svg coupon-run-01/measurements.csv
+```
+
+The example should match 12 specimens. The command checks each engraved ID, profile, nominal width, process and sheet thickness. Sorting rows, reordering columns and adding readings or notes are fine. Keep rows for specimens that did not survive. If a row is missing or mismatched, check the engraved ID and the original export before changing your records.
+
+Use the original SVG from the same exporter version. The command reconstructs the nominal drawing and rejects edits, including CAD reformatting. It reads both files without changing them. Matching confirms the nominal layout only. Identical layouts from different runs are indistinguishable. The check cannot confirm how a part was cut, validate readings or set a process minimum.
+
 ## 4. Kerf and width error
+
+When the laser manufacturability check flags a thin web between cuts, the message gives the two closest points as (x, y) in plate coordinates in mm. The red box in the SVG overlay marks that spot on the plate. If several webs tie, the check shows one. It compares separate cut loops, including the outer edge, and can miss a narrow neck formed by a single loop. These widths are nominal, before kerf compensation.
 
 **Kerf** is the width of material the cutter removes. If the tool runs along the middle of the line, it takes half a kerf from each side. A web between two cuts then ends up one kerf too thin. With a 0.25 mm kerf, the value Moving stage starts with, a 0.6 mm web would be 0.35 mm.
 
@@ -103,3 +140,30 @@ The workshop ZIP of the indexer has a drawing with the thin leaves, the clamped 
 Measure the blades at both ends and in the middle, then measure travel and force. Compare them with the simulation report. The [3 mm guide study](../experiments/2026-12-17-guide-stock.md#collecting-evidence) lists what to record and has a CSV header for it. No measured part has confirmed this design yet, so your first part is a test.
 
 See [What a passing design means](../validation.md) for what the checks cover.
+
+## Review coupon readings
+
+Use one UTF-8 CSV per coupon. Keep the header and give each specimen a unique ID.
+Record stock thickness, material, process (`laser`, `waterjet` or `wire_edm`),
+machine settings in `setup` and instrument resolution in mm. Keep rows for missing webs.
+
+- Enter `yes` in `survived` for an intact web. Record three widths in mm along a
+  `leaf` or three readings at the narrowest throat of a `notch`.
+- Enter `no` for a failed web and leave the widths empty. Leave survival blank
+  until inspected. Record damage or warping even when the web survives.
+- Run the review from the directory containing your copy.
+
+```sh
+uv run flexure-designer review-widths measurements.csv
+uv run flexure-designer review-widths measurements.csv --json
+```
+
+The report separates processes, materials, stock thicknesses, setups, profiles and
+nominal widths. For each survivor with three readings it shows the range and the
+mean measured width minus the nominal width. A negative error means an undersized
+web. Damage remains visible alongside the numbers. JSON retains each reading,
+including blanks as `null`. A question mark in the text report means the material
+or setup is missing.
+
+Review failures, damage, instrument resolution and repeatability before choosing
+a minimum web. The command leaves the CSV and application settings unchanged.

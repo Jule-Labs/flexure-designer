@@ -29,7 +29,7 @@ class GuideSearch(Record):
     budget: int = Field(default=8, ge=2, le=24)
     paired: bool = False
     min_web: float = Field(ge=0.05, le=2)
-    process: Literal["wire_edm", "laser"]
+    process: Literal["wire_edm", "laser", "fdm"]
 
 
 def build(selection, family):

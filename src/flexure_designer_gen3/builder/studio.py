@@ -37,7 +37,7 @@ from flexure_designer_gen3.builder.point_layout import (
 from flexure_designer_gen3.builder.stiffness_map import stiffness_map
 from flexure_designer_gen3.design_agent.bounded import bounded_evaluate
 
-PROCESS_NAMES = {"wire_edm": "Wire EDM", "laser": "Laser cutting"}
+PROCESS_NAMES = {"wire_edm": "Wire EDM", "laser": "Laser cutting", "fdm": "FDM"}
 
 
 class Record(BaseModel):
@@ -51,10 +51,10 @@ class Hole(Record):
 
 
 class Targets(Record):
-    material_id: Literal["spring_steel", "Al6061T6", "ss304_annealed", "sae1008_hr"] = (
-        "spring_steel"
-    )
-    process: Literal["wire_edm", "laser"] = "wire_edm"
+    material_id: Literal[
+        "spring_steel", "Al6061T6", "ss304_annealed", "sae1008_hr", "pla", "petg"
+    ] = "spring_steel"
+    process: Literal["wire_edm", "laser", "fdm"] = "wire_edm"
     stock_depth_mm: float | None = Field(default=None, ge=1, le=15, strict=True)
     # A reducer's coupler width. None lets the search choose it (issue #6).
     coupler_mm: float | None = Field(default=None, ge=0.2, le=2, strict=True)
@@ -211,6 +211,8 @@ class Selection(Size):
             return self.coupler
         if self.spec.coupler_mm is not None:
             return self.spec.coupler_mm
+        if self.spec.process == "fdm":
+            return max(self.thickness, _PROCESS_FLOOR_MM["fdm"])
         return default_coupler_mm(self.thickness, self.spec.process == "laser")
 
     def build(self):
@@ -441,9 +443,16 @@ def _status(checks, verified):
     return "pass" if verified else "candidate"
 
 
+def _web_below_floor(web, process):
+    return web is not None and web < _PROCESS_FLOOR_MM[process] - 1e-8
+
+
 def _measure(selection):
+    return _measure_composition(selection, selection.build())
+
+
+def _measure_composition(selection, c):
     s = selection.spec
-    c = selection.build()
     plate, report = refine_slot_plate(c, process=s.process)
     if plate.geom_type != "Polygon" or not plate.is_valid or plate.is_empty:
         raise ValueError("Layout did not produce a connected plate.")
@@ -474,6 +483,13 @@ def _measure(selection):
         notes.append(a.coupled_failure_reason or "Input stroke could not be reached.")
     if k["z"] and k[s.axis] and k["z"] < k[s.axis]:
         notes.append("The beam model predicts a softer output in Z than along travel.")
+    if MATERIALS[s.material_id].is_print:
+        notes.append(
+            "Nominal isotropic 100% infill. Print orientation, creep, stress relaxation "
+            "and fatigue life are outside this model."
+        )
+    if MATERIALS[s.material_id].is_print != (s.process == "fdm"):
+        notes.append("Check stock and process compatibility before fabrication.")
     note = fatigue_note(s.material_id)
     if note:
         notes.append(note)
@@ -482,7 +498,7 @@ def _measure(selection):
     # The stock left between distinct cut loops can be narrower than a nominal
     # blade at its root. Include the frame and mounting holes in this check.
     web = minimum_web_between_loops(plate)
-    if web is not None and web < floor - 1e-8:
+    if _web_below_floor(web, s.process):
         notes.append(f"Web between cuts is {web:.4g} mm, below the {floor:g} mm {process} floor.")
         checks.append(_check("web", "Web between cuts", web, ">=", floor, "mm", process))
     coupler = selection.coupler_width
@@ -811,11 +827,17 @@ def _full_checks(s, candidate, card):
 
 @compliant_body_model()
 def verify(selection: Selection):
-    candidate, plate = _measure(selection)
+    return _verify_composition(selection, selection.build())
+
+
+@compliant_body_model()
+def _verify_composition(selection, comp):
+    """Use one geometry for the beam, slot plate and independent full checks."""
+    candidate, plate = _measure_composition(selection, comp)
     # Running Gmsh in the main thread of an isolated child also keeps the
     # local web server responsive during the two mesh refinements.
     card = bounded_evaluate(
-        selection.build(),
+        comp,
         selection.spec.requirements(),
         target=__name__ + ":evaluate_studio",
         timeout_s=240.0,

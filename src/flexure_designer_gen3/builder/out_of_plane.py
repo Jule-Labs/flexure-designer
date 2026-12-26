@@ -33,11 +33,9 @@ All formulas assume a single straight beam with rectangular cross-section
     Thin-sheet configurations (h ≈ t) may have ratios near 1 → vulnerable.
 
 (3) Torsional stiffness about the blade long axis (x)
-    Thin-rectangle approximation (valid when max(t,h)/min(t,h) >= ~3):
-        J ≈ (1/3) * max(t, h) * min(t, h)^3
-    For arbitrary aspect ratios the same formula is a conservative under-
-    estimate (exact series converges to this leading term from above), so it
-    remains safe to use as a proxy at all ratios.
+    The thin-strip limit overestimates J for finite aspect ratios.
+    The implementation uses the Saint-Venant rectangular-section series,
+    which applies at arbitrary aspect ratios.
         G = E / (2 * (1 + nu)),  nu = 0.3
         k_tor = G * J / L   [N·mm/rad]
 
@@ -88,6 +86,65 @@ _MATERIAL_E: dict[str, float] = {
 _DEFAULT_E_MPA = 200_000.0  # spring_steel fallback
 
 _TIER = "closed-form-proxy"
+
+
+def rectangular_torsion_constant(width_mm: float, depth_mm: float) -> float:
+    """Return the rectangular Saint-Venant torsion constant in mm^4.
+
+    Use 64 odd terms of the free-warping series. See the #30 study for
+    an independent finite-difference check and the truncation bound.
+    """
+    width = float(width_mm)
+    depth = float(depth_mm)
+    if not math.isfinite(width) or width <= 0:
+        raise ValueError(f"width_mm must be positive and finite; got {width}")
+    if not math.isfinite(depth) or depth <= 0:
+        raise ValueError(f"depth_mm must be positive and finite; got {depth}")
+
+    long_side = max(width, depth)
+    short_side = min(width, depth)
+    series = sum(
+        math.tanh(n * math.pi * long_side / (2.0 * short_side)) / n**5
+        for n in range(1, 128, 2)
+    )
+    return (long_side * short_side**3 / 3.0) * (
+        1.0 - 192.0 / math.pi**5 * short_side / long_side * series
+    )
+
+
+def torsion_bar_hinge(
+    *,
+    length_mm: float,
+    width_mm: float,
+    depth_mm: float,
+    shear_modulus_mpa: float,
+    torque_nmm: float,
+) -> dict[str, float | str]:
+    """Two identical collinear bars with fixed outer ends and a rigid central stage.
+
+    Length is the free span of ONE bar. The signed couple acts on the stage
+    about the bar axis. Assumes small rotations, uniform isotropic bars and
+    free warping away from the attachments. No bending or end corrections.
+    """
+    for name, value in (("length_mm", length_mm), ("shear_modulus_mpa", shear_modulus_mpa)):
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be positive and finite")
+    if not math.isfinite(torque_nmm):
+        raise ValueError("torque_nmm must be finite")
+    section = rectangular_torsion_constant(width_mm, depth_mm)
+    stiffness = 2 * shear_modulus_mpa * section / length_mm
+    return {
+        "tier": _TIER,
+        "length_mm": length_mm,
+        "width_mm": width_mm,
+        "depth_mm": depth_mm,
+        "shear_modulus_mpa": shear_modulus_mpa,
+        "torque_nmm": torque_nmm,
+        "bar_j_mm4": section,
+        "hinge_stiffness_nmm_per_rad": stiffness,
+        "stage_rotation_rad": torque_nmm / stiffness,
+        "reaction_per_mount_nmm": -torque_nmm / 2,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -147,12 +204,8 @@ def blade_out_of_plane_report(params: dict[str, Any]) -> dict[str, float | str]:
     ratio = k_op / k_ip  # == (h/t)^2 for same L, E
 
     # (3) Torsional stiffness
-    # Thin-rectangle St. Venant torsion constant (leading-term approximation):
-    #   J ≈ (1/3) * b * a^3  where b = max(t,h), a = min(t,h)
-    # Conservative (under-estimates J, hence under-estimates k_tor).
-    a = min(t, h)
-    b = max(t, h)
-    J = (1.0 / 3.0) * b * (a ** 3)     # mm^4
+    # Exact rectangular-section Saint-Venant series, truncated at odd n=127.
+    J = rectangular_torsion_constant(t, h)  # mm^4
     G = E / (2.0 * (1.0 + _NU))        # MPa = N/mm^2
     k_tor = G * J / L                   # N·mm/rad
 

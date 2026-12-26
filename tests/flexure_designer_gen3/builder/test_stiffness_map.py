@@ -18,19 +18,23 @@ def test_cantilever_pins_analytic_stiffness():
     assert math.isclose(sm.k["z"], 3 * E * Iop / L**3, rel_tol=0.03)    # out-of-plane
     assert set(sm.k) == set(AXES) and sm.fidelity == "beam-linear-isotropic"
 
-def test_serpentine_kit_recipe_pins_the_2026_09_08_table():
+def test_serpentine_kit_recipe_rectangular_torsion(monkeypatch):
+    from flexure_designer_gen3.builder import oop_frame
+
     comp = with_material(build_serpentine({"n_folds": 3, "blade_len_mm": 24.0, "blade_t_mm": 0.9,
                          "pitch_mm": 10.0, "strand_sep_mm": 18.0, "out_of_plane_mm": 4.0}), "pla")
     sm = stiffness_map(comp)
     assert math.isclose(sm.k["y"], 0.637, rel_tol=0.01)
     assert math.isclose(sm.k["x"], 0.336, rel_tol=0.01)
-    # k["z"] (out-of-plane) involves torsion (GJ = G*J, G = E/(2*(1+nu))): the
-    # F8 registry fix resolves nu from the composition's dominant material
-    # (PLA nu=0.36) instead of hardcoding spring-steel's nu=0.30, so this
-    # pinned value moved from 0.165 (nu=0.30) to 0.1577 (nu=0.36) — a real
-    # physics correction, not test drift. In-plane k["x"]/k["y"] are
-    # unaffected: nu only enters the out-of-plane/torsional terms.
-    assert math.isclose(sm.k["z"], 0.1577, rel_tol=0.01)
+    # Keep PLA nu=0.36 fixed and isolate the section law from the material change.
+    assert math.isclose(sm.k["z"], 0.135598, rel_tol=0.01)
+    monkeypatch.setattr(
+        oop_frame, "rectangular_torsion_constant", lambda t, h: max(t, h) * min(t, h)**3 / 3
+    )
+    old = stiffness_map(comp)
+    assert math.isclose(old.k["z"], 0.1577, rel_tol=0.01)
+    for axis in ("x", "y"):
+        assert old.k[axis] == pytest.approx(sm.k[axis])
     assert sm.softest_axis == "z"                     # travel is NOT the softest: it is a spring
     assert not check_function_tag(sm, "guide").ok
     assert check_function_tag(sm, "spring").ok

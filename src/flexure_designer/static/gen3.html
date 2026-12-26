@@ -387,12 +387,12 @@ function renderArchiveList() {
     const families = (a.families || []).join(', ') || '—';
     return `
       <div class="archive-card ${a.track_a ? 'track-a' : ''}" data-archive="${escAttr(a.timestamp)}">
-        <div class="archive-ts">${a.timestamp} ${trackABadge} ${noRerankBadge}</div>
-        <div class="archive-meta">seed ${a.seed ?? '?'} · pop ${a.pop_size ?? '?'} · gen ${a.n_gen ?? '?'} · ${famCount} families</div>
+        <div class="archive-ts">${escAttr(a.timestamp)} ${trackABadge} ${noRerankBadge}</div>
+        <div class="archive-meta">seed ${escAttr(a.seed ?? '?')} · pop ${escAttr(a.pop_size ?? '?')} · gen ${escAttr(a.n_gen ?? '?')} · ${famCount} families</div>
         ${a.top1_candidate_id ? `
         <div class="archive-top1">
           <span style="color:#64748b">top-1:</span>
-          <span style="color:#c4b5fd;font-family:monospace;font-size:12px">${a.top1_candidate_id}</span><br>
+          <span style="color:#c4b5fd;font-family:monospace;font-size:12px">${escAttr(a.top1_candidate_id)}</span><br>
           <span style="color:#64748b">closeness:</span> <span class="${cClass}">${c !== null ? c.toFixed(4) : '—'}</span>
           &nbsp;
           <span style="color:#64748b">ratio:</span> <span style="color:#e2e8f0">${srDisp}</span>
@@ -426,12 +426,12 @@ function renderDetailMeta(data) {
   const tbBadge = data.track_b_active ? ' <span class="badge badge-track-b">Track B</span>' : '';
   const fams = (cfg.families || []).join(', ') || '—';
   document.getElementById('detail-meta').innerHTML = `
-    <div class="detail-meta-item">Timestamp: <strong>${data.timestamp}</strong>${taBadge}${tbBadge}</div>
-    <div class="detail-meta-item">Seed: <strong>${cfg.seed ?? '—'}</strong></div>
-    <div class="detail-meta-item">Pop: <strong>${cfg.pop_size ?? '—'}</strong></div>
-    <div class="detail-meta-item">Gens: <strong>${cfg.n_gen ?? '—'}</strong></div>
-    <div class="detail-meta-item">Polish top-N: <strong>${cfg.polish_top_n ?? '—'}</strong></div>
-    <div class="detail-meta-item" style="flex-basis:100%;">Families: <strong>${fams}</strong></div>
+    <div class="detail-meta-item">Timestamp: <strong>${escAttr(data.timestamp)}</strong>${taBadge}${tbBadge}</div>
+    <div class="detail-meta-item">Seed: <strong>${escAttr(cfg.seed ?? '—')}</strong></div>
+    <div class="detail-meta-item">Pop: <strong>${escAttr(cfg.pop_size ?? '—')}</strong></div>
+    <div class="detail-meta-item">Gens: <strong>${escAttr(cfg.n_gen ?? '—')}</strong></div>
+    <div class="detail-meta-item">Polish top-N: <strong>${escAttr(cfg.polish_top_n ?? '—')}</strong></div>
+    <div class="detail-meta-item" style="flex-basis:100%;">Families: <strong>${escAttr(fams)}</strong></div>
   `;
 }
 
@@ -452,11 +452,11 @@ function renderTrackBLeaderboard(data, ts) {
     const ipDisp = ip != null ? `<span class="${stressClass(ip)}">${ip.toFixed(0)} MPa</span>` : '—';
     return `<tr>
       <td>${i + 1}</td>
-      <td class="cand-link"><a href="#" data-archive="${escAttr(ts)}" data-candidate="${escAttr(e.candidate_id)}">${e.candidate_id}</a></td>
+      <td class="cand-link"><a href="#" data-archive="${escAttr(ts)}" data-candidate="${escAttr(e.candidate_id)}">${escAttr(e.candidate_id)}</a></td>
       <td>${srDisp}</td>
       <td>${fmtBool(e.finite_transform_sign_ok)}</td>
       <td>${ipDisp}</td>
-      <td style="color:#64748b;font-size:11px;">${e.pool_source ?? '—'}</td>
+      <td style="color:#64748b;font-size:11px;">${escAttr(e.pool_source ?? '—')}</td>
     </tr>`;
   }
 
@@ -558,15 +558,15 @@ function applySortAndRender(ts) {
       : '—';
     return `<tr>
       <td>${i + 1}</td>
-      <td class="cand-link"><a href="#" data-archive="${escAttr(ts)}" data-candidate="${escAttr(row.candidate_id)}">${row.candidate_id ?? '—'}</a></td>
-      <td>${row.family ?? '—'}</td>
+      <td class="cand-link"><a href="#" data-archive="${escAttr(ts)}" data-candidate="${escAttr(row.candidate_id)}">${escAttr(row.candidate_id ?? '—')}</a></td>
+      <td>${escAttr(row.family ?? '—')}</td>
       <td class="${closenessClass(row.closeness_to_target)}">${fmtNum(row.closeness_to_target, 4)}</td>
       <td>${srDisp}</td>
       <td>${fmtBool(row.finite_transform_sign_ok)}</td>
       <td class="${stressClass(legacy)}">${legacy != null ? legacy.toFixed(0) : '<span class="null-val">—</span>'}</td>
       <td>${inPlaneDisp}</td>
       <td>${ratio}</td>
-      <td style="color:#64748b;font-size:11px;">${row.source ?? '—'}</td>
+      <td style="color:#64748b;font-size:11px;">${escAttr(row.source ?? '—')}</td>
       <td>${tbCell}</td>
     </tr>`;
   }).join('');
@@ -624,10 +624,10 @@ function renderCandidateDetail(data) {
     <div class="cand-section">
       <h3>Kinematic metrics</h3>
       <div class="kv-grid">
-        <span class="k">candidate_id</span><span class="v">${data.candidate_id}</span>
-        <span class="k">archive_ts</span><span class="v">${data.timestamp}</span>
-        <span class="k">family</span><span class="v">${re.family ?? '—'}</span>
-        <span class="k">source</span><span class="v">${re.source ?? '—'}</span>
+        <span class="k">candidate_id</span><span class="v">${escAttr(data.candidate_id)}</span>
+        <span class="k">archive_ts</span><span class="v">${escAttr(data.timestamp)}</span>
+        <span class="k">family</span><span class="v">${escAttr(re.family ?? '—')}</span>
+        <span class="k">source</span><span class="v">${escAttr(re.source ?? '—')}</span>
         <span class="k">closeness_to_target</span><span class="v ${closenessClass(re.closeness_to_target)}">${re.closeness_to_target != null ? re.closeness_to_target.toFixed(6) : '—'}</span>
         <span class="k">signed_ratio</span><span class="v">${srDisp}</span>
         <span class="k">sign_ok</span><span class="v">${re.finite_transform_sign_ok ? '✓ TRUE' : '✗ FALSE'}</span>
@@ -643,7 +643,7 @@ function renderCandidateDetail(data) {
   if (Object.keys(params).length) {
     paramsHtml = `<div class="cand-section"><h3>Parameter values</h3><div class="kv-grid">` +
       Object.entries(params).map(([k, v]) =>
-        `<span class="k">${k}</span><span class="v">${typeof v === 'number' ? v.toFixed(4) : v}</span>`
+        `<span class="k">${escAttr(k)}</span><span class="v">${typeof v === 'number' ? v.toFixed(4) : escAttr(v)}</span>`
       ).join('') +
       `</div></div>`;
   } else if (flexures.length) {
@@ -651,9 +651,9 @@ function renderCandidateDetail(data) {
     paramsHtml = `<div class="cand-section"><h3>Architecture (flexures)</h3>` +
       flexures.map(f => {
         const ps = Object.entries(f.params || {}).map(([k, v]) =>
-          `<span class="k">${f.name}.${k}</span><span class="v">${typeof v === 'number' ? v.toFixed(4) : v}</span>`
+          `<span class="k">${escAttr(f.name)}.${escAttr(k)}</span><span class="v">${typeof v === 'number' ? v.toFixed(4) : escAttr(v)}</span>`
         ).join('');
-        return `<div style="margin-bottom:8px;color:#64748b;font-size:11px">${f.name} (${f.family || f.kind})</div><div class="kv-grid">${ps}</div>`;
+        return `<div style="margin-bottom:8px;color:#64748b;font-size:11px">${escAttr(f.name)} (${escAttr(f.family || f.kind)})</div><div class="kv-grid">${ps}</div>`;
       }).join('') +
       `</div>`;
   }
@@ -667,10 +667,10 @@ function renderCandidateDetail(data) {
       const cv = d.convergence_verdict ?? '—';
       const hv = d.hotspot_body ?? '—';
       tbHtml += `<div class="tb-card">
-        <h4>${tb.diagnostic_dir} / ${tb.file}</h4>
+        <h4>${escAttr(tb.diagnostic_dir)} / ${escAttr(tb.file)}</h4>
         <div class="kv-grid">
-          <span class="k">convergence_verdict</span><span class="v">${cv}</span>
-          <span class="k">hotspot_body</span><span class="v">${hv}</span>
+          <span class="k">convergence_verdict</span><span class="v">${escAttr(cv)}</span>
+          <span class="k">hotspot_body</span><span class="v">${escAttr(hv)}</span>
           ${d.peak_bending_stress_mpa != null ? `<span class="k">peak_bending_stress_mpa</span><span class="v ${stressClass(d.peak_bending_stress_mpa)}">${d.peak_bending_stress_mpa.toFixed(1)}</span>` : ''}
           ${d.bending_stress_proxy_in_plane_mpa != null ? `<span class="k">bending_stress_proxy_in_plane_mpa</span><span class="v ${stressClass(d.bending_stress_proxy_in_plane_mpa)}">${d.bending_stress_proxy_in_plane_mpa.toFixed(1)}</span>` : ''}
         </div>
@@ -679,7 +679,7 @@ function renderCandidateDetail(data) {
     tbHtml += `</div>`;
   }
 
-  el.innerHTML = `<h2>${data.candidate_id}</h2>${kinemHtml}${stressHtml}${paramsHtml}${tbHtml}`;
+  el.innerHTML = `<h2>${escAttr(data.candidate_id)}</h2>${kinemHtml}${stressHtml}${paramsHtml}${tbHtml}`;
 }
 
 // ---- Track B diagnostics tab ----
@@ -697,17 +697,17 @@ async function loadTrackB() {
     }
     el.innerHTML = data.diagnostics.map(d => {
       const rv = d.rollup_verdict ?? '—';
-      const pillClass = `verdict-${rv}`;
+      const pillClass = `verdict-${escAttr(rv)}`;
       const cands = (d.candidates || []).join(', ') || '—';
       return `<div class="tb-diag-card">
-        <h3>${d.name}</h3>
+        <h3>${escAttr(d.name)}</h3>
         <div style="margin-bottom:8px;">
-          Rollup verdict: <span class="verdict-pill ${pillClass}">${rv}</span>
+          Rollup verdict: <span class="verdict-pill ${pillClass}">${escAttr(rv)}</span>
         </div>
         <div style="font-size:12px;color:#64748b;margin-bottom:8px;">Candidates: ${d.candidates.length}</div>
         <details style="font-size:12px;color:#94a3b8;">
           <summary style="cursor:pointer;color:#818cf8;">Show candidate files</summary>
-          <div style="padding:8px 0;font-family:monospace;">${d.candidates.join('<br>')}</div>
+          <div style="padding:8px 0;font-family:monospace;">${d.candidates.map(escAttr).join('<br>')}</div>
         </details>
         ${d.summary?.pairwise_hotspot_verdicts ? `
         <details style="font-size:12px;margin-top:8px;">
@@ -720,9 +720,9 @@ async function loadTrackB() {
             </tr></thead>
             <tbody>
               ${d.summary.pairwise_hotspot_verdicts.map(p => `<tr>
-                <td>${p.a_candidate_id ?? '—'}</td>
-                <td>${p.b_candidate_id ?? '—'}</td>
-                <td><span class="verdict-pill verdict-${p.verdict}">${p.verdict}</span></td>
+                <td>${escAttr(p.a_candidate_id ?? '—')}</td>
+                <td>${escAttr(p.b_candidate_id ?? '—')}</td>
+                <td><span class="verdict-pill verdict-${escAttr(p.verdict)}">${escAttr(p.verdict)}</span></td>
               </tr>`).join('')}
             </tbody>
           </table>

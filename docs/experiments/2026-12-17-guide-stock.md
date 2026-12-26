@@ -24,3 +24,32 @@ The [reported root step](https://github.com/Jule-Labs/flexure-designer/issues/11
 3. For an independently reviewed specimen, record the clamp arrangement, input and output locations, datum, gauge resolution and force sign. Measure as-cut blade widths at the roots and midspan. Record the unmodified model prediction before collecting data.
 4. Use the [CSV header](../../examples/guide-6061-measurements.csv) for successive samples from the same fixture. Use separate cycle numbers and loading or unloading labels. Preserve signed forces and displacements. Leave unavailable lateral readings blank. This is a recording template for comparison, with no automatic import in Point design yet.
 5. Compare the measured force at the common stroke with the prediction, then review the return offset and spread across repeated cycles. Keep any as-built rerun separate. A local root defect cannot be represented by changing every blade to the same width.
+
+## Compare a pair of saved predictions with repeated cycles
+
+Run the following from the repository root with a new output directory.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_comparison \
+  examples/guide-comparison-synthetic.json \
+  examples/guide-comparison-synthetic.csv \
+  artifacts/guide-comparison-demo
+```
+
+Open `curves.svg` for the overlay and `report.json` for the predictions, interpolated cycles, signed errors and repeatability. The command refuses to overwrite an existing directory. The supplied data are **synthetic**. They exercise the comparison and do not predict the response of the aluminum guide.
+
+For the example, let x be the input displacement in mm. The original force is x N and the as-built force is 1.1x N. The synthetic cycles differ from that second line by ±0.01 N during loading and an additional −0.02 N during unloading. The two prediction lines are prescribed test inputs. No solver or fit generated them.
+
+| Branch | Common stroke | Peak absolute error of original | Peak absolute error of as-built | Largest cycle spread |
+|---|---|---:|---:|---:|
+| Loading | 0–1 mm | 0.10 N | 0.00 N | 0.02 N |
+| Unloading | 0–1 mm | 0.08 N | 0.02 N | 0.02 N |
+
+### Prepare a specimen record
+
+1. Copy the [study JSON](../../examples/guide-comparison-synthetic.json). Record the specimen, stock, process, fixture, force and displacement resolutions. Keep the SHA-256 of the original brief in all records. Use `synthetic: false` only for documented measurements.
+2. Archive the original input displacement and force arrays before measuring. For the as-built prediction rerun the model with the observed dimensions and the same fixture. Store the result separately, preserving the original brief reference. Both predictions must use increasing displacement in mm and signed force in N. The comparison uses one reversible prediction per configuration and does not model hysteresis.
+3. Use the existing [CSV header](../../examples/guide-6061-measurements.csv). Give every cycle its own ID. Record at least two strictly increasing input displacements for `loading`, then at least two strictly decreasing ones for `unloading`. For a negative drive, set `loading_direction` to `decreasing` in the study and reverse those directions. Keep the force sign, including at zero displacement. Output and lateral readings are retained in the source CSV and are outside this force comparison.
+4. Run the command with the new files. Review the shared interval first. The comparison clips to the intersection of **all** traces and linearly interpolates at every knot inside it. A shorter cycle reduces coverage for everyone. Signed error is the cycle mean minus the prediction. Spread is the largest difference between cycles at the same displacement on the same branch. With one cycle it is unavailable.
+
+Keep the raw CSV, brief, fixture description and model revisions together. A close match applies only to the tested specimen and range. Check any future calibration on a second specimen before applying it elsewhere.

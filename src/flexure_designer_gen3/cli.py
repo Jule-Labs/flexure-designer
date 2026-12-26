@@ -29,6 +29,8 @@ def _check(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="flexure-designer", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    from flexure_designer_gen3.builder.width_review import add_review_parser
+    add_review_parser(sub)
     s = sub.add_parser("serve", help="launch the builder web UI (gen3 server)")
     s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8078)
     s.add_argument("--reload", action="store_true"); s.set_defaults(fn=_serve)
@@ -36,6 +38,10 @@ def build_parser() -> argparse.ArgumentParser:
     m.set_defaults(fn=_mcp)
     c = sub.add_parser("check", help="run the fast builder test tier (< 5 min)")
     c.add_argument("--dry-run", action="store_true"); c.set_defaults(fn=_check)
+    from flexure_designer_gen3.builder.width_coupon import add_width_coupon_parser
+    add_width_coupon_parser(sub)
+    from flexure_designer_gen3.builder.width_coupon_check import add_check_parser
+    add_check_parser(sub)
     try:  # Task 6 registers `coupon`; import lazily so a missing module never breaks --help
         from flexure_designer_gen3.builder.coupon import add_cli_subparser
         add_cli_subparser(sub)

@@ -298,8 +298,8 @@ const interfaceEditor = (() => {
     ui.axis.input.value = draft.axis;
     ui.stock.textContent = [
       {Al6061T6: "6061-T6 aluminum", ss304_annealed: "304 stainless, annealed",
-        sae1008_hr: "SAE 1008 hot-rolled sheet"}[draft.material_id] ?? "Spring steel",
-      draft.process === "laser" ? "Laser cutting" : "Wire EDM",
+        sae1008_hr: "SAE 1008 hot-rolled sheet", pla: "PLA", petg: "PETG"}[draft.material_id] ?? "Spring steel",
+      {laser: "Laser cutting", fdm: "FDM"}[draft.process] ?? "Wire EDM",
       draft.stock_depth_mm ? draft.stock_depth_mm + " mm sheet" : "Automatic thickness",
     ].join(" · ");
     ui.load.disabled = !(state.composition.anchors?.length || state.composition.mounting_holes?.length);
@@ -822,7 +822,7 @@ const interfaceEditor = (() => {
     const numberOrNull = (value, fallback) => value === null || Number.isFinite(value) ? value : fallback;
     for (const key of Object.keys(numeric)) draft[key] = numberOrNull(value[key], draft[key]);
     draft.axis = value.axis === "x" ? "x" : "y";
-    for (const key of ["material_id", "process", "stock_depth_mm"]) {
+    for (const key of ["material_id", "process", "stock_depth_mm", "coupler_mm"]) {
       if (Object.hasOwn(value, key)) draft[key] = value[key];
     }
     for (const key of keys) {

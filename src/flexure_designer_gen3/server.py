@@ -4074,20 +4074,27 @@ async def builder_plate_ratio(body: dict) -> dict:
 def builder_force_curve(body: dict) -> dict:
     """Force-displacement curve of a Freeform composition (issue #26).
 
-    Body: {composition: {...}, direction?: 1|-1, stroke_mm?: float, n_points?: int}
+    Body: {composition: {...}, direction?: 1|-1, stroke_mm?: float, n_points?: int, target?: ForceTarget}
+    A supplied target sets the default direction and adds target_score to the trace.
     Returns the dict from ``builder.force_curve.force_displacement_curve``: the input
     force at each arc-length step up to the declared stroke, on the audit's beam model.
     A model that cannot be traced returns ``ok: false`` with a reason (200), like the
     plate ratio.
     """
     from flexure_designer_gen3.builder.force_curve import force_displacement_curve
+    from flexure_designer_gen3.builder.force_target import ForceTarget, score_trace
+
+    try:
+        target = ForceTarget.model_validate(body["target"]) if "target" in body else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     try:
         comp = _builder_comp_from_dict(body.get("composition", body))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
     try:
-        direction = int(body.get("direction", 1))
+        direction = int(body.get("direction", target.direction if target else 1))
         stroke = body.get("stroke_mm")
         stroke = None if stroke is None else float(stroke)
         n_points = int(body.get("n_points", 40))
@@ -4095,7 +4102,10 @@ def builder_force_curve(body: dict) -> dict:
         raise HTTPException(status_code=422, detail=f"invalid option: {e}")
     if not 2 <= n_points <= 400:
         raise HTTPException(status_code=422, detail="n_points must be between 2 and 400")
-    return force_displacement_curve(comp, stroke_mm=stroke, direction=direction, n_points=n_points)
+    trace = force_displacement_curve(comp, stroke_mm=stroke, direction=direction, n_points=n_points)
+    if target is not None:
+        trace["target_score"] = score_trace(target, trace)
+    return trace
 
 
 @app.post("/api/builder/realized_deformation")
@@ -4191,6 +4201,22 @@ def _builder_fab_geometry(comp, technique: str, limits=None):
     return _outline(comp)
 
 
+def _outline_export(comp, technique, process, min_feature_mm, min_slot_mm):
+    """Report laser setup separately from width failures, using the final cut outline."""
+    limits, headers = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
+    geom = _builder_fab_geometry(comp, technique, limits)
+    if technique == "slot_plate_laser":
+        from shapely import get_num_interior_rings, get_parts
+
+        count = int(get_num_interior_rings(get_parts(geom)).sum())
+        noun = "contour" if count == 1 else "contours"
+        headers["X-Flexure-Laser-Review"] = (
+            f"Laser export has {count} internal {noun}. No kerf compensation. "
+            "Review pierces, lead-ins, loose cutouts and heat near thin webs."
+        )
+    return geom, headers
+
+
 @app.post("/api/builder/export/dxf")
 def builder_export_dxf(body: dict, technique: str = "raw", process: _ProcessName | None = None,
                        min_feature_mm: _LimitMm = None,
@@ -4208,12 +4234,12 @@ def builder_export_dxf(body: dict, technique: str = "raw", process: _ProcessName
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    limits, warning = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
-    data = _builder_geom_to_dxf(_builder_fab_geometry(comp, technique, limits))
+    geom, headers = _outline_export(comp, technique, process, min_feature_mm, min_slot_mm)
+    data = _builder_geom_to_dxf(geom)
     return Response(
         content=data,
         media_type="application/dxf",
-        headers={"Content-Disposition": 'attachment; filename="flexure.dxf"', **warning},
+        headers={"Content-Disposition": 'attachment; filename="flexure.dxf"', **headers},
     )
 
 
@@ -4235,12 +4261,12 @@ def builder_export_svg(body: dict, technique: str = "raw", process: _ProcessName
         comp = _builder_comp_from_dict(body)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"invalid composition: {e}")
-    limits, warning = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
-    data = _builder_geom_to_svg(_builder_fab_geometry(comp, technique, limits))
+    geom, headers = _outline_export(comp, technique, process, min_feature_mm, min_slot_mm)
+    data = _builder_geom_to_svg(geom)
     return Response(
         content=data,
         media_type="image/svg+xml",
-        headers={"Content-Disposition": 'attachment; filename="flexure.svg"', **warning},
+        headers={"Content-Disposition": 'attachment; filename="flexure.svg"', **headers},
     )
 
 

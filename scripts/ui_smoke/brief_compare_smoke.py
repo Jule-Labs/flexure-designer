@@ -64,7 +64,7 @@ def main():
 
         # Change one requirement. The earlier designs keep their saved brief.
         brief = restored.locator("#project-spec")
-        restored.locator("#project-revise summary").click()
+        restored.locator("#project-revise > summary").click()
         brief.locator("[name=max_stress]").fill("50")
         brief.locator("button[type=submit]").click()
         revised = workspace_view(page, 4)

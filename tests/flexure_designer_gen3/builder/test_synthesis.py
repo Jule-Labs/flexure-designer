@@ -131,3 +131,12 @@ def test_guide_symmetry_accounts_for_reflection_and_mount_order():
 def test_motion_request_accepts_no_supplied_supports_or_topology(key):
     with pytest.raises(ValidationError, match=key):
         MotionRequest.model_validate({**_guide_request().model_dump(), key: {}})
+
+
+def test_fdm_search_starts_above_the_process_minimum():
+    request = _guide_request(material_id="petg", process="fdm", stock_depth_mm=3, max_stress=23)
+    result = optimize_many([request])
+    assert result["candidates"]
+    for row in result["candidates"]:
+        assert row["thickness"] >= 0.8
+        assert row["stock"]["material_id"] == "petg"

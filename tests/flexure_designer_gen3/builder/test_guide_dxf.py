@@ -1,0 +1,75 @@
+import io
+
+import ezdxf
+import pytest
+from shapely.geometry import Polygon
+
+from flexure_designer_gen3.builder.export import geometry_to_dxf_bytes
+from flexure_designer_gen3.builder.guide_dxf import read_plate
+
+
+def test_nominal_roundtrip_asymmetric_hole():
+    source = Polygon([(0, 0), (12, 0), (12, 9), (0, 9)], [[(2, 1), (5, 1), (4, 4), (2, 3)]])
+    result = read_plate(geometry_to_dxf_bytes(source))
+    assert result.area == pytest.approx(source.area)
+    assert result.bounds == source.bounds
+    assert list(result.interiors[0].coords)[:-1] == list(source.interiors[0].coords)[:-1]
+
+
+def _dxf_bytes(doc):
+    stream = io.StringIO()
+    doc.write(stream)
+    return stream.getvalue().encode()
+
+
+def test_rejects_non_mm():
+    doc = ezdxf.new(dxfversion="R2000", units=ezdxf.units.IN)
+    doc.modelspace().add_lwpolyline(
+        [(0, 0), (2, 0), (0, 2)], close=True, dxfattribs={"layer": "CUT"}
+    )
+    with pytest.raises(ValueError, match="millimetres"):
+        read_plate(_dxf_bytes(doc))
+
+
+def test_rejects_open_and_extra_entities():
+    doc = ezdxf.new(dxfversion="R2000", units=ezdxf.units.MM)
+    doc.modelspace().add_lwpolyline([(0, 0), (2, 0), (0, 2)], dxfattribs={"layer": "CUT"})
+    with pytest.raises(ValueError, match="closed"):
+        read_plate(_dxf_bytes(doc))
+    doc.modelspace()[0].closed = True
+    doc.modelspace().add_line((0, 0), (1, 1))
+    with pytest.raises(ValueError, match="Only CUT"):
+        read_plate(_dxf_bytes(doc))
+
+
+def test_rejects_missing_drawing_units():
+    doc = ezdxf.new(dxfversion="R2000", units=ezdxf.units.MM)
+    doc.modelspace().add_lwpolyline(
+        [(0, 0), (2, 0), (0, 2)], close=True, dxfattribs={"layer": "CUT"}
+    )
+    del doc.header["$INSUNITS"]
+    with pytest.raises(ValueError, match="millimetres"):
+        read_plate(_dxf_bytes(doc))
+
+
+@pytest.mark.parametrize("hidden", ["off", "frozen", "opening"])
+def test_rejects_hidden_cuts(hidden):
+    plate = Polygon([(0, 0), (12, 0), (12, 9), (0, 9)], [[(2, 1), (5, 1), (4, 4), (2, 3)]])
+    doc = ezdxf.read(io.StringIO(geometry_to_dxf_bytes(plate).decode()))
+    layer = doc.layers.get("CUT")
+    if hidden == "off":
+        layer.off()
+    elif hidden == "frozen":
+        layer.freeze()
+    else:
+        doc.modelspace()[1].dxf.invisible = 1
+
+    with pytest.raises(ValueError, match="visible"):
+        read_plate(_dxf_bytes(doc))
+
+
+def test_locked_cut_layer_remains_visible():
+    plate = Polygon([(0, 0), (12, 0), (12, 9), (0, 9)])
+    doc = ezdxf.read(io.StringIO(geometry_to_dxf_bytes(plate).decode()))
+    doc.layers.get("CUT").lock()
+    assert read_plate(_dxf_bytes(doc)).equals(plate)

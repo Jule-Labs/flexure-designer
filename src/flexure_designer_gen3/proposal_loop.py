@@ -1,0 +1,195 @@
+"""User-started, offline MCP replay for the parallel guide. No hosted model required."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from copy import deepcopy
+from pathlib import Path
+
+import anyio
+from mcp import Client
+
+from .builder.beam_brief import BeamBrief
+from .builder.composition import composition_from_dict, composition_to_dict
+from .builder.examples import get_example
+from .freeform_edit import canonical
+from .mcp_server import build_server
+from .proposal_project import make_project
+
+WIDTHS_MM = (0.7, 0.45, 0.4)
+LOCKED = ["right_blade"]
+
+
+async def _call(client, tool, **args):
+    response = await client.call_tool(tool, args)
+    if response.is_error:
+        raise ValueError(f"{tool}: {response.content[0].text}")
+    return response.structured_content
+
+
+def _current(result, design_id, revision):
+    """Both the validation response and the read-back must confirm this edit."""
+    match result:
+        case {
+            "design_id": actual_id,
+            "revision": actual_revision,
+            "validation": {"status": "pass", "label": "Verified", "tier": "Coupled beam audit"},
+            "builder_validation": {
+                "state": "Current geometry",
+                "current": True,
+                "verified": True,
+                "last": {
+                    "revision": last, "process": "wire_edm", "status": "pass", "label": "Verified"
+                },
+            },
+        }:
+            return actual_id == design_id and all(
+                type(value) is int and value == revision for value in (actual_revision, last)
+            )
+        case _:
+            return False
+
+
+async def propose(client, max_force: float, budget: int):
+    """Compare independent copies. A new brief always starts a new evaluation."""
+    if not 1 <= budget <= len(WIDTHS_MM):
+        raise ValueError("Choose one to three proposals from the example list.")
+    brief = BeamBrief(
+        stroke=0.1,
+        ratio=1.0,
+        tolerance=5.0,
+        direction="same",
+        max_force=max_force,
+        max_stress=150.0,
+        input_id="drive",
+        output_id="readout",
+        mounts=["baseA", "baseB"],
+        input_axis="x",
+        output_axis="x",
+    )
+    report = {
+        "brief": brief.model_dump(),
+        "locked": LOCKED,
+        "budget": budget,
+        "model": "Linear beam estimates",
+        "trials": [],
+        "selected": None,
+    }
+    best = None
+    best_composition = None
+    baseline = canonical(composition_to_dict(get_example("parallel_guide")))
+    for width in WIDTHS_MM[:budget]:
+        seed = await _call(client, "freeform_new", example_id="parallel_guide")
+        design_id = seed.get("design_id") if isinstance(seed, dict) else None
+        revision = seed.get("revision") if isinstance(seed, dict) else None
+        row = {
+            "design_id": design_id if isinstance(design_id, str) else None,
+            "revision": None,
+            "left_width_mm": width,
+            "failed": [],
+        }
+        report["trials"].append(row)
+        # This replay starts each trial from the same unedited stock guide.
+        if (
+            not isinstance(design_id, str)
+            or not design_id.strip()
+            or type(revision) is not int
+            or revision != 1
+            or seed.get("composition") != baseline
+        ):
+            row["failed"] = ["missing or malformed seed geometry or identity"]
+            continue
+        # Independently construct the only permitted edit, including the locked geometry.
+        expected = deepcopy(baseline)
+        for module in expected["modules"]:
+            if module["instance_id"] == "left_blade":
+                module["parameters"]["thickness_mm"] = width
+        edited = await _call(
+            client,
+            "freeform_update_module",
+            design_id=design_id,
+            revision=revision,
+            instance_id="left_blade",
+            parameters={"thickness_mm": width},
+        )
+        checked = await _call(client, "validate_freeform", design_id=design_id, process="wire_edm")
+        design = await _call(client, "freeform_get", design_id=design_id)
+        row["revision"] = edited.get("revision") if isinstance(edited, dict) else None
+        revision = row["revision"]
+        if (
+            type(revision) is not int
+            or edited.get("design_id") != design_id
+            or not _current(checked, design_id, revision)
+            or checked.get("process") != "wire_edm"
+            or not isinstance(checked.get("audit"), dict)
+            or checked["audit"].get("badge") != "audit-valid"
+            or edited.get("composition") != expected
+            or not _current(design, design_id, revision)
+            or not isinstance(design.get("composition"), dict)
+            or design["composition"] != edited.get("composition")
+        ):
+            row["failed"] = ["stale or incomplete builder validation"]
+            continue
+        try:
+            metrics = brief.compare(composition_from_dict(design["composition"]))
+        except (ValueError, ArithmeticError) as exc:
+            row["failed"] = [str(exc)]
+            continue
+        if not all(math.isfinite(metrics[k]) for k in ("force", "stress", "ratio")):
+            row["failed"] = ["incomplete beam estimate"]
+            continue
+        row.update(
+            force_n=metrics["force"],
+            stress_mpa=metrics["stress"],
+            ratio=metrics["ratio"],
+            failed=metrics["failed"],
+        )
+        if not row["failed"] and (best is None or row["force_n"] < best["force_n"]):
+            best = row
+            best_composition = design["composition"]
+
+    project = None
+    if best:
+        # A validation applies to a design revision, never to a later edit or a new brief.
+        selected = await _call(client, "freeform_get", design_id=best["design_id"])
+        if (
+            not _current(selected, best["design_id"], best["revision"])
+            or selected.get("composition") != best_composition
+        ):
+            raise ValueError("Selected revision or validation changed. Run the comparison again.")
+        report["selected"] = best["design_id"]
+        project = make_project(
+            selected["composition"], brief.model_dump(), LOCKED, best["revision"]
+        )
+    return report, project
+
+
+async def replay(max_force: float, budget: int):
+    async with Client(build_server()) as client:
+        return await propose(client, max_force, budget)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path, help="new directory for this run")
+    parser.add_argument("--max-force", type=float, default=5.0, help="input force limit in N")
+    parser.add_argument("--budget", type=int, choices=range(1, 4), default=3)
+    args = parser.parse_args()
+    if not math.isfinite(args.max_force) or args.max_force <= 0:
+        parser.error("Choose a finite positive force limit in N.")
+    if args.directory.exists():
+        parser.error("Choose a new directory for each brief.")
+    report, project = anyio.run(replay, args.max_force, args.budget)
+    args.directory.mkdir(parents=True)
+    for name, result in (("comparison.json", report), ("selected.flexure.json", project)):
+        if result is not None:
+            (args.directory / name).write_text(
+                json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+            )
+    print("Selected " + report["selected"] if project else "No eligible proposal.")
+
+
+if __name__ == "__main__":
+    main()

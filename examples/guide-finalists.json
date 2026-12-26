@@ -1,0 +1,235 @@
+{
+  "example": "guide-6061-laser",
+  "seed": 17,
+  "locked": [
+    "bA"
+  ],
+  "generations": 3,
+  "budget_per_mode": 12,
+  "brief": {
+    "version": 1,
+    "stroke": 1.0,
+    "ratio": 1.0,
+    "tolerance": 5.0,
+    "direction": "same",
+    "max_force": 30.0,
+    "max_stress": 138.0,
+    "max_drift": 2.0,
+    "max_rotation_deg": null,
+    "min_cross": 50.0,
+    "min_z": 1.0,
+    "min_cross_n_mm": null,
+    "min_z_n_mm": null,
+    "max_travel_n_mm": null,
+    "input_id": "in_drive",
+    "output_id": "in_readout",
+    "mounts": [
+      "mA",
+      "mB"
+    ],
+    "input_axis": "y",
+    "output_axis": "y"
+  },
+  "process": "laser",
+  "min_web_mm": 0.6,
+  "evidence": "Linear beam and geometry screening only",
+  "runs": [
+    {
+      "mode": "protected",
+      "trials": [
+        {
+          "id": 0,
+          "family": "compound",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.6,
+            "in_cA": 0.6,
+            "in_cB": 0.6
+          },
+          "rank": [
+            0,
+            1.027537447038867,
+            0.00011543130330404772
+          ]
+        },
+        {
+          "id": 1,
+          "family": "compound",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.8,
+            "in_cA": 0.8,
+            "in_cB": 0.8
+          },
+          "rank": [
+            1,
+            1.7421872965680905,
+            0.00018154887198440495
+          ]
+        },
+        {
+          "id": 2,
+          "family": "direct",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.6
+          },
+          "rank": [
+            1,
+            4.070078535598441,
+            0.000987612687490147
+          ]
+        },
+        {
+          "id": 3,
+          "family": "direct",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.8
+          },
+          "rank": [
+            2,
+            6.857759876162163,
+            0.0014514284077902229
+          ]
+        },
+        {
+          "id": 4,
+          "family": "compound",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.6,
+            "in_cA": 0.7441,
+            "in_cB": 0.6
+          },
+          "rank": [
+            0,
+            1.034360974232186,
+            0.00012270066812536395
+          ]
+        },
+        {
+          "id": 5,
+          "family": "compound",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.8,
+            "in_cA": 0.7024,
+            "in_cB": 0.8
+          },
+          "rank": [
+            1,
+            1.7371251983327056,
+            0.00017514506269011854
+          ]
+        },
+        {
+          "id": 6,
+          "family": "direct",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.6165
+          },
+          "rank": [
+            2,
+            4.2425911847785756,
+            0.001015392595651865
+          ]
+        },
+        {
+          "id": 7,
+          "family": "compound",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.7247,
+            "in_cA": 0.6,
+            "in_cB": 0.6
+          },
+          "rank": [
+            1,
+            1.4077022956726069,
+            0.00013453612374159096
+          ]
+        },
+        {
+          "id": 8,
+          "family": "compound",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.6,
+            "in_cA": 0.729,
+            "in_cB": 0.6
+          },
+          "rank": [
+            0,
+            1.0337447832569069,
+            0.00012206702181249973
+          ]
+        },
+        {
+          "id": 9,
+          "family": "compound",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.6,
+            "in_cA": 0.7884,
+            "in_cB": 0.6
+          },
+          "rank": [
+            0,
+            1.0360372426139293,
+            0.00012442350234553867
+          ]
+        },
+        {
+          "id": 10,
+          "family": "direct",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.6206
+          },
+          "rank": [
+            2,
+            4.286918134701409,
+            0.0010225836192183646
+          ]
+        },
+        {
+          "id": 11,
+          "family": "compound",
+          "widths": {
+            "bA": 0.6,
+            "bB": 0.6165,
+            "in_cA": 0.6,
+            "in_cB": 0.6093
+          },
+          "rank": [
+            0,
+            1.0706824591779878,
+            0.00011801622683471624
+          ]
+        }
+      ],
+      "survivors": [
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          0,
+          4,
+          2,
+          6
+        ],
+        [
+          0,
+          8,
+          2,
+          6
+        ]
+      ]
+    }
+  ]
+}

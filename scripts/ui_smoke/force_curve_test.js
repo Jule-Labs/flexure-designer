@@ -64,3 +64,115 @@ test("CSV has a header and one row per point; a missing output is empty", () => 
   assert.equal(lines[5], "8,2,");
   assert.equal(context.csv(null), "input_mm,force_n,output_mm\n");
 });
+
+const helper = readFileSync(path.join(path.dirname(htmlPath), "curve-crossings.js"), "utf8");
+vm.runInNewContext(helper + "\nlet _fcPinned; const _escHtml = String;\n" +
+  ["_fcSummary", "_fcComparison", "_fcInspect"].map(extract).join("\n") +
+  "\nthis.compare = (a,b) => { _fcPinned = b; return _fcComparison(a); };", context);
+const at = (points, x) => Array.from(context.curveCrossings(points, x), p => [p.force_n, p.output_mm]);
+const pt = (input_mm, force_n, output_mm) => ({input_mm, force_n, output_mm});
+
+test("folds keep all crossings in path order, with shared vertices counted once", () => {
+  const path = [pt(0,0,1), pt(2,4,3), pt(0,10,5), pt(2,14,7)];
+  assert.deepEqual(at(path, 1), [[2,2], [7,4], [12,6]]);
+  assert.deepEqual(at(path, 0), [[0,1], [10,5]]);
+  assert.deepEqual(at([pt(1,2,3), pt(1,4,5)], 1), [[2,3], [4,5]]);
+  assert.deepEqual(at([pt(1,2,3), pt(2,4,5), pt(1,2,3)], 1), [[2,3], [2,3]]);
+});
+
+test("crossing labels follow input along the drive, even for a reverse drive", () => {
+  const points = [pt(0,0,1), pt(2,4,3), pt(0,10,5), pt(2,14,7)];
+  const current = {...full, direction:-1, points};
+  const card = context.compare(current, {...current, points:points.slice(0,2)});
+  assert.match(card, /#1 · 2 N · 2 mm · input increasing/);
+  assert.match(card, /#2 · 7 N · 4 mm · input decreasing/);
+  assert.match(card, /#3 · 12 N · 6 mm · input increasing/);
+  assert.match(context._fcInspect(current, current, 2), /4 N · 3 mm · input maximum/);
+  assert.match(context._fcInspect(current, current, 0), /10 N · 5 mm · input minimum/);
+});
+
+test("exact crossings distinguish holds and gaps from input reversals", () => {
+  const points = [pt(0,1), pt(1,2), pt(1,3), pt(0,4), null, pt(1,5)];
+  assert.deepEqual(Array.from(context.curveCrossings(points, 1), p => p.input_motion),
+    ["repeated input", "repeated input", "isolated sample"]);
+});
+
+test("no extrapolation, interpolation across gaps or invented output", () => {
+  const path = [pt(0,1,null), pt(2,3,4), null, pt(0,5,8)];
+  assert.deepEqual(at(path, 1), [[2,null]]);
+  assert.deepEqual(at(path, 2), [[3,4]]);
+  assert.deepEqual(at(path, 3), []);
+});
+
+const full = {input_anchor_id:"drive", input_axis:"x", output_axis:"y", direction:1,
+  points:snap, reached_stroke:true, step_check:{status:"ok"}};
+test("force difference uses signed forces along the drive at the shared input", () => {
+  const current = {...full, direction:-1, points:[pt(0,0,null), pt(2,-4,null)]};
+  const pinned = {...current, points:[pt(0,0,0), pt(1,1,1), pt(2,2,2)]};
+  assert.match(context.compare(current, pinned), /Force .current − pinned. · -3 N/);
+  assert.match(context.compare(pinned, current), /Force .current − pinned. · \+3 N/);
+  assert.match(context.compare(current, {...current}), /Force .current − pinned. · 0 N/);
+});
+
+test("no branch pairing or extrapolation for the force difference", () => {
+  const line = {...full, points:[pt(0,0,0), pt(2,2,1)]};
+  const folded = {...line, points:[...line.points, pt(0,4,0)]};
+  for (const card of [context.compare(line, folded), context.compare(folded, line)]) {
+    assert.match(card, /multiple crossings, no unique pair/);
+    assert.match(card, /#2/);
+  }
+  const short = {...line, points:[pt(0,0,0), pt(0.5,1,1)], reached_stroke:false, ended:"step_budget"};
+  assert.match(context.compare(short, line), /unavailable outside the shared trace/);
+});
+
+test("an early stop keeps its own step check, without extending the short trace", () => {
+  const short = {...full, points:snap.slice(0,2), reached_stroke:false, ended:"step_budget",
+    step_check:{status:"inconclusive"}};
+  const card = context.compare(full, short);
+  assert.equal(card.match(/<polyline/g).length, 2);
+  assert.match(card, /step budget/);
+  assert.match(card, /step check inconclusive/);
+  assert.match(card, /step check ok/);
+  assert.match(card, /outside trace/);
+  assert.doesNotMatch(card, /NaN|undefined/);
+});
+
+test("different input, axis or drive sense prevents overlay", () => {
+  for (const change of [{input_anchor_id:"second"}, {input_axis:"y"}, {direction:-1}]) {
+    const card = context.compare(full, {...full, ...change});
+    assert.match(card, /same input anchor/);
+    assert.doesNotMatch(card, /type="range"/);
+    assert.equal(card.match(/<polyline/g).length, 1);
+  }
+});
+
+test("exact input and end controls follow the last sample, including after a fold", () => {
+  const ref = {...full, points:[pt(0,0,0), pt(2,4,1), pt(0.125,7,3)]};
+  const fields = {
+    "fc-inspect": {},
+    "fc-range": {id:"fc-range", min:"0", max:"8"},
+    "fc-exact": {id:"fc-exact", min:"0", max:"8"},
+  };
+  for (const id of ["fc-exact", "fc-range"]) {
+    Object.defineProperty(fields[id], "valueAsNumber", {get() { return Number(this.value); }});
+  }
+  context.document = {getElementById: id => fields[id]};
+  context._fcurve = {res:full};
+  vm.runInNewContext(extract("_fcSlide") + extract("_fcEnd"), context);
+  assert.match(context.compare(full, ref), /Pinned end/);
+  context._fcEnd(ref);
+  assert.equal(fields["fc-range"].value, 0.125);
+  assert.match(fields["fc-inspect"].innerHTML, /#2 · 7 N · 3 mm/);
+  context._fcEnd(full);
+  assert.equal(fields["fc-exact"].value, 8);
+  assert.match(fields["fc-inspect"].innerHTML, /outside trace/);
+  fields["fc-range"].value = 1.25;
+  context._fcSlide(fields["fc-range"]);
+  assert.equal(fields["fc-exact"].value, 1.25);
+  for (const value of [NaN, -1, 9]) {
+    fields["fc-exact"].value = value;
+    context._fcSlide(fields["fc-exact"]);
+    assert.match(fields["fc-inspect"].textContent, /0 to 8 mm/);
+    assert.equal(fields["fc-range"].value, 1.25);
+  }
+});

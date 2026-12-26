@@ -38,7 +38,7 @@ PLYWOOD_NOTE = ("Experimental: plywood is modelled as one isotropic, linear elas
                 "values are for in-plane bending and tension of flexures that run along the face "
                 "grain. Creep and moisture changes are not modelled.")
 # Stage 2 fields. They are left out of the id when empty, so stage 1 ids stay valid.
-_PLYWOOD_FIELDS = ("plies", "sheet_plies", "panel_shear_mpa")
+_PLYWOOD_FIELDS = ("plies", "sheet_plies", "panel_shear_mpa", "face_grain_angle_deg")
 
 _Text = Annotated[str, Field(max_length=500)]
 _Plies = Annotated[int, Field(ge=2, le=100, strict=True)]
@@ -73,6 +73,7 @@ class UserMaterial(_Record):
     fatigue_mpa: UserProperty | None = None
     plies: _Plies | None = None  # plywood only: ply count of the stock the values belong to
     sheet_plies: _Plies | None = None  # plywood only: ply count of the sheet to be cut
+    face_grain_angle_deg: float | None = Field(default=None, strict=True)
     panel_shear_mpa: UserProperty | None = None  # plywood only, for reference
 
     @model_validator(mode="after")
@@ -91,6 +92,8 @@ class UserMaterial(_Record):
             if not 0 < low <= high:
                 raise ValueError("the thickness range must be positive, smallest first")
         if self.plies is None:
+            if self.face_grain_angle_deg is not None:
+                raise ValueError("a face grain angle needs plies")
             if self.sheet_plies is not None or self.panel_shear_mpa:
                 raise ValueError("a sheet ply count or panel shear modulus needs plies, the ply "
                                  "count that the values belong to")
@@ -202,6 +205,7 @@ class UserMaterial(_Record):
             "unavailable": self.unavailable(),
             "model_note": PLYWOOD_NOTE if self.is_plywood else ISOTROPIC_NOTE,
             **({"experimental": True, "plies": self.plies, "sheet_plies": self.sheet_plies,
+                "face_grain_angle_deg": self.face_grain_angle_deg,
                 "limitations": self.limitations()} if self.is_plywood else {}),
         }
 

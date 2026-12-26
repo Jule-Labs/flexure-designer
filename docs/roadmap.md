@@ -20,7 +20,7 @@ Build on [guide comparison](family-library.md#fixed-interface-guide-comparison) 
 Start with the guide and a folded reducer. Carry user-defined process limits through the comparison. Keep mechanical performance, manufacturing suitability and evidence for each material property visible separately.
 
 - [#72 · Propagate process bias and dimensional tolerances](https://github.com/Jule-Labs/flexure-designer/issues/72)
-- [#73 · Rank designs by robustness](https://github.com/Jule-Labs/flexure-designer/issues/73)
+- [#73 · Rank designs by robustness](https://github.com/Jule-Labs/flexure-designer/issues/73) · [Replay the ranking reversal](width-ranking.md)
 
 **Exit check** — Recover the nominal result at zero variation. Compare two designs using identical scenarios, show a ranking reversal and repeat the study with a saved seed. Preserve locks. Distinguish a simulated pass fraction from measured production yield.
 
@@ -29,7 +29,7 @@ Start with the guide and a folded reducer. Carry user-defined process limits thr
 Let a designer specify the response they want. Start with a constant-force interval, then add a snap target with an explicit loading direction and path.
 
 - [#74 · Define targets and score traces](https://github.com/Jule-Labs/flexure-designer/issues/74)
-- [#75 · Synthesize and independently check a candidate](https://github.com/Jule-Labs/flexure-designer/issues/75)
+- [#75 · Synthesize and independently check a candidate](https://github.com/Jule-Labs/flexure-designer/issues/75) · [Parallel guide experiment](guide-synthesis.md)
 
 **Exit check** — Recover a known response, reject a trace that ends before the target interval and explain an unsuccessful search. Recheck the winning design at finer resolution and report any change in branch, peak or constraint status.
 
@@ -44,6 +44,10 @@ Extend [MCP support](https://github.com/Jule-Labs/flexure-designer/issues/63) so
 
 ## Parallel work
 
+**[Evolve · #88](https://github.com/Jule-Labs/flexure-designer/issues/88)** — [Replay the parallel-guide control](experiments/evolve-guide.md), compare three selection strategies and open earlier survivors in Freeform.
+
 **[Workshop · Physical validation](https://github.com/Jule-Labs/flexure-designer/milestone/5)** — Pair the [width coupon](https://github.com/Jule-Labs/flexure-designer/issues/10) with the [aluminum guide study](experiments/2026-12-17-guide-stock.md). [#78](https://github.com/Jule-Labs/flexure-designer/issues/78) compares original predictions, as-built simulations and measured traces. We can test data handling now. Physical validation requires documented measurements for the stated specimen and range.
 
 **[Research · Mechanics and model extensions](https://github.com/Jule-Labs/flexure-designer/milestone/6)** — Investigate variable-section beams, curved elements, contact and out-of-plane motion. Start with a reproducible reference and an explicit tolerance. Bring a capability into a release milestone once its supported range and limitations are understood.
+
+See the [linear taper study](experiments/2026-12-20-linear-taper.md) for cantilever and fixed-guided reference cases.

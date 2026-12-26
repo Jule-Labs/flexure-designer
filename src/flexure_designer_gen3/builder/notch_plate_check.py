@@ -1,11 +1,11 @@
-"""Plate-FEA reference for a circular notch hinge: the cut blank as a 2D plane-stress solid.
+"""Plane-stress plate reference for circular and elliptical notch hinges.
 
 The independent check for the stepped beam model in ``variable_section`` (issue #23). It uses the repo's
 plate path: the thickness-graded gmsh mesh and quadratic (T6) plane-stress stiffness of
 ``realized_mesh`` (``graded_mesh`` + ``assemble_stiffness``), the same elements the realized-geometry
 verifier uses.
 
-Specimen (x along the hinge axis, mm)::
+Circular specimen (x along the hinge axis, mm)::
 
     x = -e .. 0          stiff block, height T = t + 2 r
     x =  0 .. 2 r        blank of height T with two semicircular cuts of radius r centred at (r, +-T/2),
@@ -16,6 +16,9 @@ The face ``x = -e`` is clamped (both displacement components). The face ``x = 2 
 pure moment (linear axial traction, zero net force) or a transverse force (uniform shear traction), as
 consistent T6 edge loads. The reported compliance is work-conjugate: ``f . u / P^2`` for the load ``P``
 (rad/(N mm) for the moment, mm/N for the force), so it does not depend on how the face warps.
+
+For elliptical cuts, replace the axial radius by a and retain the transverse radius r.
+The load face moves to x = 2 a + e. The height and both end block lengths stay fixed.
 
 The beam model of the same specimen is ``ProfileChain((block, notch, block))`` (see
 ``beam_specimen_profile``), so the blocks are counted in both.
@@ -28,11 +31,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import scipy.sparse.linalg as spla
+from shapely.affinity import scale
 from shapely.geometry import Point, box
 
 from flexure_designer_gen3.builder import realized_mesh
 from flexure_designer_gen3.builder.variable_section import (
     CircularNotchProfile,
+    EllipticalNotchProfile,
     ProfileChain,
     UniformProfile,
 )
@@ -116,10 +121,38 @@ def circular_notch_plate_compliance(
     depth_mm: float,
     elements_across: float = 8.0,
 ) -> PlateResult:
-    """Plane-stress T6 solve of the specimen; returns the work-conjugate moment and force compliances."""
-    r, t, e = float(radius_mm), float(min_thickness_mm), float(block_mm)
-    poly = specimen_polygon(r, t, e)
-    T = t + 2 * r
+    """Circular case of the elliptical plate solve, with equal semiaxes."""
+    return elliptical_notch_plate_compliance(
+        radius_mm, radius_mm, min_thickness_mm, block_mm=block_mm,
+        E_mpa=E_mpa, poisson=poisson, depth_mm=depth_mm, elements_across=elements_across,
+    )
+
+
+def elliptical_specimen_polygon(notch: EllipticalNotchProfile, block_mm: float):
+    """Stretch the circular cut along X, keeping the final block lengths fixed."""
+    if not math.isfinite(block_mm) or block_mm <= 0:
+        raise ValueError("Block length must be finite and positive")
+    ratio = notch.axial_radius / notch.radial_radius
+    circular = specimen_polygon(notch.radial_radius, notch.min_thickness, block_mm / ratio)
+    return circular if ratio == 1 else scale(circular, xfact=ratio, yfact=1, origin=(0, 0))
+
+
+def elliptical_notch_plate_compliance(
+    axial_radius_mm: float,
+    radial_radius_mm: float,
+    min_thickness_mm: float,
+    *,
+    block_mm: float,
+    E_mpa: float,
+    poisson: float,
+    depth_mm: float,
+    elements_across: float = 8.0,
+) -> PlateResult:
+    """Plane-stress T6 solve with independent axial and transverse cut radii."""
+    notch = EllipticalNotchProfile(axial_radius_mm, radial_radius_mm, min_thickness_mm)
+    poly = elliptical_specimen_polygon(notch, block_mm)
+    t = notch.min_thickness
+    T = notch.blank_thickness_mm
     spec = realized_mesh.FlexureMeshSpec(
         elements_across=float(elements_across),
         element_order=2,
@@ -132,7 +165,7 @@ def circular_notch_plate_compliance(
     D = E_mpa / (1 - nu * nu) * np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu) / 2]])
     K = realized_mesh.assemble_stiffness(points, conn, D, depth_mm).tocsc()
 
-    x_fix, x_load = -e, 2 * r + e
+    x_fix, x_load = -block_mm, notch.length_mm + block_mm
     fixed = np.nonzero(np.abs(points[:, 0] - x_fix) < _FACE_TOL)[0]
     edges = _face_edges(points, conn, x_load)
     if len(fixed) < 3 or not edges:
