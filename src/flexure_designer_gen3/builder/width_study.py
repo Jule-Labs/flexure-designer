@@ -165,6 +165,23 @@ def _variation_ranges(rows):
     return {"case_count": len(rows), "metrics": metrics}
 
 
+def _response_changes(nominal, reference, variation_ranges):
+    """Separate the shared shift from independent offsets about that same reference."""
+    metrics = {}
+    for key in _METRICS:
+        base = reference[key]
+        bounds = variation_ranges["metrics"][key]["range"]
+        metrics[key] = {
+            "bias_delta": base - nominal[key]
+            if base is not None and nominal[key] is not None
+            else None,
+            "variation_delta_range": [value - base for value in bounds]
+            if base is not None and bounds is not None
+            else None,
+        }
+    return {"reference_case": reference["name"], "metrics": metrics}
+
+
 @compliant_body_model()
 def study(selection: Selection, plan: WidthPlan) -> dict:
     """Hold placement, depth, material and stroke fixed across all cases."""
@@ -191,6 +208,7 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
     run("nominal", 0.0, {})
     if plan.bias_mm:
         run("bias", plan.bias_mm, {})
+    reference = cases[-1]
     variation_start = len(cases)
     for name, offsets in scenarios(plan, sorted(features)):
         run(name, plan.bias_mm, offsets)
@@ -198,7 +216,7 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
     for key in _METRICS:
         values = [case[key] for case in cases if case[key] is not None]
         ranges[key] = [min(values), max(values)] if values else None
-    return {
+    report = {
         "selection": selection.model_dump(mode="json"),
         "plan": plan.model_dump(),
         "features": features,
@@ -208,6 +226,8 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
         "variation_ranges": _variation_ranges(cases[variation_start:]),
         "failed_solves": sum(c["solve_error"] is not None for c in cases),
     }
+    report["response_changes"] = _response_changes(cases[0], reference, report["variation_ranges"])
+    return report
 
 
 def main():
