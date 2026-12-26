@@ -47,6 +47,7 @@ jobs:
             tests/flexure_designer_gen3/test_page_policy.py \
             tests/flexure_designer_gen3/test_mcp_server.py \
             tests/flexure_designer_gen3/test_mcp_freeform_edit.py \
+            tests/flexure_designer_gen3/builder/test_brief_comparison.py \
             tests/flexure_designer_gen3/test_{buckling,nonlinear_stress_sampling,nonlinear_stress_distribution}.py \
             tests/flexure_designer_gen3/test_cli.py \
             tests/test_packaging_tools.py tests/test_workflow_pins.py
