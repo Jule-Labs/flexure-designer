@@ -59,3 +59,25 @@ This comparison covers linear in-plane bending and axial extension at the
 listed dimensions. It excludes shear deformation, plate effects, nonlinear
 snap-through and physical measurements. Freeform editing, process checks and
 slot-plate export remain open.
+
+## Export the blade outline
+
+Run this example in the project Python environment to inspect the isolated
+blade in CAD.
+
+```python
+from pathlib import Path
+from flexure_designer_gen3.builder.arc_blade import ArcBlade
+
+blade = ArcBlade(radius_mm=20, sweep_deg=-90, thickness_mm=0.4)
+Path("arc-blade.dxf").write_bytes(blade.outline_dxf_bytes())
+```
+
+The DXF contains one closed polyline on the CUT layer in millimetres. Its
+two circular edges have radii 19.8 and 20.2 mm around (0, −20) mm. Straight
+radial faces cross the centreline at (0, 0) and (20, −20) mm. Change the
+sweep to +90° to mirror the outline above the X axis.
+
+The polyline stores each arc using its DXF bulge, so solver chord count
+does not affect the drawing. This is nominal geometry for an isolated blade.
+It includes no mounts, slot plate, kerf compensation or process checks.

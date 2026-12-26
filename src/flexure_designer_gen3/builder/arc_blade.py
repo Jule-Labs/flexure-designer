@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import math
 from dataclasses import dataclass
 from operator import index
@@ -35,6 +36,52 @@ class ArcBlade:
     def length_mm(self) -> float:
         """Continuous centreline arc length."""
         return self.radius_mm * math.radians(abs(self.sweep_deg))
+
+    def outline_dxf_bytes(self) -> bytes:
+        """Nominal blade in mm, with circular sides and radial ends on CUT."""
+        import ezdxf
+
+        radius = self.radius_mm
+        half = self.thickness_mm / 2
+        outer, inner = radius + half, radius - half
+        direction = math.copysign(1.0, self.sweep_deg)
+        angle = math.radians(abs(self.sweep_deg))
+        # DXF bulge encodes the signed sweep to the next vertex. Return along
+        # the inner edge in reverse. The two end faces have zero bulge.
+        bulge = direction * math.tan(angle / 4)
+        sine = 0.0 if abs(self.sweep_deg) == 180 else math.sin(angle)
+        rise = 2 * math.sin(angle / 2) ** 2
+
+        def end(r: float, offset: float) -> tuple[float, float]:
+            return r * sine, direction * (offset + r * rise)
+
+        outer_end = end(outer, -half)
+        inner_end = end(inner, half)
+        if (
+            not bulge
+            or not all(map(math.isfinite, (*outer_end, *inner_end, outer)))
+            or outer_end == inner_end
+            or outer_end == (0, -direction * half)
+            or inner_end == (0, direction * half)
+        ):
+            raise ValueError("Arc dimensions cannot be represented in the DXF outline")
+
+        doc = ezdxf.new("R2000", units=ezdxf.units.MM)
+        doc.layers.add("CUT", color=1)
+        doc.modelspace().add_lwpolyline(
+            [
+                (0, -direction * half, bulge),
+                (*outer_end, 0),
+                (*inner_end, -bulge),
+                (0, direction * half, 0),
+            ],
+            format="xyb",
+            close=True,
+            dxfattribs={"layer": "CUT"},
+        )
+        stream = io.StringIO()
+        doc.write(stream)
+        return stream.getvalue().encode("utf-8")
 
     def chain(
         self,
