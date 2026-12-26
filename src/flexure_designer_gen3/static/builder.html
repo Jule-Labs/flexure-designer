@@ -8817,9 +8817,20 @@ function _fcComparison(r) {
     '" max="' + max + '" value="' + x + '" step="any" oninput="_fcSlide(this)"></label>' +
     '<input id="fc-range" aria-label="Shared input slider (mm)" type="range" style="width:100%" min="' + min +
     '" max="' + max + '" value="' + x + '" step="any" oninput="_fcSlide(this)">' +
+    '<button type="button" class="vcard-plate-btn" id="fc-prev" onclick="_fcStep(-1)"' +
+    (x <= min ? ' disabled' : '') + '>Previous sample</button> ' +
+    '<button type="button" class="vcard-plate-btn" id="fc-next" onclick="_fcStep(1)"' +
+    (x >= max ? ' disabled' : '') + '>Next sample</button> ' +
     '<button type="button" class="vcard-plate-btn" onclick="_fcEnd(_fcurve.res)">Current end</button> ' +
     '<button type="button" class="vcard-plate-btn" onclick="_fcEnd(_fcPinned)">Pinned end</button>' +
     '<div class="vcard-plate-hint">Interpolated in trace order. A zero crossing alone cannot establish stability.</div>';
+}
+function _fcStep(direction) {
+  const field = document.getElementById("fc-exact");
+  const x = curveStep(_fcurve.res.points, _fcPinned.points, field.valueAsNumber, direction);
+  if (x === null) return;
+  field.value = x;
+  _fcSlide(field);
 }
 function _fcEnd(trace) {
   const field = document.getElementById("fc-exact");
@@ -8829,7 +8840,11 @@ function _fcEnd(trace) {
 function _fcSlide(control) {
   const x = control.valueAsNumber;
   const inspect = document.getElementById("fc-inspect");
-  if (!Number.isFinite(x) || x < Number(control.min) || x > Number(control.max)) {
+  const min = Number(control.min), max = Number(control.max);
+  const valid = Number.isFinite(x) && x >= min && x <= max;
+  document.getElementById("fc-prev").disabled = !valid || x <= min;
+  document.getElementById("fc-next").disabled = !valid || x >= max;
+  if (!valid) {
     inspect.textContent = "Enter an input from " + control.min + " to " + control.max + " mm.";
     return;
   }
