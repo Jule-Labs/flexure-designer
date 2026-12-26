@@ -449,6 +449,8 @@ A trial marked **stale or incomplete builder validation** uses one budget slot a
 
 In **Project → Open project**, load `guide-run/selected.flexure.json`. Inspect the named ports and open **Tune flexures** to see the right blade locked at its original 0.50 mm. The project carries editable geometry and targets. Opening it triggers fresh builder checks. The stock example can trigger a frame fallback because its envelope is too small for the default frame margin. Inspect the realized outline before using the design. The ranking supplies no plate verification, physical evidence or fabrication approval.
 
+If the local replay prints `Replay stopped`, the next line confirms that no files were written. The command exits with status 1 before creating the output directory, even if it already scored some widths. Retry the full brief after correcting the error.
+
 ## Model limits
 
 - A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth, the internal lever split and a reducer's coupler width. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.

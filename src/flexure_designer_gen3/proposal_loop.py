@@ -168,7 +168,12 @@ async def propose(client, max_force: float, budget: int):
 
 async def replay(max_force: float, budget: int):
     async with Client(build_server()) as client:
-        return await propose(client, max_force, budget)
+        try:
+            return await propose(client, max_force, budget)
+        except ValueError as exc:
+            # Leave the MCP task group normally so it cannot wrap the diagnostic.
+            failure = exc
+    raise failure
 
 
 def main():
@@ -181,7 +186,10 @@ def main():
         parser.error("Choose a finite positive force limit in N.")
     if args.directory.exists():
         parser.error("Choose a new directory for each brief.")
-    report, project = anyio.run(replay, args.max_force, args.budget)
+    try:
+        report, project = anyio.run(replay, args.max_force, args.budget)
+    except ValueError as exc:
+        parser.exit(1, f"Replay stopped. {exc}\nNo report or project was written.\n")
     args.directory.mkdir(parents=True)
     for name, result in (("comparison.json", report), ("selected.flexure.json", project)):
         if result is not None:
