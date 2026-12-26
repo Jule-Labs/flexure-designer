@@ -196,6 +196,29 @@ def test_batch_yield_is_refused_outside_the_stock():
     assert not out["ok"] and "3.5 to 4.1 mm sheet" in out["note"]
 
 
+@pytest.mark.parametrize("sheet", [3.5, 4.1])
+def test_sampled_sheet_outside_stock_cannot_pass_yield(sheet):
+    from flexure_designer_gen3.builder.tolerance import tolerance_analysis
+
+    # These six draws include three positive and three negative sheet offsets.
+    out = tolerance_analysis(guide(sheet=sheet), seed=0, n_samples=6, require_gate=False)
+    assert out["ok"] and out["n_samples"] == 6
+    assert out["n_solved"] == 3
+    assert out["fail_breakdown"] == {"stock": 3}
+    assert out["yield_frac"] == pytest.approx(0.5)
+
+
+def test_all_draws_outside_stock_preserve_failure_without_yield_estimate():
+    from flexure_designer_gen3.builder.tolerance import tolerance_analysis
+
+    # The first draw increases the sheet thickness above the upper limit.
+    out = tolerance_analysis(guide(sheet=4.1), seed=0, n_samples=1, require_gate=False)
+    assert not out["ok"]
+    assert out["n_samples"] == 1 and out["n_solved"] == 0
+    assert out["fail_breakdown"] == {"stock": 1}
+    assert out.get("yield_frac") is None
+
+
 def test_flexures_in_two_directions_cannot_all_follow_the_grain():
     stock = birch_4mm_3ply()
     comp = guide()
