@@ -8688,7 +8688,7 @@ function _plateSectionHtml() {
       } else if (r.ok) {
         h += `<div class="vcard-plate-diff">no beam ratio to compare (the coupled beam audit did not converge)</div>`;
       }
-      if (!r.ok) h += `<div class="vcard-plate-fail">plate FEA gave no ratio: ${_escHtml(r.reason || "unknown")}</div>`;
+      if (!r.ok) h += `<div class="vcard-plate-fail">plate FEA gave no ratio: ${_escHtml(r.install_hint || r.reason || "unknown")}</div>`;
       if (r.ok && r.gate_warning) h += `<div class="vcard-plate-diff pl-warn">plate verdict gate: ${_escHtml(r.gate_warning)} (ratio shown is the solved value)</div>`;
       for (const miss of _limitMisses(r.limit_failures)) h += `<div class="vcard-plate-diff pl-warn">△ below the ${PROCESS_NAMES[r.process] || r.process} limits: ${_escHtml(miss)}${r.ok ? " (solved as drawn)" : ""}</div>`;
     }
@@ -9653,7 +9653,7 @@ async function fetchRealizedRef() {
     });
     const d = await r.json();
     if (token !== state._realizedToken || !state.realizedMode) return;  // stale / toggled off
-    if (d.error) { _setInfo("not previewable: " + d.error, true); _removeRealizedLayer(); return; }
+    if (d.error) { _setInfo("not previewable: " + (d.install_hint || d.error), true); _removeRealizedLayer(); return; }
     state.realizedRef = d;
     // Ensure each driven input has a stroke entry (default 0); seed the first input from
     // the bottom "Input stroke" slider so single-DOF stages respond to it immediately.

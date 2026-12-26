@@ -27,7 +27,7 @@ The development setup above includes all solvers and tests. The base package sup
 
 The console command starts `flexure_designer_gen3.server:app`. The wheel retains the first-generation `flexure_designer` package for shared mechanics and historical imports, including the archive router in `flexure_designer.server_gen3`. The historical name `flexure_designer_next` refers to the second-generation density optimizer.
 
-On macOS and Linux, `./server.sh start`, `status`, `logs` and `stop` manage the same local app on port 8078. The script uses the checkout’s `.venv` and checks the process start time and command before stopping it. If upgrading from a version that wrote only a PID, stop the old server with its original launcher first. On restart the last 4 MiB of the previous log are saved as `logs/server.log.prev`.
+On macOS and Linux, `./server.sh start`, `status`, `logs` and `stop` manage the same local app on port 8078. The script uses the checkout’s `.venv` and checks the UTC process start time and command before stopping it. If the command matches but the recorded start time differs, the launcher preserves both identity files and refuses to signal or replace the process. Inspect the PID before restarting. If upgrading from a version that wrote only a PID, stop the old server with its original launcher first. On restart the last 4 MiB of the previous log are saved as `logs/server.log.prev`.
 
 ## Try a design
 

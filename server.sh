@@ -31,17 +31,27 @@ mkdir -p "$LOG_DIR"
 _server_identity() {
     local pid="$1" identity
     [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
-    identity="$(LC_ALL=C ps -ww -p "$pid" -o lstart= -o command=)" || return 1
+    identity="$(TZ=UTC LC_ALL=C ps -ww -p "$pid" -o lstart= -o command=)" || return 1
     [[ "$identity" == *" -m uvicorn flexure_designer_gen3.server:app --host "* ]] || return 1
     printf '%s\n' "$identity"
 }
 
 _is_running() {
     [[ -s "$PID_FILE" && -s "$IDENTITY_FILE" ]] || return 1
-    local pid identity
+    local pid identity saved command
     pid="$(cat "$PID_FILE")" || return 1
     identity="$(_server_identity "$pid")" || return 1
-    [[ "$identity" == "$(cat "$IDENTITY_FILE")" ]]
+    saved="$(cat "$IDENTITY_FILE")" || return 1
+    [[ "$identity" == "$saved" ]] && return 0
+    # A previous launcher may have recorded local time. A reused PID could
+    # also have the same command. Never signal it or overwrite its records.
+    command="$(TZ=UTC LC_ALL=C ps -ww -p "$pid" -o command=)" || return 1
+    if [[ -n "$command" && "$saved" == *" $command" ]]; then
+        echo "PID $pid matches the server command but its start time differs." >&2
+        echo "Keeping PID and identity files. Check the process before restarting." >&2
+        exit 1
+    fi
+    return 1
 }
 
 cmd_start() {

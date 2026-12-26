@@ -75,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [legacy, density, gen3]
+        suite: [legacy, legacy-inverter, density, gen3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
@@ -84,7 +84,14 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxft2 libxcursor1
       - run: uv sync --locked --extra dev
       - if: matrix.suite == 'legacy'
-        run: uv run --locked pytest -q -m 'not slow' tests/test_*.py
+        run: >-
+          uv run --locked pytest -q -m 'not slow' tests/test_*.py
+          --deselect=tests/test_density_three_field.py::test_inverter_topology_robust_across_three_threshold_levels
+      # Keep the known failure blocking without obscuring other legacy regressions.
+      - if: matrix.suite == 'legacy-inverter'
+        run: >-
+          uv run --locked pytest -q
+          tests/test_density_three_field.py::test_inverter_topology_robust_across_three_threshold_levels
       - if: matrix.suite == 'density'
         run: uv run --locked pytest -q -m 'not slow' tests/flexure_designer_next -k 'not gate1_evaluate_v2a'
       # These legacy checks exercise external evaluator scripts absent from this distribution.
