@@ -3,6 +3,10 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+env:
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+
 jobs:
   release:
     strategy:
@@ -29,6 +33,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxft2 libxcursor1
       - run: uv sync --locked --extra dev
       - run: uv run --locked pytest --collect-only -q
+      - name: Compare Ruff and strict mypy with the reviewed baseline
+        if: runner.os == 'Linux'
+        run: uv run --locked --extra dev --extra proposer python scripts/check_quality.py
       - name: Check examples, mechanics and local API
         run: |
           uv run --locked pytest -q -m 'not slow' \
@@ -41,7 +48,9 @@ jobs:
             tests/flexure_designer_gen3/test_mcp_server.py \
             tests/flexure_designer_gen3/test_mcp_freeform_edit.py \
             tests/flexure_designer_gen3/builder/test_brief_comparison.py \
-            tests/test_workflow_pins.py
+            tests/flexure_designer_gen3/test_{buckling,nonlinear_stress_sampling,nonlinear_stress_distribution}.py \
+            tests/flexure_designer_gen3/test_cli.py \
+            tests/test_packaging_tools.py tests/test_workflow_pins.py
       - run: node --test scripts/ui_smoke/indexer_measure_test.js scripts/ui_smoke/gain_direction_test.js scripts/ui_smoke/force_curve_test.js scripts/ui_smoke/user_material_test.js scripts/ui_smoke/indexer_check_message_test.js scripts/ui_smoke/process_limits_test.js scripts/ui_smoke/imported_ids_test.js
       - name: Build and verify the installed wheel
         run: |
@@ -60,3 +69,37 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxft2 libxcursor1
       - run: uv sync --locked --extra dev
       - run: uv run --locked flexure-designer check
+
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [legacy, legacy-inverter, density, gen3]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxft2 libxcursor1
+      - run: uv sync --locked --extra dev
+      - if: matrix.suite == 'legacy'
+        run: >-
+          uv run --locked pytest -q -m 'not slow' tests/test_*.py
+          --deselect=tests/test_density_three_field.py::test_inverter_topology_robust_across_three_threshold_levels
+      # Keep the known failure blocking without obscuring other legacy regressions.
+      - if: matrix.suite == 'legacy-inverter'
+        run: >-
+          uv run --locked pytest -q
+          tests/test_density_three_field.py::test_inverter_topology_robust_across_three_threshold_levels
+      - if: matrix.suite == 'density'
+        run: uv run --locked pytest -q -m 'not slow' tests/flexure_designer_next -k 'not gate1_evaluate_v2a'
+      # These legacy checks exercise external evaluator scripts absent from this distribution.
+      - if: matrix.suite == 'density'
+        continue-on-error: true
+        run: uv run --locked pytest -q tests/flexure_designer_next -k gate1_evaluate_v2a
+      # Historical studies reference run folders excluded from source distributions.
+      - if: matrix.suite == 'gen3'
+        continue-on-error: true
+        run: uv run --locked pytest -q -m 'not slow' tests/flexure_designer_gen3 --ignore=tests/flexure_designer_gen3/builder

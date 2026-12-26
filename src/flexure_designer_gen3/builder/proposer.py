@@ -43,6 +43,7 @@ from flexure_designer_gen3.builder.tree import flat_to_tree, tree_from_dict, tre
 from flexure_designer_gen3.builder.tree_screen import ScreenRecord, ScreenSpec, screen_trees
 
 if TYPE_CHECKING:
+    from flexure_designer_gen3.builder.tree import Leaf, Node
     from flexure_designer_gen3.builder.tree_scorecard import ScorecardConfig
 
 

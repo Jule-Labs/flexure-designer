@@ -4,6 +4,8 @@
 
 The formulas are restated in our own notation. Each one cites the author, the work, the equation and the printed page. No text, tables, figures or worked examples are copied from the sources. The examples use our own numbers.
 
+The formula library uses SI units (m, N, Pa). Solver inputs use mm, N and MPa. When passing solver values to a formula, divide lengths by 1,000 and multiply moduli and stresses by 1,000,000. Forces in N stay unchanged. Check each entry’s output units before comparing results.
+
 ## Use it
 
 ```sh

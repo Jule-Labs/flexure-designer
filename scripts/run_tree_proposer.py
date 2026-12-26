@@ -32,6 +32,7 @@ import json
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 # Allow running from the repo root without an editable install
 _REPO = Path(__file__).resolve().parent.parent

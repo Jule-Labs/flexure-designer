@@ -19,7 +19,7 @@ from flexure_designer_gen3.nonlinear_verify import (
     verify_top_n,
 )
 from flexure_designer_gen3.search import polish_top_n, run_search_multi_family
-from flexure_designer_gen3.spec import spec_to_json
+from flexure_designer_gen3.spec import FlexureProblemSpec, spec_to_json
 from flexure_designer_gen3.topology_observation import generate_topology_observation
 # Day 67: spec is resolved dynamically via --spec-module (default
 # flexure_designer_gen3.wli_v0). The wli_v0 module's

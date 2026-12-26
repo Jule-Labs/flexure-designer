@@ -432,11 +432,11 @@ name = "flexure-designer"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
     { name = "cma" },
     { name = "deap" },
     { name = "ezdxf" },
     { name = "fastapi" },
-    { name = "gmsh" },
     { name = "mapbox-earcut" },
     { name = "meshio" },
     { name = "numpy" },
@@ -446,7 +446,6 @@ dependencies = [
     { name = "python-multipart" },
     { name = "pyyaml" },
     { name = "scikit-image" },
-    { name = "scikit-learn" },
     { name = "scipy" },
     { name = "shapely" },
     { name = "trimesh" },
@@ -455,29 +454,41 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
+    { name = "gmsh" },
     { name = "httpx" },
     { name = "mcp" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
+    { name = "scikit-learn" },
 ]
 mcp = [
+    { name = "gmsh" },
     { name = "httpx" },
     { name = "mcp" },
 ]
+plate = [
+    { name = "gmsh" },
+]
 proposer = [
     { name = "anthropic" },
+]
+surrogate = [
+    { name = "scikit-learn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "anthropic", marker = "extra == 'proposer'", specifier = ">=0.40" },
+    { name = "anyio", specifier = ">=4" },
     { name = "cma", specifier = ">=3.3" },
     { name = "deap", specifier = ">=1.4" },
     { name = "ezdxf", specifier = ">=1.3" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "gmsh", specifier = ">=4.13" },
+    { name = "gmsh", marker = "extra == 'dev'", specifier = ">=4.13" },
+    { name = "gmsh", marker = "extra == 'mcp'", specifier = ">=4.13" },
+    { name = "gmsh", marker = "extra == 'plate'", specifier = ">=4.13" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "httpx", marker = "extra == 'mcp'", specifier = ">=0.27" },
     { name = "mapbox-earcut", specifier = ">=2.0.0" },
@@ -495,13 +506,14 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.5" },
     { name = "scikit-image", specifier = ">=0.24" },
-    { name = "scikit-learn", specifier = ">=1.8.0" },
+    { name = "scikit-learn", marker = "extra == 'dev'", specifier = ">=1.8.0" },
+    { name = "scikit-learn", marker = "extra == 'surrogate'", specifier = ">=1.8.0" },
     { name = "scipy", specifier = ">=1.12" },
     { name = "shapely", specifier = ">=2.0" },
     { name = "trimesh", specifier = ">=4.4" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
-provides-extras = ["dev", "mcp", "proposer"]
+provides-extras = ["dev", "mcp", "plate", "proposer", "surrogate"]
 
 [[package]]
 name = "fonttools"

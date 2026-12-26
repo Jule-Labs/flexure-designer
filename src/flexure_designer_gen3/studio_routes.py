@@ -7,11 +7,11 @@ from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import StreamingResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from flexure_designer.page_policy import page_response
 from flexure_designer_gen3.builder import studio
@@ -32,7 +32,7 @@ def studio_page():
     return page_response(Path(__file__).parent / "static" / "studio.html")
 
 
-def _parse(model, body):
+def _parse[T: BaseModel](model: type[T], body: object) -> T:
     try:
         return model.model_validate(body)
     except ValidationError as exc:
@@ -669,6 +669,8 @@ def _tune_action(body, action):
             if action == "dxf":
                 if not report["converged"] or current["failed"]:
                     raise ValueError("A converged plate within its checked limits is required.")
+                if req.source is None:
+                    raise ValueError("A linked stage is required for DXF export.")
                 content = drawing_bytes(polygon, req.source.kerf, "dxf")
                 return Response(
                     content,
@@ -846,7 +848,7 @@ def library_example(key: str):
 
 
 @router.post("/api/builder/brief-compare")
-def compare_against_brief(body: dict):
+def compare_against_brief(body: dict[str, Any]) -> dict[str, Any]:
     """Evaluate saved Freeform designs against one brief, flagging differences before ranking."""
     from .builder.brief_comparison import BriefComparison, compare
 

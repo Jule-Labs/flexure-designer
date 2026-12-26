@@ -21,6 +21,14 @@ Open [Start here](http://127.0.0.1:8078/studio#start) in your browser. The previ
 
 New to flexures? The [quick starts](docs/quickstart/README.md) explain [what a flexure is](docs/quickstart/what-is-a-flexure.md), walk through [your first part](docs/quickstart/first-part.md) in Point design and show how to [read the checks](docs/quickstart/reading-the-checks.md). Others cover the [Force & travel indexer](docs/quickstart/indexer.md), [a small X stage](docs/quickstart/x-stage.md) and the way [from file to part](docs/quickstart/from-file-to-part.md). The [glossary](docs/glossary.md) defines the terms the app uses.
 
+### Installation options
+
+The development setup above includes all solvers and tests. The base package supports beam calculations. Install `flexure-designer[plate]` for Gmsh meshing and plate verification or `flexure-designer[surrogate]` for the first-generation optimizer’s scikit-learn screening. The `mcp` extra includes plate support. On Ubuntu, install `libglu1-mesa libxrender1 libxft2 libxcursor1` for Gmsh.
+
+The console command starts `flexure_designer_gen3.server:app`. The wheel retains the first-generation `flexure_designer` package for shared mechanics and historical imports, including the archive router in `flexure_designer.server_gen3`. The historical name `flexure_designer_next` refers to the second-generation density optimizer.
+
+On macOS and Linux, `./server.sh start`, `status`, `logs` and `stop` manage the same local app on port 8078. The script uses the checkout’s `.venv` and checks the UTC process start time and command before stopping it. If the command matches but the recorded start time differs, the launcher preserves both identity files and refuses to signal or replace the process. Inspect the PID before restarting. If upgrading from a version that wrote only a PID, stop the old server with its original launcher first. On restart the last 4 MiB of the previous log are saved as `logs/server.log.prev`.
+
 ## Try a design
 
 Open the [mechanism library](http://127.0.0.1:8078/studio#library) to preview nine designs. Choose **Edit in Freeform**, then open **Project** to lock a blade, revise the brief or compare an edit with its source. See the [guide walkthrough and model limits](docs/experiments/2026-12-17-library-revisions.md).

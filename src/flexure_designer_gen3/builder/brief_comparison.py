@@ -8,13 +8,13 @@ lists the results that need rechecking where that brief differs from the
 reference.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
-from shapely.errors import GEOSException
+from shapely.errors import GEOSException  # type: ignore[import-untyped]
 
 from .beam_brief import BeamBrief
-from .composition import composition_from_dict
+from .composition import Anchor, Composition, composition_from_dict
 from .render_members import render_members
 from .studio import Record
 
@@ -50,7 +50,7 @@ AFFECTS = {
 class Design(Record):
     label: str = Field(min_length=1, max_length=200)
     revision: str = Field(default="", max_length=400)
-    composition: dict
+    composition: dict[str, Any]
     brief: BeamBrief | None = None
     process: Literal["wire_edm", "laser", "fdm"] | None = None
 
@@ -61,16 +61,16 @@ class BriefComparison(Record):
     objective: Literal["force", "stress", "drift", "footprint"] = "force"
 
 
-def _round(value, digits=6):
+def _round(value: float, digits: int = 6) -> float:
     return round(float(value), digits)
 
 
-def signature(design, comp):
+def signature(design: Design, comp: Composition) -> dict[str, Any]:
     """Stock, mounts, load case and axes of one design, in mm."""
     modules = [m.parameters for m in comp.modules]
     anchors = {a.role: a for a in comp.anchors if a.role != "mount"}
 
-    def port(a):
+    def port(a: Anchor | None) -> dict[str, Any] | None:
         return None if a is None else {"id": a.id, "x_mm": _round(a.x_mm), "y_mm": _round(a.y_mm)}
 
     depth = "out_of_plane_thickness_mm"
@@ -100,7 +100,7 @@ def signature(design, comp):
                             }
                             for h in a.bolt_holes
                         ),
-                        key=lambda h: h["id"],
+                        key=lambda h: str(h["id"]),
                     ),
                     "bolt_head_diameter_mm": _round(a.bolt_head_diameter_mm),
                     "bolt_edge_mm": _round(a.bolt_edge_mm),
@@ -108,7 +108,7 @@ def signature(design, comp):
                 for a in comp.anchors
                 if a.role == "mount"
             ),
-            key=lambda m: m["id"],
+            key=lambda m: str(m["id"]),
         ),
         "load": {"input": port(anchors.get("input")), "output": port(anchors.get("output"))},
         "axes": {
@@ -118,7 +118,7 @@ def signature(design, comp):
     }
 
 
-def _differences(reference, other):
+def _differences(reference: dict[str, Any], other: dict[str, Any]) -> list[dict[str, Any]]:
     """Categories and parts in which ``other`` differs from ``reference``."""
     found = []
     for category in ("stock", "mounts", "load", "axes"):
@@ -135,7 +135,7 @@ def _differences(reference, other):
     return found
 
 
-def recheck(reference, saved):
+def recheck(reference: BeamBrief, saved: BeamBrief | None) -> list[dict[str, Any]]:
     """Fields of a design's saved brief that differ from the reference, and what they affect."""
     if saved is None:
         return [{"field": "brief", "saved": None, "reference": None, "affects": list(_EVERYTHING)}]
@@ -147,7 +147,7 @@ def recheck(reference, saved):
     ]
 
 
-def footprint(comp):
+def footprint(comp: Composition) -> dict[str, float]:
     assembly = render_members(comp)
     if assembly.skipped_ids or assembly.errored_ids:
         raise ValueError(
@@ -161,20 +161,20 @@ def footprint(comp):
     }
 
 
-def _evaluate(brief, comp):
-    metrics = brief.compare(comp)
+def _evaluate(brief: BeamBrief, comp: Composition) -> dict[str, Any]:
+    metrics: dict[str, Any] = brief.compare(comp)
     metrics["stroke_mm"] = brief.stroke
     metrics["output_mm"] = metrics["travel_mm"] * metrics["output_sign"]
     metrics.update(footprint(comp))
     return metrics
 
 
-def _name(index, row):
+def _name(index: int, row: dict[str, Any]) -> str:
     """A row's label with its revision, or its position if it has none."""
     return f"{row['label']} ({row['revision'] or f'row {index + 1}'})"
 
 
-def compare(req):
+def compare(req: BriefComparison) -> dict[str, Any]:
     brief = req.brief
     rows = []
     for design in req.designs:
@@ -182,7 +182,7 @@ def compare(req):
             comp = composition_from_dict(design.composition)
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"{design.label}: invalid composition. {exc}") from exc
-        row = {
+        row: dict[str, Any] = {
             "label": design.label,
             "revision": design.revision,
             "brief": None if design.brief is None else design.brief.model_dump(),
