@@ -432,6 +432,8 @@ Start the loop yourself in a client connected to the local MCP server. Here is a
 
 > Use the Flexure Designer MCP tools to explore up to three independent copies of parallel_guide. Keep the anchors, material, depth and right_blade fixed. For each freeform_new result, pass its revision to freeform_update_module and change only left_blade thickness_mm. Try 0.70, 0.45 and 0.40 mm in that order. Validate each design_id with wire_edm and read it back with freeform_get. Reject stale or incomplete evidence. At +0.10 mm X input require same-direction X output, 1:1 travel within 5%, at most 5 N input force and 150 MPa peak stress. Rank eligible designs by lowest input force. Report each ID, revision, evidence type and rejection reason. If a target is missing from the tool results, mark it unresolved. If the brief changes, start a new comparison. Stop at the budget. Do not claim a verified export or operate machinery.
 
+If the local replay prints `Replay stopped`, the next line confirms that no files were written. The command exits with status 1 before creating the output directory, even if it already scored some widths. Retry the full brief after correcting the error.
+
 #### Replay locally without an AI service
 
 From the repository root, run the example with the MCP extra. It uses an in-process MCP client for edits and validation, then the local Freeform linear beam model to evaluate the brief. The script runs only when invoked.
