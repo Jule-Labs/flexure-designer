@@ -92,15 +92,27 @@ def _aligned(a: float, b: float) -> bool:
 
 
 def _directions(angles: list[float]) -> list[float]:
-    found: list[float] = []
-    for angle in angles:
-        if not any(_aligned(angle, f) for f in found):
-            found.append(angle)
-    return sorted(round(a, 1) % 180.0 for a in found)
+    if not angles:
+        return []
+    # Start just after the largest gap on the 180° circle, so a group can
+    # straddle zero. Compare to its first axis to prevent transitive chaining.
+    axes = sorted(a % 180.0 for a in angles)
+    gaps = [b - a for a, b in zip(axes, axes[1:] + [axes[0] + 180.0], strict=True)]
+    start = (gaps.index(max(gaps)) + 1) % len(axes)
+    ordered = axes[start:] + [a + 180.0 for a in axes[:start]]
+    low = high = ordered[0]
+    centers = []
+    for axis in ordered[1:]:
+        if not _aligned(axis, low):
+            centers.append((low + high) / 2)
+            low = axis
+        high = axis
+    centers.append((low + high) / 2)
+    return sorted(round(a, 1) % 180.0 for a in centers)
 
 
 def flexure_directions(comp, material_id: str) -> list[float]:
-    """Distinct blade axes for display, rounded to tenths of a degree."""
+    """Centers of blade direction groups, rounded to tenths of a degree."""
     return _directions(_blade_angles(comp, material_id))
 
 
@@ -122,8 +134,7 @@ def _check(comp, m: UserMaterial) -> tuple[list[str], str]:
     except Exception:  # noqa: BLE001 -- an unfinished design cannot be lowered yet
         axes = []
     if not axes:
-        if m.face_grain_angle_deg is not None:
-            problems.append("the specified face grain cannot be checked against the flexures")
+        problems.append("the face grain cannot be checked against the flexures")
         return problems, "The flexure direction could not be read from this design."
     angles = _directions(axes)
     text = " and ".join(f"{a:g}°" for a in angles)
@@ -134,8 +145,9 @@ def _check(comp, m: UserMaterial) -> tuple[list[str], str]:
                             f"by more than {_SAME_DIRECTION_DEG:g}°")
         return problems, f"Face grain at {grain:g}° from +X. Flexures at {text} from +X."
     if len(angles) > 1:
-        problems.append(f"the flexures run at {text} from +X, so they cannot all follow the face "
-                        "grain")
+        problems.append(f"the flexures span more than {_SAME_DIRECTION_DEG:g}° "
+                        f"(directions near {text} from +X). Enter the sheet angle to check "
+                        "each flexure against the face grain")
     return problems, (f"Cut the sheet with its face grain at {text} from +X." if len(angles) == 1
                       else "")
 
