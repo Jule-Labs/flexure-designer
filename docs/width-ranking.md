@@ -69,3 +69,9 @@ cases before relying on that choice.
   that could gain a first pass. With variation disabled the nominal order applies.
 - This analysis always describes the robust objective. It leaves `selected`,
   the independent recheck and both ranking orders unchanged.
+
+## Check the saved draws
+
+For a uniform study with a nonzero band, the comparison regenerates each sample from the saved seed in sorted feature ID order. It checks the offsets for each named sample in every candidate and in the independent recheck. This catches altered draws even when both candidates agree. It does not rerun the mechanical solver.
+
+Keep the original JSON precision. You can reorder rows and keys. If an offset differs, regenerate the study from the intended plan before comparing it. Different seeds can produce identical draws, so the recheck also rejects samples shared with the ranking run.
