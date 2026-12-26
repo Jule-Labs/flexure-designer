@@ -42,6 +42,33 @@ It divides the requested stroke by the resulting difference in travel and
 scales both loads and the output by that factor. Gain is signed output
 travel divided by signed relative stroke.
 
+## Check a force limit
+
+To estimate travel when the actuator cannot supply the requested load,
+give a maximum axial force in newtons. Use the force at one end. The
+other end carries an equal and opposite force.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.paired_force_limit examples/paired-actuator.json --stroke-mm 0.1 --max-force-n 0.1
+```
+
+The example requires 0.142222 N for the requested 0.1 mm gap change.
+With a 0.1 N cap, the gap increases by 0.0703125 mm and the output
+moves 0.03515625 mm. In Python, call
+`limited_response(comp, stroke_mm=0.1, max_force_n=0.1)` from
+`flexure_designer_gen3.builder.paired_force_limit`.
+
+Compare `requested` and `achieved` in the report. When `force_limited`
+is true, the linear model scales each displacement by the ratio of
+available to required force. Extra force capacity never increases the
+requested stroke. A zero limit gives zero motion and an undefined
+gain (`null`). The requested stroke must leave a positive gap even
+before limiting.
+
+This ideal limit assumes the same capacity in tension and compression.
+For a closing stroke, check that the actuator can transmit tension.
+The estimate excludes preload, actuator compliance and travel stops.
+
 ## Check the result
 
 For each example leaf, E = 200,000 N/mm², L = 30 mm, width = 0.8 mm and
