@@ -28,6 +28,21 @@ Only candidates passing the wire EDM gate and the target scorer appear in
 search describes only the widths tried. The locked example reaches about
 4.429 N. The full search selects 0.60 mm and saves its composition in `selected`.
 
+## Diagnose a missed target
+
+When no width qualifies, inspect `closest_miss`. The locked 0.50 mm example
+falls about 3.201 N below the lower limit of 7.63 N at 0.1 mm. The report
+gives the input, signed force, target, local tolerance and distance outside
+the band (`excess_n`). A varying tolerance can put the worst violation
+somewhere other than the largest absolute force error.
+
+Only attempts that miss the tolerance and pass every other search check
+are considered. The smallest worst violation wins this comparison, with
+ties going to the thinner blade. This is a diagnostic only. Selection
+and verification stay empty. If a guide qualifies or no attempt meets
+these conditions, `closest_miss` is null. Each scored violation remains
+available under `score.tolerance_miss` in the corresponding attempt.
+
 ## Read the separate checks
 
 The winner gets one extra trace outside the budget, doubling the continuation
