@@ -72,6 +72,39 @@ vm.runInNewContext(helper + "\nlet _fcPinned; const _escHtml = String;\n" +
 const at = (points, x) => Array.from(context.curveCrossings(points, x), p => [p.force_n, p.output_mm]);
 const pt = (input_mm, force_n, output_mm) => ({input_mm, force_n, output_mm});
 
+const {curveStep} = context;
+const sample = (input_mm, force_n = 1) => ({input_mm, force_n});
+
+test("folds and holds step by distinct input across both traces", () => {
+  const current = [sample(0), sample(4), sample(2), sample(2, -3), sample(1)];
+  const pinned = [sample(0), sample(2), sample(3)];
+  assert.equal(curveStep(current, pinned, 1.5, 1), 2);
+  assert.equal(curveStep(current, pinned, 2, 1), 3);
+  assert.equal(curveStep(current, pinned, 2, -1), 1);
+  assert.equal(curveStep(current, pinned, 3, 1), 4);
+  assert.equal(curveStep(current, pinned, 4, -1), 3);
+});
+
+test("reverse drive and close inputs keep their numerical ordering", () => {
+  const next = 1 + Number.EPSILON;
+  const current = [sample(2, -4), sample(1, -2), sample(0, 0)];
+  const pinned = [sample(next, -3)];
+  assert.equal(curveStep(current, pinned, 1, 1), next);
+  assert.equal(curveStep(current, pinned, next, -1), 1);
+  assert.equal(curveStep(current, pinned, 1, -1), 0);
+});
+
+test("invalid readings are skipped and the cursor never wraps", () => {
+  const points = [sample(-1), null, sample(NaN), sample(Infinity), sample(0, null), sample(1, NaN), sample(2)];
+  assert.equal(curveStep(points, [], -1, 1), 2);
+  assert.equal(curveStep([], points, 2, -1), -1);
+  assert.equal(curveStep(points, [], 2, 1), null);
+  assert.equal(curveStep([], points, -1, -1), null);
+  assert.equal(curveStep([], [], 0, 1), null);
+  assert.equal(curveStep(points, [], NaN, 1), null);
+  assert.equal(curveStep(points, [], Infinity, -1), null);
+});
+
 test("folds keep all crossings in path order, with shared vertices counted once", () => {
   const path = [pt(0,0,1), pt(2,4,3), pt(0,10,5), pt(2,14,7)];
   assert.deepEqual(at(path, 1), [[2,2], [7,4], [12,6]]);
@@ -149,7 +182,7 @@ test("different input, axis or drive sense prevents overlay", () => {
 test("exact input and end controls follow the last sample, including after a fold", () => {
   const ref = {...full, points:[pt(0,0,0), pt(2,4,1), pt(0.125,7,3)]};
   const fields = {
-    "fc-inspect": {},
+    "fc-inspect": {}, "fc-prev": {}, "fc-next": {},
     "fc-range": {id:"fc-range", min:"0", max:"8"},
     "fc-exact": {id:"fc-exact", min:"0", max:"8"},
   };
@@ -158,7 +191,7 @@ test("exact input and end controls follow the last sample, including after a fol
   }
   context.document = {getElementById: id => fields[id]};
   context._fcurve = {res:full};
-  vm.runInNewContext(extract("_fcSlide") + extract("_fcEnd"), context);
+  vm.runInNewContext(extract("_fcSlide") + extract("_fcEnd") + extract("_fcStep"), context);
   assert.match(context.compare(full, ref), /Pinned end/);
   context._fcEnd(ref);
   assert.equal(fields["fc-range"].value, 0.125);
@@ -166,13 +199,28 @@ test("exact input and end controls follow the last sample, including after a fol
   context._fcEnd(full);
   assert.equal(fields["fc-exact"].value, 8);
   assert.match(fields["fc-inspect"].innerHTML, /outside trace/);
+  assert.equal(fields["fc-next"].disabled, true);
+  context._fcStep(-1);
+  assert.equal(fields["fc-exact"].value, 6);
+  assert.equal(fields["fc-next"].disabled, false);
   fields["fc-range"].value = 1.25;
   context._fcSlide(fields["fc-range"]);
   assert.equal(fields["fc-exact"].value, 1.25);
+  context._fcStep(1);
+  assert.equal(fields["fc-range"].value, 2);
+  assert.match(fields["fc-inspect"].innerHTML, /input maximum/);
+  context._fcStep(-1);
+  context._fcStep(-1);
+  assert.equal(fields["fc-exact"].value, 0.125);
+  context._fcStep(-1);
+  assert.equal(fields["fc-prev"].disabled, true);
+  assert.equal(fields["fc-range"].value, 0);
   for (const value of [NaN, -1, 9]) {
     fields["fc-exact"].value = value;
     context._fcSlide(fields["fc-exact"]);
     assert.match(fields["fc-inspect"].textContent, /0 to 8 mm/);
-    assert.equal(fields["fc-range"].value, 1.25);
+    assert.equal(fields["fc-next"].disabled, true);
+    assert.equal(fields["fc-prev"].disabled, true);
+    assert.equal(fields["fc-range"].value, 0);
   }
 });

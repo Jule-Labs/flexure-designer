@@ -33,3 +33,17 @@ function curveCrossings(points, x) {
   }
   return result;
 }
+
+// Navigate in displacement order without reordering either acquisition path.
+function curveStep(currentPoints, pinnedPoints, x, direction) {
+  if (!Number.isFinite(x) || (direction !== 1 && direction !== -1)) return null;
+  let next = null;
+  for (const points of [currentPoints, pinnedPoints]) {
+    for (const p of points) {
+      if (!Number.isFinite(p?.input_mm) || !Number.isFinite(p.force_n)) continue;
+      const v = p.input_mm;
+      if (direction * (v - x) > 0 && (next === null || direction * (v - next) < 0)) next = v;
+    }
+  }
+  return next;
+}
