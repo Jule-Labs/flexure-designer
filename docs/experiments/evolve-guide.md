@@ -20,6 +20,30 @@ Expand **New trials** under any strategy to see only the candidates first screen
 
 To replay, use the same software version, seed, generation count and lock option with a different output directory. Compare the trial widths, parent IDs and ranked `survivors` arrays. Omit `--lock-ba` to let the search resize all blades. The lock fixes bA's width at 0.6 mm. Its length can change between recipes.
 
+## Replay a saved search
+
+Run the following command in the same software environment that generated
+the record. It reads the saved file and prints a summary without updating
+the gallery, projects or run directory.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_replay guide-17/run.json
+```
+
+Replay rebuilds all three strategies from the fixed control, seed, budget
+and bA lock. It checks every trial, including rejected children, parent IDs,
+widths, metrics and reasons for inconclusive screens. It compares survivor
+IDs in rank order at every generation. A search that stopped without parents
+must stop again at the same generation.
+
+A successful command prints completed screen counts and final survivor IDs.
+The comparison is exact, so even small numerical differences between solver
+builds can cause a mismatch. A mismatch exits with a nonzero status. New runs
+record the package version. Older records report `recorded_version` as
+`null` and still undergo the full comparison. A matching version does not
+identify a particular source commit or dependency set. Replay checks beam
+screen reproducibility only. Plate verification remains a separate step.
+
 ## Compare two survivors offline
 
 Choose **Pin** on a survivor, then **Compare** on another survivor in any generation or strategy. The first column of results stays pinned when you close the dialog. **Clear pin** or reloading the page removes the selection. The comparison runs in the browser and leaves the saved run and projects unchanged.

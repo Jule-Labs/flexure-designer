@@ -9,6 +9,7 @@ from random import Random
 
 from shapely.errors import GEOSException
 
+from .. import __version__
 from . import guide_search as guides
 from .beam_brief import BeamBrief
 from .fabrication import _PROCESS_FLOOR_MM
@@ -121,6 +122,21 @@ def run(req: guides.GuideSearch, mode: str, generations: int) -> dict:
     return {"mode": mode, "trials": trials, "survivors": history}
 
 
+def run_header(req: guides.GuideSearch, generations: int) -> dict[str, object]:
+    return {
+        "example": "guide-6061-laser",
+        "seed": req.seed,
+        "locked": req.locked,
+        "generations": generations,
+        "budget_per_mode": POPULATION * generations,
+        "brief": req.brief.model_dump(),
+        "process": req.process,
+        "min_web_mm": req.min_web,
+        "evidence": "Linear beam and geometry screening only",
+        "software_version": __version__,
+    }
+
+
 def main():
     from .guide_generation import gallery, generation_project
 
@@ -137,18 +153,7 @@ def main():
         runs = [run(req, mode, args.generations) for mode in MODES]
     except ValueError as exc:
         parser.error(str(exc))
-    report = {
-        "example": "guide-6061-laser",
-        "seed": req.seed,
-        "locked": req.locked,
-        "generations": args.generations,
-        "budget_per_mode": POPULATION * args.generations,
-        "brief": req.brief.model_dump(),
-        "process": req.process,
-        "min_web_mm": req.min_web,
-        "evidence": "Linear beam and geometry screening only",
-        "runs": runs,
-    }
+    report = {**run_header(req, args.generations), "runs": runs}
     args.directory.mkdir(parents=True)
     (args.directory / "run.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
