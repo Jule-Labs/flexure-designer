@@ -55,6 +55,14 @@ The study varies fixed-guided blades (including the reducer coupler) and lever h
 {"unit":"mm","bias_mm":-0.01,"variation_mm":0.02,"distribution":"uniform","samples":20,"seed":7}
 ```
 
+## Separate the bias shift from independent variation
+
+Read `response_changes.metrics` for force, signed input/output ratio and peak stress. Each `bias_delta` subtracts the nominal prediction from the bias-only prediction. With zero bias, the reference is nominal and the shift is zero wherever a nominal prediction exists.
+
+Each `variation_delta_range` gives the lowest and highest available changes from that same reference across the bounds cases or uniform draws. It excludes the reference itself. Both ends can therefore have the same sign. Missing predictions leave the affected differences null. With no independent cases the range is null.
+
+For the 6061 guide and the 20-draw plan above, the shared −0.01 mm bias lowers the simulated input force by 0.0556 N, from 1.1427 to 1.0871 N. The independent offsets change it by another −0.0767 to +0.0705 N relative to 1.0871 N. These values include predictions below the laser width floor. Check the named cases in `variation_ranges` before using them.
+
 ## Read and replay the report
 
 `observed_ranges` includes every available prediction across the listed cases, including nominal and cases with geometry or process failures. These are sampled extrema. They provide no worst-case guarantee or production yield estimate. Ratio is signed input travel divided by output travel.
