@@ -8830,22 +8830,26 @@ function _fcInspect(r, ref, x) {
   let h = _fcurveSvg(r.points, ref.points, x, hits);
   const fmt = v => Number.isFinite(v) ? Number(v.toPrecision(5)) : "—";
   h += '<div class="vcard-plate-diff">Input ' + fmt(x) + ' mm</div>';
-  let difference;
-  if (hits.some(group => !group.length)) {
-    difference = "unavailable outside the shared trace";
-  } else if (hits.some(group => group.length > 1)) {
-    difference = "multiple crossings, no unique pair";
-  } else {
-    const delta = hits[0][0].force_n - hits[1][0].force_n;
-    difference = (delta > 0 ? "+" : "") + fmt(delta) + " N";
+  function difference(key, unit) {
+    if (hits.some(group => !group.length)) return "unavailable outside the shared trace";
+    if (hits.some(group => group.length > 1)) return "multiple crossings, no unique pair";
+    const [current, pinned] = hits.map(group => group[0][key]);
+    if (![current, pinned].every(Number.isFinite)) return "reading unavailable";
+    const delta = current - pinned;
+    return (delta > 0 ? "+" : "") + fmt(delta) + " " + unit;
   }
-  h += '<div class="vcard-plate-diff">Force (current − pinned) · ' + difference + '</div>';
+  const sameOutput = r.output_anchor_id && r.output_anchor_id === ref.output_anchor_id &&
+    ["x", "y"].includes(r.output_axis) && r.output_axis === ref.output_axis;
+  const travel = sameOutput ? difference("output_mm", "mm") : "requires the same output anchor and linear axis";
+  h += '<div class="vcard-plate-diff">Force (current − pinned) · ' + difference("force_n", "N") + '</div>';
+  h += '<div class="vcard-plate-diff">Output (current − pinned) · ' + travel + '</div>';
   const positions = traces.flatMap(t => t.points.map(p => p.output_mm)).filter(Number.isFinite);
   const low = Math.min(0, ...positions), high = Math.max(0, ...positions);
   const pos = v => high === low ? 140 : 8 + 264 * (v - low) / (high - low);
   for (const [i, t] of traces.entries()) {
     const name = i ? "Pinned" : "Current";
-    h += '<div class="vcard-plate-diff">' + name + ' · output ' + _escHtml(t.output_axis);
+    h += '<div class="vcard-plate-diff">' + name + ' · output ' + _escHtml(t.output_axis) +
+      (t.output_anchor_id ? ' · ' + _escHtml(t.output_anchor_id) : '');
     if (!hits[i].length) h += ' · outside trace';
     for (const [j, p] of hits[i].entries()) {
       h += '<br>' + (hits[i].length > 1 ? '#' + (j + 1) + ' · ' : '') +

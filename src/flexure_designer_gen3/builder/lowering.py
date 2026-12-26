@@ -178,6 +178,8 @@ class LoweredModel:
     on a port. Other input anchors are neither driven nor fixed in this model."""
     anchor_nodes: tuple[tuple[str, str], ...] = ()
     """All snapped (anchor id, survivor node) pairs in composition order."""
+    output_anchor_id: str | None = None
+    """Last snapped output anchor, or None for input fallback."""
 
 
 # ---------------------------------------------------------------------------
@@ -1085,6 +1087,7 @@ def lower_composition_to_model(
     input_node: str | None = None
     input_anchor_id: str | None = None
     output_node: str | None = None
+    output_anchor_id: str | None = None
     in_dof_idx: int = 1   # default: y-direction
     out_dof_idx: int = 1
 
@@ -1107,6 +1110,7 @@ def lower_composition_to_model(
             in_dof_idx = _AXIS_TO_DOF.get(a.force_axis, 1)
         elif a.role == "output":
             output_node = nm
+            output_anchor_id = a.id
             out_dof_idx = _AXIS_TO_DOF.get(a.motion_axis, 1)
 
     # Output-anchor resolution (reviewer P2, fail closed). If the composition has an
@@ -1236,6 +1240,7 @@ def lower_composition_to_model(
         synthetic_sign_witness=bool(not has_authoritative and input_node is not None
                                     and output_node is not None),
         input_anchor_id=input_anchor_id,
+        output_anchor_id=output_anchor_id,
         anchor_nodes=tuple(anchor_nodes),
     )
 
