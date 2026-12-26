@@ -436,6 +436,8 @@ Start the loop yourself in a client connected to the local MCP server. Here is a
 
 From the repository root, run the example with the MCP extra. It uses an in-process MCP client for edits and validation, then the local Freeform linear beam model to evaluate the brief. The script runs only when invoked.
 
+A tool error during validation or read-back stops the command before it writes a report. For a completed replay, the command exits with status 1 if no trial produced a force estimate. Inspect `comparison.json` for the errors before retrying. If at least one trial was scored, the command exits successfully even when no design met the limits. For a partial run it also prints how many trials were scored. Only scored trials can be selected.
+
 ```sh
 uv run --extra mcp python -m flexure_designer_gen3.proposal_loop guide-run --budget 3 --max-force 5
 uv run --extra mcp python -m flexure_designer_gen3.proposal_loop tighter-run --budget 3 --max-force 3
