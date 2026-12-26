@@ -68,19 +68,27 @@ def test_radial_response_matches_assembled_frame(legs, length, radius, width, de
     center_z, rx, ry = np.linalg.solve(tie.T @ K @ tie, load)
     load_z = center_z + rx * y_load - ry * x_load
 
-    response = radial_response(
-        legs=legs,
-        length_mm=length,
-        hub_radius_mm=radius,
-        width_mm=width,
-        depth_mm=depth,
-        E_mpa=E,
-        nu=nu,
-        force_n=force,
-        x_mm=x_load,
-        y_mm=y_load,
-    )
+    params = {
+        "legs": legs,
+        "length_mm": length,
+        "hub_radius_mm": radius,
+        "width_mm": width,
+        "depth_mm": depth,
+        "E_mpa": E,
+        "nu": nu,
+        "force_n": force,
+        "x_mm": x_load,
+        "y_mm": y_load,
+    }
+    response = radial_response(**params)
     assert response["center_z_mm"] == pytest.approx(center_z, rel=1e-8)
     assert response["rx_rad"] == pytest.approx(rx, rel=1e-8)
     assert response["ry_rad"] == pytest.approx(ry, rel=1e-8)
     assert response["load_z_mm"] == pytest.approx(load_z, rel=1e-8)
+
+    reactions = K @ (tie @ np.array([center_z, rx, ry]))
+    for i in range(legs):
+        clamp = radial_response(**params, clamp_index=i)["clamp_reaction"]
+        start = dof_map[f"mount_{i}"] + 2
+        actual = [clamp["fz_n"], clamp["mx_nmm"], clamp["my_nmm"]]
+        assert actual == pytest.approx(reactions[start : start + 3], rel=1e-8, abs=1e-12)
