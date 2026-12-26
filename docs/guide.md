@@ -447,6 +447,8 @@ Each trial starts from a fresh design ID at revision 1. The single left-blade ed
 
 A trial marked **stale or incomplete builder validation** uses one budget slot and receives no force score. The replay checks the design ID, edit revision and wire EDM validation against the builder read-back. The audit must be audit-valid and the validation labels must agree with the current geometry. The replay compares the geometry with a copy of the starting design changed only at the requested left blade width. The loop continues to the next width within budget. If the selected geometry or its validation changes on the final read-back, the replay stops before writing the project. Run the comparison again to obtain fresh evidence.
 
+The replay checks the evidence behind the audit badge. The coupled solve must converge at the requested stroke within the guide’s input tolerance and report same-direction travel. The reported stress must stay within the audit ceiling, and the wire EDM geometry and process checks must pass. The separate linear comparison still applies your brief’s force and stress limits. A badge alone cannot qualify a proposal.
+
 In **Project → Open project**, load `guide-run/selected.flexure.json`. Inspect the named ports and open **Tune flexures** to see the right blade locked at its original 0.50 mm. The project carries editable geometry and targets. Opening it triggers fresh builder checks. The stock example can trigger a frame fallback because its envelope is too small for the default frame margin. Inspect the realized outline before using the design. The ranking supplies no plate verification, physical evidence or fabrication approval.
 
 ## Model limits

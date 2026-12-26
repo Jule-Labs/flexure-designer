@@ -52,6 +52,36 @@ def _current(result, design_id, revision):
             return False
 
 
+def _supports_pass(audit, stroke, tolerance):
+    """Check the local guide's coupled solve and wire EDM evidence before scoring."""
+    gate = audit.get("manufacturability_gate")
+    actual = audit.get("coupled_actual_input_stroke_mm")
+    ratio = audit.get("coupled_signed_ratio")
+    stress = audit.get("max_sum_stress_mpa")
+    ceiling = audit.get("stress_ceiling_mpa")
+    if not all(
+        type(v) in (float, int) and -math.inf < v < math.inf
+        for v in (actual, ratio, stress, ceiling)
+    ):
+        return False
+    return (
+        audit.get("coupled_converged") is True
+        and audit.get("coupled_failure_reason") is None
+        and audit.get("coupled_sign_ok") is True
+        and ratio > 0
+        and audit.get("declared_input_stroke_mm") == stroke
+        and audit.get("coupled_stroke_matched") is True
+        and audit.get("coupled_input_stroke_ok") is True
+        and abs(actual - stroke) <= tolerance * stroke
+        and 0 <= stress <= ceiling
+        and isinstance(gate, dict)
+        and gate.get("process") == "wire_edm"
+        and gate.get("passed") is True
+        and gate.get("geometry_passed") is True
+        and gate.get("process_limits_passed") is True
+    )
+
+
 async def propose(client, max_force: float, budget: int):
     """Compare independent copies. A new brief always starts a new evaluation."""
     if not 1 <= budget <= len(WIDTHS_MM):
@@ -144,6 +174,9 @@ async def propose(client, max_force: float, budget: int):
             or not _current(design, design_id, revision)
             or not isinstance(design.get("composition"), dict)
             or design["composition"] != edited.get("composition")
+            or not _supports_pass(
+                checked["audit"], brief.stroke, baseline["input_stroke_tolerance_frac"]
+            )
         ):
             row["failed"] = ["stale or incomplete builder validation"]
             continue
