@@ -57,15 +57,16 @@ def test_bcm_axial_compliance_without_ea_is_rigid():
 
 
 def test_bcm_vs_prbm_on_parallel_blade():
-    """BCM and PRBM must agree on a single fixed-guided blade within 5%."""
+    """BCM and PRBM must agree on a single fixed-guided blade at small load."""
     from flexure_designer.prbm import prbm_fixed_guided_compliance
 
     L = 60.0
     EI = 2000.0 * (5.0 * 1.0 ** 3 / 12)
     C_bcm = bcm_fixed_guided_compliance(L, EI)
-    C_prbm = prbm_fixed_guided_compliance(length_mm=L, EI_n_mm2=EI)
+    # Compare tangent compliance. At 1 N the linear prediction reaches 0.36 L.
+    C_prbm = prbm_fixed_guided_compliance(length_mm=L, EI_n_mm2=EI, load_n=0.001)
     err = abs(C_bcm - C_prbm) / C_bcm
-    assert err < 0.05, f"BCM vs PRBM disagreement: {err:.2%}"
+    assert err < 1e-6, f"BCM vs PRBM disagreement: {err:.2%}"
 
 
 def test_pipeline_bcm_only_on_toy_spec():

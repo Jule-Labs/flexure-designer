@@ -3,9 +3,10 @@
 Models
 ------
 ``PrbModel.prb_3r``
-    Legacy model, kept for reproducibility. The energy-minimization helpers
-    (SLSQP) and the pipeline use it. A fixed-guided beam comes out 11 % too
-    compliant at small deflection (issue #2).
+    Three Gauss pivots for the multi-body solver. Matches linear bending
+    compliance for arbitrary transverse end force and moment.
+``PrbModel.legacy_prb_3r``
+    Reproduces the historical 1.01 L geometry and compliance offset.
 ``PrbModel.prb_2r_fixed_guided``
     Fixed-guided beam with two pivots. Solved by ``prbm_2r_fixed_guided``.
 ``PrbModel.prb_1r``
@@ -54,8 +55,25 @@ class PrbModel:
 
     @classmethod
     def prb_3r(cls) -> "PrbModel":
+        """Three Gauss-Legendre pivots on the unit span with free end rotation.
+
+        Linear bending energy integrates [M + F(L-x)]²/(2EI) over x.
+        At quadrature node i with normalized weight w_i, a spring of
+        EI/(L w_i) stores exactly the corresponding energy contribution.
+        This integrates the quadratic exactly for constant EI. Finite
+        rotation changes the moment arms, so accuracy there is approximate.
+        """
+        half_spacing = np.sqrt(3.0 / 5.0) / 2
+        end = 0.5 - half_spacing
+        return cls(np.array([[end,          np.inf, np.inf],
+                             [half_spacing, np.inf, 18 / 5],
+                             [half_spacing, np.inf, 9 / 4],
+                             [end,          np.inf, 18 / 5]]))
+
+    @classmethod
+    def legacy_prb_3r(cls) -> PrbModel:
         """Legacy model. 4 segments, 3 torsion springs.
-        Segment lengths sum to ~1.01 (published coefficients from DAS-2D paper Fig. 2).
+        Segment lengths sum to 1.01.
         K_theta values are dimensionless (multiply by EI/L to get N·mm/rad).
 
         Known offset (issue #2): with both end angles held, the small-deflection
@@ -221,6 +239,25 @@ def prbm_fixed_guided_compliance(
     load_direction: tuple[float, float] = (1.0, 0.0),
     load_n: float = 1.0,
 ) -> float:
+    """Transverse compliance in mm/N for a beam normal to the load direction.
+
+    Use the two-pivot model because both end rotations are constrained.
+    Orientation in the plane cannot change the transverse compliance.
+    """
+    direction = np.asarray(load_direction, dtype=float)
+    if direction.shape != (2,) or not np.isfinite(direction).all() or not direction.any():
+        raise ValueError("load_direction must be a nonzero finite 2-vector")
+    if load_n == 0:
+        raise ValueError("load_n must be nonzero for compliance")
+    return prbm_2r_fixed_guided(length_mm, EI_n_mm2, load_n).transverse_mm / load_n
+
+
+def legacy_prbm_fixed_guided_compliance(
+    length_mm: float,
+    EI_n_mm2: float,
+    load_direction: tuple[float, float] = (1.0, 0.0),
+    load_n: float = 1.0,
+) -> float:
     """Compute tip compliance of a fixed-guided beam using the legacy PRB-3R.
 
     Returns C = tip_displacement / load_n (mm/N).
@@ -247,7 +284,7 @@ def prbm_fixed_guided_compliance(
     The beam axis angle is set perpendicular to the load direction so that
     the force is always transverse (bending), not axial.
     """
-    model = PrbModel.prb_3r()
+    model = PrbModel.legacy_prb_3r()
     n_segs = len(model.segments)
     beam = PrbBeamState(
         thetas=np.zeros(n_segs),
@@ -392,7 +429,7 @@ def solve_mechanism_prbm(
 ) -> "KinetostaticResult":
     """Run the energy-minimization kinetostatic solver on a MechanismGraph.
 
-    Each FlexureNeck becomes a PRB-3R fixed-guided beam.  Non-ground
+    Each FlexureNeck becomes a PRB-3R beam clamped to two bodies.  Non-ground
     RigidBody transforms are the kinematic DOFs.  Returns compliance and
     amplification metrics.
 
