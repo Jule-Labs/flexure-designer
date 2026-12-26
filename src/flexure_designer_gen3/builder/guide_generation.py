@@ -105,6 +105,37 @@ def _trial_details(rows: list[dict], trials: list[dict], survivors: list[int]) -
     return "".join(parts) + "</ol></details>"
 
 
+def _generation_index(report: dict) -> str:
+    """Count the survivors at each step, including retained parents."""
+    parts = [
+        "<div id='generations'><table><caption>Survivors by generation</caption>",
+        "<thead><tr><th scope='col'>Generation</th>",
+    ]
+    for run in report["runs"]:
+        parts.append(f"<th scope='col'>{escape(run['mode'].capitalize())}</th>")
+    parts.append("</tr></thead><tbody>")
+    for generation in range(report["generations"]):
+        parts.append(
+            f"<tr><th scope='row'><a href='#generation-{generation}'>"
+            f"Generation {generation}</a></th>"
+        )
+        for run in report["runs"]:
+            if generation >= len(run["survivors"]):
+                parts.append("<td>Stopped</td>")
+                continue
+            rows = [run["trials"][i] for i in run["survivors"][generation]]
+            if not rows:
+                parts.append("<td>No survivors</td>")
+                continue
+            direct = sum(row["family"] == "direct" for row in rows)
+            promising = sum(row["status"] == "promising" for row in rows)
+            parts.append(
+                f"<td>{direct} direct · {len(rows) - direct} compound · {promising} promising</td>"
+            )
+        parts.append("</tr>")
+    return "".join(parts) + "</tbody></table></div>"
+
+
 def gallery(report: dict) -> str:
     """Side-by-side summary with links to the editable generation files."""
     parts = [
@@ -120,6 +151,11 @@ h3{margin:0} a{color:#1555a1} p,small{color:#476075} ol{padding:0;list-style:non
 li{border-top:1px solid #dae2e9;padding:10px 0;font-variant-numeric:tabular-nums}
 details{margin-top:12px;overflow-wrap:anywhere} summary{cursor:pointer;color:#1555a1}
 .inconclusive{color:#805409} strong{color:#12654d} .failed{color:#96420c} small{display:block}
+#generations{overflow:auto;max-height:45vh;border-radius:12px;background:white}
+#generations caption{text-align:left;font-weight:bold;padding:12px}
+#generations thead th{position:sticky;top:0;background:#e1edf6}
+#generations td,#generations th{white-space:nowrap}
+h2[id],#generations{scroll-margin-top:5rem}
 </style><main><h1>Evolve · Parallel guide</h1>""",
         f"<p>Seed {report['seed']} · planned up to {report['budget_per_mode']} per strategy · "
         f"Locked widths: {escape(', '.join(report['locked']) or 'none')}</p>",
@@ -134,8 +170,9 @@ details{margin-top:12px;overflow-wrap:anywhere} summary{cursor:pointer;color:#15
         parts.append(
             f"<p>{escape(run['mode'].capitalize())} · {len(run['trials'])} screens completed</p>"
         )
+    parts.append(_generation_index(report))
     for generation in range(report["generations"]):
-        parts.append(f"<h2>Generation {generation}</h2><section>")
+        parts.append(f"<h2 id='generation-{generation}'>Generation {generation}</h2><section>")
         for run in report["runs"]:
             mode = run["mode"]
             parts.append(f"<article><h3>{mode.capitalize()}</h3>")
@@ -165,6 +202,6 @@ details{margin-top:12px;overflow-wrap:anywhere} summary{cursor:pointer;color:#15
                 f"</ol><a download href='{mode}-{generation}.flexure.json'>"
                 f"Download generation</a>{details}</article>"
             )
-        parts.append("</section>")
+        parts.append("</section><p><a href='#generations'>Back to generation index</a></p>")
     parts.append(PANEL)
     return "\n".join(parts) + "</main></html>\n"

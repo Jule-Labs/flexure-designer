@@ -15,6 +15,18 @@ def main():
         first = page.locator('[title="Dimensions · G0 · #0 · compound"]')
         first.click()
         expect(page.locator("#reference")).to_contain_text("Dimensions · G0 · #0")
+        index = page.locator("#generations")
+        last = index.locator("tbody tr").last
+        expect(last.locator("td")).to_have_text([
+            "0 direct · 4 compound · 4 promising",
+            "0 direct · 4 compound · 4 promising",
+            "2 direct · 2 compound · 2 promising",
+        ])
+        last.get_by_role("link").click()
+        expect(page.locator("#generation-2")).to_be_in_viewport()
+        page.get_by_role("link", name="Back to generation index").last.click()
+        expect(index).to_be_in_viewport()
+        expect(first).to_have_text("Unpin")
         other = page.locator('[title="Protected · G2 · #2 · direct"]')
         expect(other).to_have_text("Compare")
         other.click()
