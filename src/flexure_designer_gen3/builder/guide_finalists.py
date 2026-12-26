@@ -102,6 +102,21 @@ def _replay(req, trial):
     return comp, metrics
 
 
+def _fewest_misses(results):
+    """Keep ties in screen order. An unknown check cannot count as a pass."""
+    candidates = []
+    for row in results:
+        checked = row["verification"]
+        checks = checked["checks"]
+        if checked["status"] != "failed" or any(c.get("ok") is None for c in checks):
+            continue
+        missed = [c["key"] for c in checks if c["ok"] is False]
+        if missed:
+            candidates.append({"id": row["id"], "missed": missed})
+    minimum = min((len(c["missed"]) for c in candidates), default=0)
+    return [c for c in candidates if len(c["missed"]) == minimum]
+
+
 def _verify(selection, comp):
     try:
         candidate, _ = studio._verify_composition(selection, comp)
@@ -161,6 +176,7 @@ def recheck(record, mode):
         row["verified_position"] = position
     return {
         "example": CONTROL,
+        "fewest_misses": [] if passing else _fewest_misses(results),
         "seed": data.seed,
         "locked": data.locked,
         "mode": mode,
@@ -186,6 +202,14 @@ def main():
         text = json.dumps(result, indent=2, allow_nan=False)
         with args.output.open("x", encoding="utf-8") as stream:
             stream.write(text + "\n")
+        if not result["finalists"]:
+            print("No finalists to verify.")
+        elif result["fewest_misses"]:
+            print("No full passes. Fewest missed checks among fully scored failures:")
+            for entry in result["fewest_misses"]:
+                print(f"  #{entry['id']} missed {', '.join(entry['missed'])}")
+        elif not any(row["verified_position"] for row in result["finalists"]):
+            print("No full passes. No comparable failures. Inspect verification notes.")
     except (ValueError, OSError, ArithmeticError, RuntimeError, GEOSException) as exc:
         parser.error(str(exc))
     for row in result["finalists"]:
