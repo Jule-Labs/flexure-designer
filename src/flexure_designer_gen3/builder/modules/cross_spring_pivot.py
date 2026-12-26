@@ -419,7 +419,7 @@ def _audit(
     return {
         "available": True,
         "tier": "live FE (V1)",
-        **strength_verdict(params, result),
+        **strength_verdict(params, result, float(target_output_stroke_mm)),
         "converged": bool(result.converged),
         "n_seg": int(params.get("n_seg", 4)),
         "target_output_stroke_mm": float(target_output_stroke_mm),

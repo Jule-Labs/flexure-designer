@@ -18,8 +18,7 @@ Modeling decisions (see docs/experiments/2026-06-19-tool-maturation-overnight-pl
   connectivity model — D2); `n_seg` is not perturbed (discretization).
 - Gaussian noise, 3σ = the process dimensional tolerance (Cpk≈1), truncated at ±3σ.
 - Requirements default to the nominal design and the lowest compliant material yield.
-  An explicit stress target overrides this default for built-in materials. A user-supplied
-  material always caps the target and requires a known strength.
+  A supplied target can tighten this limit. No batch yield is reported for unknown strength.
 - Unsupported processes and legacy modules without live FE lowering (including the old
   parallel_guide_y fixture) return ok=False. Current guides expand to blade primitives.
 
@@ -33,14 +32,17 @@ from functools import cache
 from typing import Any
 
 import numpy as np
-from shapely.errors import ShapelyError  # type: ignore[import-untyped]
 
 from flexure_designer_gen3.builder.audit import _stress_ceiling_mpa
 from flexure_designer_gen3.builder.composition import Composition
 from flexure_designer_gen3.builder.fabrication import _PROCESS_FLOOR_MM
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.manufacturability_gate import gate_manufacturability
-from flexure_designer_gen3.builder.materials import COMPLIANT_MODULE_IDS, uses_user_material
+from flexure_designer_gen3.builder.materials import (
+    COMPLIANT_MODULE_IDS,
+    find_material,
+    flexure_materials,
+)
 from flexure_designer_gen3.builder.precision import precision_report
 from flexure_designer_gen3.builder.process_limits import ProcessLimits
 from flexure_designer_gen3.builder.registry import MODULE_REGISTRY, ParameterSpec
@@ -137,7 +139,7 @@ def _eval_sample(comp: Composition, process: str, rated_stroke_mm: float,
             out["gate_pass"] = gate.passed_except({"min_feature_thickness"})
             out["min_thickness"] = min((f.measured_mm for f in gate.failures
                                         if f.check_id == "min_feature_thickness"), default=None)
-        except (ValueError, RuntimeError, ArithmeticError, ShapelyError, ImportError) as exc:
+        except Exception as exc:  # noqa: BLE001 — any gate error fails the sample
             out["gate_error"] = f"{type(exc).__name__}: {exc}"
             out["gate_pass"] = False
     else:
@@ -230,6 +232,10 @@ def tolerance_analysis(
         choices = sorted(_PROCESS_TOLERANCE_MM)
         out["note"] = f"unknown process {process!r}, expected one of {choices}"
         return out
+    for material in flexure_materials(comp):
+        if find_material(material) is None:
+            out["note"] = f"strength unavailable for unknown material {material!r}"
+            return out
     in_tol, oop_tol = _PROCESS_TOLERANCE_MM[process]
     out["tolerance_3sigma_mm"] = {"in_plane": in_tol, "out_of_plane": oop_tol}
 
@@ -259,8 +265,7 @@ def tolerance_analysis(
         derived.update(spec)
         derived.pop("_auto", None)             # don't leak the internal auto-derive marker
     spec = derived
-    # Issue #45: a user-supplied material's strength caps the stress requirement, so a
-    # target meant for steel cannot pass it. Without a strength there is no batch yield.
+    # The requirements panel can send a steel target even for a softer material.
     if strength is None:
         from flexure_designer_gen3.builder.plywood import stock_problems
         out["spec"] = spec
@@ -268,9 +273,8 @@ def tolerance_analysis(
             " ".join(stock_problems(comp))
             or "the material has no yield stress or strain limit")
         return out
-    if uses_user_material(comp):
-        target = spec.get("max_stress_mpa")
-        spec["max_stress_mpa"] = strength if target is None else min(target, strength)
+    target = spec.get("max_stress_mpa")
+    spec["max_stress_mpa"] = strength if target is None else min(target, strength)
     out["spec"] = spec
 
     rng = np.random.default_rng(seed)

@@ -435,7 +435,7 @@ def _audit(params: dict[str, Any], *, target_output_stroke_mm: float | None = No
     return {
         "available": True,
         "tier": "live FE (V1)",
-        **strength_verdict(params, result),
+        **strength_verdict(params, result, float(target_output_stroke_mm)),
         "n_seg": _effective_n_seg(int(params.get("n_seg", 16))),
         "target_output_stroke_mm": float(target_output_stroke_mm),
         "actual_input_stroke_mm": float(result.final_input_stroke_mm),

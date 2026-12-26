@@ -25,7 +25,8 @@ import pytest
 from flexure_designer_gen3.builder.architectures import get_builder
 from flexure_designer_gen3.builder.bistable_toggle import build_bistable_toggle
 from flexure_designer_gen3.builder.composition import (
-    composition_from_dict, composition_to_dict,
+    composition_from_dict,
+    composition_to_dict,
 )
 from flexure_designer_gen3.builder.tolerance import tolerance_analysis
 
@@ -153,6 +154,7 @@ def test_partial_spec_merges_over_defaults():
 def test_endpoint_round_trips():
     """POST /api/builder/tolerance returns a yield analysis for a composition."""
     from fastapi.testclient import TestClient
+
     from flexure_designer_gen3.server import app
     client = TestClient(app)
     comp = composition_to_dict(get_builder("fact_y_guide")({}))
@@ -221,15 +223,16 @@ def test_unknown_process_has_no_tolerance_band():
     assert "tolerance_3sigma_mm" not in result
 
 
-def test_gate_exception_reports_reason_and_counts_as_scrap(monkeypatch):
+@pytest.mark.parametrize("error", [RuntimeError, TypeError, IndexError, AttributeError])
+def test_gate_exception_reports_reason_and_counts_as_scrap(monkeypatch, error):
     from flexure_designer_gen3.builder import tolerance
 
     def broken_gate(*args, **kwargs):
-        raise RuntimeError("geometry unavailable")
+        raise error("geometry unavailable")
 
     monkeypatch.setattr(tolerance, "gate_manufacturability", broken_gate)
     result = tolerance_analysis(get_builder("fact_y_guide")({}), n_samples=2)
-    assert "RuntimeError: geometry unavailable" in result["note"]
+    assert f"{error.__name__}: geometry unavailable" in result["note"]
     assert result["fail_breakdown"]["gate"] == 2 and result["yield_frac"] == 0
 
 
@@ -240,3 +243,27 @@ def test_legacy_guide_without_live_analysis_fails_closed():
     comp = dataclasses.replace(get_builder("fact_y_guide")({}), modules=(module,))
     result = tolerance_analysis(comp, n_samples=1)
     assert not result["ok"] and "parallel_guide_y" in result["note"]
+
+
+def test_prefilled_stress_target_cannot_relax_aluminium_strength():
+    from flexure_designer_gen3.builder.examples import get_example
+    from flexure_designer_gen3.builder.materials import with_material
+
+    comp = with_material(get_example("parallel_guide"), "Al6061T6")
+    comp = dataclasses.replace(comp, anchors=tuple(
+        dataclasses.replace(a, max_stroke_mm=1.0) if a.role == "input" else a
+        for a in comp.anchors))
+    result = tolerance_analysis(comp, n_samples=30, require_gate=False,
+                                spec={"max_stress_mpa": 1500})
+    assert result["nominal"]["stress_mpa"] == pytest.approx(458.5, abs=1)
+    assert result["spec"]["max_stress_mpa"] == 276
+    assert result["yield_frac"] == 0
+    assert result["fail_breakdown"]["stress"] == 30
+
+
+def test_unknown_material_has_no_batch_yield():
+    comp = get_builder("fact_y_guide")({})
+    blade = next(m for m in comp.modules if m.module_id == "fixed_guided_blade")
+    blade.parameters["material"] = "Al6061-T6"
+    result = tolerance_analysis(comp, n_samples=1, require_gate=False)
+    assert not result["ok"] and "strength unavailable" in result["note"]
