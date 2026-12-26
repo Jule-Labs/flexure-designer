@@ -114,6 +114,39 @@ test("force difference uses signed forces along the drive at the shared input", 
   assert.match(context.compare(current, {...current}), /Force .current − pinned. · 0 N/);
 });
 
+test("output difference requires matching output identity and one readable crossing", () => {
+  const trace = (id, axis, points) => ({...full, output_anchor_id:id, output_axis:axis, points});
+  const current = trace("out", "y", [pt(0,0,0), pt(4,8,4)]);
+  const pinned = trace("out", "y", [pt(0,2,-1), pt(4,6,1)]);
+  const inspect = (a, b, x) => context._fcInspect(a, b, x);
+
+  assert.match(inspect(current, pinned, 2), /Output \(current − pinned\) · \+2 mm/);
+  assert.match(inspect(pinned, current, 2), /Output \(current − pinned\) · -2 mm/);
+  assert.match(inspect(current, current, 2), /Output \(current − pinned\) · 0 mm/);
+
+  const mismatch = inspect(current, trace("other", "y", pinned.points), 2);
+  assert.match(mismatch, /Force \(current − pinned\) · 0 N/);
+  assert.match(mismatch, /requires the same output anchor and linear axis/);
+  assert.match(inspect(full, full, 2), /requires the same output anchor and linear axis/);
+
+  const cases = [
+    [trace("other", "y", pinned.points), 2],
+    [trace("out", "x", pinned.points), 2],
+    [trace(null, "y", pinned.points), 2],
+    [trace("out", null, pinned.points), 2],
+    [trace("out", "y", [pt(0,2,null), pt(4,6,5)]), 2],
+    [trace("out", "y", [pt(3,2,3), pt(4,6,5)]), 2],
+    [trace("out", "y", [...pinned.points, pt(0,10,7)]), 2],
+  ];
+  for (const [other, x] of cases) {
+    const card = inspect(current, other, x);
+    assert.doesNotMatch(card, /Output \(current − pinned\) · [+-]?\d/);
+    assert.match(card, /Force \(current − pinned\)/);
+    assert.match(card, /Current · output y/);
+    assert.match(card, /Pinned · output/);
+  }
+});
+
 test("no branch pairing or extrapolation for the force difference", () => {
   const line = {...full, points:[pt(0,0,0), pt(2,2,1)]};
   const folded = {...line, points:[...line.points, pt(0,4,0)]};

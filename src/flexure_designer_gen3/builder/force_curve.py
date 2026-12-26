@@ -267,6 +267,7 @@ def force_displacement_curve(
         "points": points,
         "input_anchor_id": driven.id,
         "input_axis": _AXIS[in_idx],
+        "output_anchor_id": lo.output_anchor_id,
         "output_axis": _AXIS[out_idx],
         "direction": direction,
         "stroke_mm": stroke_mm,
