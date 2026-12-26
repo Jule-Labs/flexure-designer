@@ -245,6 +245,7 @@ def test_buckling_none_passes_gate():
         load_factor=None,
         mode_shape=None,
         n_modes_checked=3,
+        status="tension_dominated",
         notes="tension-dominated, no positive root",
     )
     with patch(
@@ -1094,3 +1095,10 @@ def test_interference_passes_two_parallel_noncrossing_blades():
         label="parallel",
     )
     assert _interference_issues(comp) == []
+
+
+def test_unavailable_buckling_fails_gate():
+    with patch("flexure_designer_gen3.builder.tree_screen.compute_buckling_load_factor",
+               return_value=BucklingResult(None, None, 0, "Failed", "solver_failed")):
+        rec = screen_tree(_make_compound_tree(), ScreenSpec())
+    assert "buckling_unavailable: solver_failed" in rec.kill_reasons

@@ -197,7 +197,8 @@ def test_fatigue_data_is_shown_but_gives_no_life_or_margin():
     assert life["infinite"] is False and life["cycles"] is None
     assert life["endurance_mpa"] is None and "unavailable" in life["note"]
     report = dynamics_fatigue_report(comp, spec={"min_fatigue_cycles": 1e5})
-    assert "fatigue" not in report["checks"]
+    assert report["checks"]["fatigue"]["pass"] is None
+    assert report["checks"]["fatigue"]["reason"]
     audit = audit_to_dict(audit_composition(comp))
     assert audit["fatigue_ceiling_mpa"] is None and audit["fatigue_margin_ok"] is None
     assert any("For reference only: 20 MPa, measured (1e5 cycles, R = -1)" in w
@@ -222,7 +223,8 @@ def test_one_user_material_blade_blocks_the_life_and_is_named(fatigue):
     assert (blocked["material"], blocked["instance_ids"]) == (sheet.id, ["left_blade"])
     assert blocked["user_supplied"] is True
     report = dynamics_fatigue_report(comp, spec={"min_fatigue_cycles": 1e5})
-    assert "fatigue" not in report["checks"]
+    assert report["checks"]["fatigue"]["pass"] is None
+    assert report["checks"]["fatigue"]["reason"]
     audit = audit_to_dict(audit_composition(comp))
     assert audit["fatigue_ceiling_mpa"] is None and audit["fatigue_margin_ok"] is None
     assert [b["instance_ids"] for b in audit["fatigue_unavailable"]] == [["left_blade"]]
