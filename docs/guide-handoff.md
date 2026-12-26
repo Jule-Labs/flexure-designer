@@ -9,6 +9,8 @@ uv run python -m flexure_designer_gen3.builder.guide_handoff check examples/guid
 
 **Export** runs full Studio verification against the selected guide and its saved limits. It reads the resulting nominal DXF back and compares every cutout and the outline with the verified plate before writing the files. A failed or incomplete verification produces no handoff.
 
+The reader rejects a nonzero DXF insertion base (`$INSBASE`) on any axis. CAD programs that use this point when inserting a drawing can shift the plate even when its model-space outline matches. The exporter writes (0, 0, 0). The reader treats an omitted base as the origin.
+
 Keep `guide.dxf` and `manifest.json` together. The manifest includes the normalized selection, material, process, stock thickness, mounting holes, coordinate frame and verification scope. Its revision identifies the selection, including the requirements. A separate SHA-256 checksum identifies the exact DXF file. These identifiers help detect mix-ups. They do not authenticate the sender.
 
 **Check** takes the original Studio project as an independent reference. It checks the metadata and file checksum, repeats verification and compares the imported polygon with the freshly verified plate. It rejects missing units, a different revision or a changed drawing. Keep the original pair unchanged and edit a copy in CAD.

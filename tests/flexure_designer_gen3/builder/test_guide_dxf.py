@@ -22,6 +22,22 @@ def _dxf_bytes(doc):
     return stream.getvalue().encode()
 
 
+@pytest.mark.parametrize("base", [(10, 0, 0), (0, -2, 0), (0, 0, 3)])
+def test_rejects_shifted_insertion_base(base):
+    source = Polygon([(0, 0), (12, 0), (0, 9)])
+    doc = ezdxf.read(io.StringIO(geometry_to_dxf_bytes(source).decode()))
+    doc.header["$INSBASE"] = base
+    with pytest.raises(ValueError, match="insertion base"):
+        read_plate(_dxf_bytes(doc))
+
+
+def test_omitted_insertion_base_keeps_model_origin():
+    source = Polygon([(0, 0), (12, 0), (0, 9)])
+    doc = ezdxf.read(io.StringIO(geometry_to_dxf_bytes(source).decode()))
+    del doc.header["$INSBASE"]
+    assert read_plate(_dxf_bytes(doc)).equals(source)
+
+
 def test_rejects_non_mm():
     doc = ezdxf.new(dxfversion="R2000", units=ezdxf.units.IN)
     doc.modelspace().add_lwpolyline(

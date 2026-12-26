@@ -23,6 +23,9 @@ def read_plate(data: bytes) -> Polygon:
         raise ValueError("Invalid DXF data") from exc
     if doc.header.get("$INSUNITS") != ezdxf.units.MM:
         raise ValueError("DXF units must be millimetres")
+    # Insertion can shift a drawing even when all model-space vertices match.
+    if doc.header.get("$INSBASE", (0, 0, 0)) != (0, 0, 0):
+        raise ValueError("DXF insertion base must be at the origin")
     contours = []
     entities = list(doc.modelspace())
     if not entities:
