@@ -1,0 +1,96 @@
+"""Width tolerance checks for protected guide finalists."""
+
+import json
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+
+from flexure_designer_gen3.builder import guide_finalists, guide_search
+
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples/guide-finalists.json"
+
+
+@pytest.fixture
+def record():
+    return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+
+
+def test_rechecks_nominal_then_low_and_high_widths_for_both_families(record, monkeypatch):
+    calls = []
+
+    def verify(selection, comp):
+        widths = guide_search.widths(comp)
+        calls.append(widths)
+        return {"status": "inconclusive", "checks": [], "notes": []}
+
+    monkeypatch.setattr(guide_finalists, "_verify", verify)
+    before = deepcopy(record)
+    report = guide_finalists.recheck(record, "protected", variation_mm=0.01)
+
+    assert record == before
+    rows = report["finalists"]
+    assert {row["family"] for row in rows} == {"compound", "direct"}
+    cursor = 0
+    for row in rows:
+        nominal = row["widths"]
+        assert calls[cursor] == nominal
+        cursor += 1
+        cases = row["width_cases"]
+        assert [case["offset_mm"] for case in cases] == [-0.01, 0.01]
+        for case, offset in zip(cases, (-0.01, 0.01), strict=True):
+            expected = {key: value + offset for key, value in nominal.items()}
+            assert case["widths"] == pytest.approx(expected)
+            if offset < 0:
+                # The locked bA starts at the laser floor in every example finalist.
+                assert expected["bA"] < record["min_web_mm"]
+                assert case["verification"]["status"] == "failed"
+                assert "process minimum" in case["verification"]["notes"][0]
+                continue
+            assert case["verification"] == {"status": "inconclusive", "checks": [], "notes": []}
+            assert calls[cursor] == pytest.approx(expected)
+            cursor += 1
+    assert cursor == len(calls)
+
+
+@pytest.mark.parametrize("variation", [-0.01, float("inf"), float("nan")])
+def test_invalid_variation_rejected_before_solving(record, monkeypatch, variation):
+    monkeypatch.setattr(
+        guide_finalists, "_verify", lambda *args: pytest.fail("must reject before solving")
+    )
+    with pytest.raises(ValueError):
+        guide_finalists.recheck(record, "protected", variation_mm=variation)
+
+
+def test_default_recheck_has_no_width_cases(record, monkeypatch):
+    monkeypatch.setattr(
+        guide_finalists,
+        "_verify",
+        lambda *args: {"status": "inconclusive", "checks": [], "notes": []},
+    )
+    report = guide_finalists.recheck(record, "protected")
+    assert all("width_cases" not in row for row in report["finalists"])
+
+
+def test_offsets_are_independent_and_do_not_change_nominal_rank(record, monkeypatch):
+    record["locked"] = []
+    record["runs"][0]["survivors"][-1] = [2]
+    trial = record["runs"][0]["trials"][2]
+    trial["widths"] = {"bA": 0.65, "bB": 0.65}
+    req = guide_finalists._control(guide_finalists._Experiment.model_validate(record))
+    comp = guide_search.resized(guide_search.build(req.selection, "direct"), trial["widths"])
+    metrics = guide_search._check(req, comp)
+    trial["rank"] = [len(metrics["failed"]), metrics["force"], metrics["error"]]
+    seen = []
+
+    def verify(selection, comp):
+        seen.append(guide_search.widths(comp)["bA"])
+        if len(seen) == 1:
+            return {"status": "verified", "checks": [{"key": "force", "value": 4.0}]}
+        return {"status": "failed", "checks": []}
+
+    monkeypatch.setattr(guide_finalists, "_verify", verify)
+    (row,) = guide_finalists.recheck(record, "protected", variation_mm=0.01)["finalists"]
+    assert seen == pytest.approx([0.65, 0.64, 0.66])
+    assert row["verified_position"] == 1
+    assert all(case["verification"]["status"] == "failed" for case in row["width_cases"])

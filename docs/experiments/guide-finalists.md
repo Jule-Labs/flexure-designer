@@ -65,3 +65,26 @@ does not determine whether family protection helps on the reducer challenge.
 Plate construction reported one trapped island removed from each folded layout
 and none from either direct layout. Neither folded guide triggered a dropped
 functional piece failure. Review the loose cutout with the shop before cutting.
+
+## Recheck the same width changes on every finalist
+
+Choose a finished-width change in millimetres and a new output file. For example,
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_finalists \
+  examples/guide-finalists.json widths-17.json --mode protected --variation-mm 0.01
+```
+
+Each finalist gets two additional `width_cases`. The first subtracts 0.01 mm
+from every blade and the second adds 0.01 mm to every nominal blade width.
+A lock fixes the design dimension during search. It cannot prevent manufacturing
+variation. For seed 17 the locked bA starts at the 0.60 mm laser minimum, so
+all four low cases fail the width check at 0.59 mm before the plate solve.
+
+Inspect each case’s signed `offset_mm`, finished `widths` and `verification`.
+Cases at or above the minimum use the same Studio checks as the nominal design.
+An inconclusive solve stays inconclusive. The ranking still uses nominal results.
+Omitting the option or choosing zero runs only the nominal checks.
+
+These two simulated cases test a shared width shift. They do not cover
+independent blade errors, establish a manufacturing tolerance or predict yield.
