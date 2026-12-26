@@ -150,6 +150,7 @@ def search(target: ForceTarget, *, widths_mm=DEFAULT_WIDTHS, seed=75, budget=5, 
         "verification": None,
         "alternatives": [],
         "failure": None,
+        "closest_miss": None,
     }
     for rank, candidate in enumerate(ranked[:verify_top], start=1):
         comp = design(candidate["width_mm"])
@@ -168,6 +169,22 @@ def search(target: ForceTarget, *, widths_mm=DEFAULT_WIDTHS, seed=75, budget=5, 
                 }
             )
     if not ranked:
+        # A stopped or step-sensitive trace can still have a numerical score.
+        misses = [
+            a
+            for a in attempts
+            if a["gate"]["passed"]
+            and "tolerance_miss" in a["score"]
+            and len(a["score"]["unmet"]) == 1
+        ]
+        if misses:
+            closest = min(
+                misses, key=lambda a: (a["score"]["tolerance_miss"]["excess_n"], a["width_mm"])
+            )
+            report["closest_miss"] = {
+                "width_mm": closest["width_mm"],
+                **closest["score"]["tolerance_miss"],
+            }
         rejected = sum(not a["gate"]["passed"] for a in attempts)
         report["failure"] = (
             f"Of {len(attempts)} widths tried, {rejected} failed the geometry/process gate "
