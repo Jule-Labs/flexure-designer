@@ -273,6 +273,23 @@ def test_mixed_design_with_supported_values_keeps_its_life():
     assert audit._fatigue_ceiling_mpa(comp) == MATERIALS["Ti6Al4V"].fatigue_50pct_mpa
 
 
+@pytest.mark.parametrize("name,modulus,nominal_yield,xy,z", [
+    ("pla", 3500.0, 50.0, "3426.9", "3064.9"),
+    ("petg", 2100.0, 47.0, "2116.8", "1898.7"),
+])
+def test_print_references_preserve_isotropic_estimates(name, modulus, nominal_yield, xy, z):
+    props = MATERIALS[name].to_dict()["properties"]
+    assert props["E_mpa"]["value"] == modulus
+    assert props["yield_mpa"]["value"] == nominal_yield
+    for record in (props["E_mpa"], props["yield_mpa"]):
+        assert record["status"] == "estimated"
+        assert "PolyLite" in record["source"] and "wiki.polymaker.com" in record["source"]
+        assert "X-Y" in record["conditions"] and "Z" in record["conditions"]
+    assert xy in props["E_mpa"]["conditions"] and z in props["E_mpa"]["conditions"]
+    strength = props["yield_mpa"]["conditions"].lower()
+    assert "tensile strength" in strength and "yield" in strength
+
+
 @pytest.mark.parametrize("name,limit", [("pla", 15.0), ("petg", 14.0)])
 def test_print_margin_keeps_placeholder_basis_and_warns_once(name, limit):
     comp = materials.with_material(get_example("parallel_guide"), name)
