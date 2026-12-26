@@ -443,7 +443,7 @@ uv run --extra mcp python -m flexure_designer_gen3.proposal_loop tighter-run --b
 
 Each run needs a new directory. The budget counts alternatives from the fixed three-width list. Inspect `comparison.json` for the brief, locks, estimates and failed limits. At 5 N, the 0.70 mm proposal exceeds both force and stress limits. The 0.45 and 0.40 mm alternatives predict 3.83 and 3.35 N respectively. At 3 N all three fail and only the report is written.
 
-A missing or malformed starting guide consumes one trial without an edit or score. The replay continues with a fresh guide if budget remains.
+Each trial starts from a fresh design ID at revision 1. The single left-blade edit must return the same ID at revision 2 with exactly the requested geometry. A missing or malformed starting guide or a reused ID stops the trial before editing. A rejected edit, unchanged revision or skipped revision stops it before validation. Each rejection uses one budget slot, receives no force score and leaves the replay free to try the next width.
 
 A trial marked **stale or incomplete builder validation** uses one budget slot and receives no force score. The replay checks the design ID, edit revision and wire EDM validation against the builder read-back. The audit must be audit-valid and the validation labels must agree with the current geometry. The replay compares the geometry with a copy of the starting design changed only at the requested left blade width. The loop continues to the next width within budget. If the selected geometry or its validation changes on the final read-back, the replay stops before writing the project. Run the comparison again to obtain fresh evidence.
 
