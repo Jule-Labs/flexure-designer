@@ -26,4 +26,6 @@ Both commands also compare the mounting holes directly with the design. Each spe
 
 Both export and check reject a DXF if the `CUT` layer is off or frozen, or if an individual cut contour is marked invisible. A locked layer can still be visible. Check that your CAD import also shows every opening, since the reader cannot see the receiving application's display settings.
 
+The nominal DXF closes each contour with the polyline’s closed flag. Repeating the first vertex at the end adds a zero-length closing segment. The reader rejects this and any consecutive identical vertices, even when the plate area and outline are unchanged. This check compares coordinates exactly and sets no minimum segment length.
+
 The reader accepts one planar guide with straight, closed DXF lightweight polylines, exterior first. Circles and curved slots are represented by polygonal contours. It does not import arbitrary CAD edits, arcs, blocks, assemblies or toolpaths. The numerical checks cover the saved positive stroke and model assumptions. Reverse travel, physical performance, fatigue life and machine setup remain outside that scope.

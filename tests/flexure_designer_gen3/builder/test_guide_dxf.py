@@ -89,3 +89,23 @@ def test_locked_cut_layer_remains_visible():
     doc = ezdxf.read(io.StringIO(geometry_to_dxf_bytes(plate).decode()))
     doc.layers.get("CUT").lock()
     assert read_plate(_dxf_bytes(doc)).equals(plate)
+
+
+@pytest.mark.parametrize("ring", ["exterior", "opening"])
+def test_rejects_zero_length_cut_segments(ring):
+    plate = Polygon([(0, 0), (12, 0), (12, 9), (0, 9)], [[(2, 1), (5, 1), (4, 4)]])
+    doc = ezdxf.read(io.StringIO(geometry_to_dxf_bytes(plate).decode()))
+    outer, opening = doc.modelspace()
+    if ring == "exterior":
+        outer.insert(1, outer[0])
+    else:
+        opening.append(opening[0])  # Already closed by the polyline flag.
+
+    with pytest.raises(ValueError, match="zero-length"):
+        read_plate(_dxf_bytes(doc))
+
+
+def test_short_nonzero_edge_is_preserved():
+    plate = Polygon([(0, 0), (1e-10, 0), (12, 0), (12, 9), (0, 9)])
+    result = read_plate(geometry_to_dxf_bytes(plate))
+    assert list(result.exterior.coords) == list(plate.exterior.coords)

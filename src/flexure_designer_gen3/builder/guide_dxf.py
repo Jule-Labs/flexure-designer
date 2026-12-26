@@ -53,6 +53,11 @@ def read_plate(data: bytes) -> Polygon:
             pts.append((x, y))
         if len(pts) < 3:
             raise ValueError("Contours need at least three vertices")
+        # Polygon equality ignores repeated vertices. Include the implicit
+        # closing segment from the last vertex to the first.
+        for index, point in enumerate(pts):
+            if point == pts[index - 1]:
+                raise ValueError(f"CUT contour {len(contours) + 1} has a zero-length segment")
         contours.append(pts)
     polygon = Polygon(contours[0], contours[1:])
     if not polygon.is_valid or polygon.is_empty or polygon.area <= 0:
