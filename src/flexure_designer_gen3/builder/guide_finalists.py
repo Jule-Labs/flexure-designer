@@ -157,7 +157,10 @@ def recheck(record, mode):
         return next(c["value"] for c in checks if c["key"] == "force"), row["id"]
 
     passing = [r for r in results if r["verification"]["status"] == "verified"]
-    for position, row in enumerate(sorted(passing, key=order), 1):
+    passing_screen_order = [row["id"] for row in passing]
+    passing.sort(key=order)
+    verified_order = [row["id"] for row in passing]
+    for position, row in enumerate(passing, 1):
         row["verified_position"] = position
     return {
         "example": CONTROL,
@@ -168,6 +171,17 @@ def recheck(record, mode):
         "control_selection": req.selection.model_dump(),
         "brief": req.brief.model_dump(),
         "scope": "Studio simulation only. Verified positions rank full passes by input force.",
+        "ranking": {
+            "screen_order": ids,
+            "passing_screen_order": passing_screen_order,
+            "verified_order": verified_order,
+            "failed_ids": [r["id"] for r in results if r["verification"]["status"] == "failed"],
+            "inconclusive_ids": [
+                r["id"] for r in results if r["verification"]["status"] == "inconclusive"
+            ],
+            "leader_changed": verified_order[0] != ids[0] if verified_order else None,
+            "reordered": verified_order != passing_screen_order if len(passing) >= 2 else None,
+        },
         "finalists": results,
     }
 
@@ -188,6 +202,12 @@ def main():
             stream.write(text + "\n")
     except (ValueError, OSError, ArithmeticError, RuntimeError, GEOSException) as exc:
         parser.error(str(exc))
+    ranking = result["ranking"]
+    print("Screen order", ranking["screen_order"])
+    print("Full passes in screen order", ranking["passing_screen_order"])
+    print("Full passes by verified force", ranking["verified_order"])
+    if ranking["inconclusive_ids"]:
+        print("Inconclusive trials", ranking["inconclusive_ids"])
     for row in result["finalists"]:
         print(row["id"], row["verification"]["status"], row["verified_position"])
 
