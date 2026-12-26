@@ -4639,7 +4639,7 @@ let _toastTimer = null;
 // P0-A: transient warning toast for edit-time orphan feedback (reuses the
 // export-toast surface + timer). Distinct from showExportError so the copy is
 // the orphan message verbatim, not an "Export failed:" prefix.
-function showEditWarning(msg, informational = false) {
+function showEditWarning(msg, informational = false, durationMs = 5000) {
   const el = document.getElementById("export-toast");
   if (!el) return;
   el.classList.toggle("info", informational);
@@ -4651,7 +4651,7 @@ function showEditWarning(msg, informational = false) {
     el.style.opacity = "0";
     setTimeout(() => el.classList.add("hidden"), 150);
     _toastTimer = null;
-  }, 5000);
+  }, durationMs);
 }
 
 function showExportError(msg) {
@@ -8310,7 +8310,7 @@ function _showExportLimits(response) {
   const warning = response.headers.get("X-Flexure-Limit-Warning");
   const review = response.headers.get("X-Flexure-Laser-Review");
   const messages = [warning && "Exported with a warning. " + warning, review].filter(Boolean);
-  if (messages.length) showEditWarning(messages.join(" "), !warning);
+  if (messages.length) showEditWarning(messages.join(" "), !warning, review ? 15000 : 5000);
 }
 
 async function exportDxf() {
