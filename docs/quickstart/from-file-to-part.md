@@ -76,6 +76,14 @@ The example should match 12 specimens. The command checks each engraved ID, prof
 
 Use the original SVG from the same exporter version. The command reconstructs the nominal drawing and rejects edits, including CAD reformatting. It reads both files without changing them. Matching confirms the nominal layout only. Identical layouts from different runs are indistinguishable. The check cannot confirm how a part was cut, validate readings or set a process minimum.
 
+To check the drawing and review the readings in one step, run
+
+```sh
+uv run flexure-designer review-widths coupon-run-01/measurements.csv --drawing coupon-run-01/coupon.svg
+```
+
+A mismatch or an invalid reading stops the command before it prints a report. A successful review shows the number of matched specimens. Add `--json` to include `drawing_check.matched_specimens` alongside the individual readings. A blank sheet can match the drawing while every measurement remains unrecorded. For custom sheets such as the three-web guide example, omit `--drawing`.
+
 ## 4. Kerf and width error
 
 When the laser manufacturability check flags a thin web between cuts, the message gives the two closest points as (x, y) in plate coordinates in mm. The red box in the SVG overlay marks that spot on the plate. If several webs tie, the check shows one. It compares separate cut loops, including the outer edge, and can miss a narrow neck formed by a single loop. These widths are nominal, before kerf compensation.
