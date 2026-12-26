@@ -24,6 +24,30 @@ Without contact, the 0.20 N load would move the midpoint 0.090 mm and
 the tip 0.288 mm. The reaction changes both displacements. The tip can
 still move while the midpoint rests against the stop.
 
+## Allow the stop to compress
+
+The default stop is rigid. To model a spring behind the contact face,
+supply a finite positive normal stiffness in N/mm. For example, try an
+illustrative 3.125 N/mm with the same cantilever.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.output_stop examples/cantilever-stop.json --gap-mm 0.045 --stop-stiffness-n-mm 3.125 --forces-n 0 0.1 0.2 0.05
+```
+
+In Python, pass `stop_stiffness_n_mm=3.125` to `stop_sweep`. The report
+records this stiffness and adds `compression_mm` to each load point.
+Compression is a nonnegative distance for either stop direction.
+`remaining_gap_mm` measures separation from the moving contact face and
+stays zero during compression.
+
+First touch still occurs at 0.10 N. At 0.20 N the free midpoint
+travel would exceed the gap by 0.045 mm. The beam and spring share that
+displacement. Adding the spring compliance to the midpoint compliance
+gives a reaction of −0.045 / (0.18 + 1/3.125) = −0.090 N. The spring
+compresses by 0.0288 mm, so the midpoint moves 0.0738 mm and the tip
+moves 0.2475 mm. At 0.05 N the spring releases completely and the gap
+reopens to 0.0225 mm.
+
 ## Use another design
 
 Supply a Freeform composition JSON file with one input, one output and
@@ -55,7 +79,7 @@ The tip then moves 1.44 × 0.20 − 0.45 × 0.25 = 0.1755 mm.
 Run `uv run pytest -q tests/flexure_designer_gen3/builder/test_output_stop.py`
 to check these predictions and the opposite stop direction.
 
-This Python and command-line model assumes a rigid frictionless stop, small
+This Python and command-line model assumes frictionless contact, small
 in-plane motion and static loads. The stop is a boundary condition supplied
 for this calculation. It adds no geometry to the drawing or export and
 leaves the builder audit unchanged. It does not evaluate contact stress,
