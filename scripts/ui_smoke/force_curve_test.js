@@ -155,7 +155,8 @@ test("no branch pairing or extrapolation for the force difference", () => {
     assert.match(card, /#2/);
   }
   const short = {...line, points:[pt(0,0,0), pt(0.5,1,1)], reached_stroke:false, ended:"step_budget"};
-  assert.match(context.compare(short, line), /unavailable outside the shared trace/);
+  assert.match(context.compare(short, line), /Input 0\.25 mm/);
+  assert.match(context._fcInspect(short, line, 1), /unavailable outside the shared trace/);
 });
 
 test("an early stop keeps its own step check, without extending the short trace", () => {
@@ -166,8 +167,45 @@ test("an early stop keeps its own step check, without extending the short trace"
   assert.match(card, /step budget/);
   assert.match(card, /step check inconclusive/);
   assert.match(card, /step check ok/);
-  assert.match(card, /outside trace/);
+  assert.match(card, /Shared range · 0 to 1 mm/);
+  assert.match(card, /Input 0\.5 mm/);
+  for (const id of ["fc-exact", "fc-range"]) {
+    const field = card.match(new RegExp('<input id="' + id + '"[^>]*>'))[0];
+    assert.match(field, /min="0" max="8"/);
+    assert.match(field, /value="0\.5"/);
+  }
+  assert.doesNotMatch(card, /outside trace/);
+  assert.match(context._fcInspect(full, short, 4), /outside trace/);
   assert.doesNotMatch(card, /NaN|undefined/);
+});
+
+test("the shared range includes interior turning points on a reverse drive", () => {
+  const folded = {...full, direction:-1, points:[pt(0,0,0), pt(4,4,2), pt(0.5,8,4)]};
+  const line = {...full, direction:-1, points:[pt(1,1,1), pt(6,6,3)]};
+  for (const card of [context.compare(folded, line), context.compare(line, folded)]) {
+    assert.match(card, /Shared range · 1 to 4 mm/);
+    assert.match(card, /Input 2\.5 mm/);
+    assert.match(card, /multiple crossings, no unique pair/);
+    assert.match(card, /#2/);
+  }
+});
+
+test("touching traces compare at the only shared input", () => {
+  const left = {...full, points:[pt(0,0,0), pt(1,3,1)]};
+  const right = {...full, points:[pt(1,1,0), pt(4,2,1)]};
+  const card = context.compare(left, right);
+  assert.match(card, /Only shared input · 1 mm/);
+  assert.match(card, /Input 1 mm/);
+  assert.match(card, /Force .current − pinned. · \+2 N/);
+});
+
+test("disjoint traces start on the current trace without inventing a comparison", () => {
+  const current = {...full, points:[pt(4,2,1), pt(3,1,0)]};
+  const pinned = {...full, points:[pt(0,0,0), pt(1,3,1)]};
+  const card = context.compare(current, pinned);
+  assert.match(card, /No shared input/);
+  assert.match(card, /Input 4 mm/);
+  assert.match(card, /unavailable outside the shared trace/);
 });
 
 test("different input, axis or drive sense prevents overlay", () => {

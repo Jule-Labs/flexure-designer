@@ -8795,10 +8795,23 @@ function _fcComparison(r) {
     return _fcurveSvg(r.points) + summary +
       '<div class="vcard-plate-diff pl-warn">Comparison needs the same input anchor, axis and direction.</div>';
   }
-  const xs = [...r.points, ...ref.points].map(p => p.input_mm);
-  const min = Math.min(...xs), max = Math.max(...xs);
-  const x = (min + max) / 2;
+  // A folded path can reach its extreme before the last step. Keep the
+  // controls on the union, but start where both traces have readings.
+  const ranges = [r, ref].map(trace => {
+    const xs = trace.points.map(p => p.input_mm);
+    return {low: Math.min(...xs), high: Math.max(...xs)};
+  });
+  const [current, pinned] = ranges;
+  const min = Math.min(current.low, pinned.low), max = Math.max(current.high, pinned.high);
+  const low = Math.max(current.low, pinned.low), high = Math.min(current.high, pinned.high);
+  const x = low > high ? Number(r.points[0].input_mm) : low / 2 + high / 2;
+  const fmt = v => Number(v.toPrecision(6));
+  const distinct = fmt(low) !== fmt(high);
+  const range = low > high ? "No shared input"
+    : low === high ? "Only shared input · " + fmt(low) + " mm"
+    : "Shared range · " + (distinct ? fmt(low) : low) + " to " + (distinct ? fmt(high) : high) + " mm";
   return summary + '<div class="vcard-plate-hint">Solid · current &nbsp; Dashed · pinned</div>' +
+    '<div class="vcard-plate-diff">' + range + '</div>' +
     '<div id="fc-inspect">' + _fcInspect(r, ref, x) + '</div>' +
     '<label>Shared input (mm) <input id="fc-exact" type="number" style="width:9em" min="' + min +
     '" max="' + max + '" value="' + x + '" step="any" oninput="_fcSlide(this)"></label>' +
