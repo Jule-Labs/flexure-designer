@@ -162,7 +162,9 @@ def test_recheck_must_be_fresh_and_match_winner(pair):
     with pytest.raises(ValueError, match="different seed"):
         compare(pair, recheck=report(65))
     repeated = report(65)
-    repeated["plan"]["seed"] = 42
+    # Opposite integer seeds generate the same draws. This replays correctly
+    # but still fails the independent-sample check.
+    repeated["plan"]["seed"] = -17
     with pytest.raises(ValueError, match="repeats"):
         compare(pair, recheck=repeated)
     with pytest.raises(ValueError, match="geometry"):
@@ -259,3 +261,50 @@ def test_no_confirmed_winner_can_gain_a_candidate(pair):
     for case in pair["wide"]["cases"][1:]:
         case["motion_clearance"] = False
     assert not compare(pair)["robust_sensitivity"]["could_change"]
+
+
+def test_recheck_change_counts_independent_draws_and_preserves_choice(pair):
+    pair["wide"]["cases"][1]["motion_clearance"] = None
+    fresh = report(65, 42)
+    fresh["plan"]["samples"] = 1
+    fresh["cases"].pop()
+    fresh["cases"][1]["motion_clearance"] = None
+    result = compare(pair, recheck=fresh)
+    assert result["selected"] == "wide"
+    diff = result["recheck"]["comparison"]
+    assert diff["ranking"] == {"samples": 2, "passed": 1, "unresolved": 1}
+    assert diff["fresh"] == {"samples": 1, "passed": 0, "unresolved": 1}
+    assert diff["change_percentage_points"] == -50
+    assert diff["possible_change_percentage_points"] == {"min": -100, "max": 50}
+    assert diff["fresh_nominal_status"] == "pass"
+
+
+@pytest.mark.parametrize(
+    "field,value,status",
+    [
+        ("geometry_passed", False, "fail"),
+        ("motion_clearance", None, "unresolved"),
+    ],
+)
+def test_recheck_exposes_nominal_disagreement_separately(pair, field, value, status):
+    fresh = report(65, 42)
+    fresh["cases"][0][field] = value
+    fresh["cases"][1]["geometry_passed"] = False
+    result = compare(pair, recheck=fresh)
+    diff = result["recheck"]["comparison"]
+    assert diff["fresh_nominal_status"] == status
+    assert diff["change_percentage_points"] == -50
+    assert diff["possible_change_percentage_points"] == {"min": -50, "max": -50}
+    assert result["selected"] == "wide"
+
+
+def test_recheck_follows_nominal_objective_when_robust_winner_differs(pair):
+    for case in pair["thin"]["cases"][1:]:
+        case.update(process_limits_passed=True, failures=[])
+    pair["thin"]["cases"][0]["force_n"] = 2
+    pair["wide"]["cases"][1]["geometry_passed"] = False
+    assert compare(pair)["selected"] == "thin"
+    result = compare(pair, objective="nominal", recheck=report(65, 42))
+    assert result["selected"] == "wide"
+    assert result["recheck"]["comparison"]["change_percentage_points"] == 50
+    assert "recheck" not in compare(pair)

@@ -9,6 +9,14 @@ uv run python -m flexure_designer_gen3.builder.width_study \
 
 The example screens four blades at a 1 mm input stroke. With the illustrative ±0.05 mm band, the 11 simulated cases give 0.882–1.449 N input force and 62.0–73.1 MPa peak stress. The nominal force is 1.143 N. A 0.55 mm blade is below the project's 0.60 mm laser minimum even when the beam solution converges.
 
+## Find clearance losses
+
+Read `clearance_summary` separately for `motion_clearance` (collisions during travel) and `slot_clearance` (slots wide enough for the process). Compare `nominal_passed` with `reference_passed` to see the effect of the shared bias. Thin webs between cuts appear under `process_limits_passed` and `failures` as `min_web`, outside the clearance summary. The reference is the bias-only case when bias is nonzero and the nominal case otherwise.
+
+For each check, `passed_cases`, `failed_cases` and `unavailable_cases` cover only the independent variations. Follow the names into `cases` for widths and solver messages. A failure appears in `lost_cases` only if the reference passed. An empty loss list can therefore mean the reference already failed or lacked evidence. With no independent variation all four lists are empty.
+
+For a deliberately extreme software test, set `variation_mm` to 2.5 in a copy of the example bounds plan. The `all_high` case loses motion clearance while still passing slot clearance. The `all_low` case has nonpositive widths, so neither clearance check is available. This range is only for testing the report.
+
 ## See what changes when one width varies
 
 For a nonzero bounds study, read `feature_effects.by_feature`. Each low and high entry gives the case name, finished width, changes in force, signed ratio and peak stress, and the clearance, geometry and process checks. Compare those checks with `reference_checks`. A delta is the case value minus the reference value. The reference is the bias-only case when the plan has a shared bias, otherwise nominal. All other widths stay at their reference values.
@@ -16,6 +24,23 @@ For a nonzero bounds study, read `feature_effects.by_feature`. Each low and high
 For example, reducing only bB to 0.55 mm lowers the predicted force by 0.127 N. Motion and slot clearance still pass, but the laser process check fails. Increasing only bB to 0.65 mm raises force by 0.149 N and peak stress by 5.25 MPa. These are separate simulated changes. Adding them across blades would ignore interactions.
 
 A missing prediction on either side leaves its delta null. Follow the named case and `reference_case` in `cases` for the underlying evidence. The entire section is null for zero variation or uniform draws, which do not isolate individual widths.
+
+## When all widths change together
+
+For a bounds study, compare `feature_effects.combined.high.metrics` and
+`feature_effects.combined.low.metrics`. For each metric, `combined_delta`
+is the simulated change when every width moves to the same end of its band.
+`sum_of_deltas` adds the changes from moving one feature at a time.
+Both use the same reference, so a shared bias is counted only once.
+`residual` is the combined change minus the sum. A missing individual
+prediction leaves the sum and residual null. The combined prediction can
+still be available, and vice versa.
+
+In the guide example, widening every blade by 0.05 mm raises peak stress by
+5.52 MPa. Adding the individual changes would predict a 10.64 MPa increase.
+Peak stress can occur at different locations across cases. Use the combined
+solve for that set of widths. The difference compares model predictions only. Check the named case for process
+and clearance failures before interpreting the result.
 
 ## Choose the assumptions
 
@@ -29,6 +54,14 @@ The study varies fixed-guided blades (including the reducer coupler) and lever h
 ```json
 {"unit":"mm","bias_mm":-0.01,"variation_mm":0.02,"distribution":"uniform","samples":20,"seed":7}
 ```
+
+## Separate the bias shift from independent variation
+
+Read `response_changes.metrics` for force, signed input/output ratio and peak stress. Each `bias_delta` subtracts the nominal prediction from the bias-only prediction. With zero bias, the reference is nominal and the shift is zero wherever a nominal prediction exists.
+
+Each `variation_delta_range` gives the lowest and highest available changes from that same reference across the bounds cases or uniform draws. It excludes the reference itself. Both ends can therefore have the same sign. Missing predictions leave the affected differences null. With no independent cases the range is null.
+
+For the 6061 guide and the 20-draw plan above, the shared −0.01 mm bias lowers the simulated input force by 0.0556 N, from 1.1427 to 1.0871 N. The independent offsets change it by another −0.0767 to +0.0705 N relative to 1.0871 N. These values include predictions below the laser width floor. Check the named cases in `variation_ranges` before using them.
 
 ## Read and replay the report
 

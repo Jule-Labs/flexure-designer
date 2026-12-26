@@ -45,6 +45,25 @@ Failed and inconclusive rows remain in screen order with a null verified
 position. If no design passes, inspect the missed checks and notes. An empty
 final pool produces an empty list. This report does not authorize export.
 
+## Did verification change the ranking?
+
+The command prints three lists of trial IDs. The JSON report stores them under
+`ranking`. Start with `screen_order` for all finalists. The list
+`passing_screen_order` keeps only full passes in their original order.
+Compare it with `verified_order` to see how those same designs rank by force.
+
+- `leader_changed` compares the first screened finalist with the first full
+  pass by force. It is null when no finalist passed.
+- `reordered` compares the relative order of the full passes. It is null
+  when fewer than two passed.
+- `failed_ids` and `inconclusive_ids` explain which trials dropped out.
+  An inconclusive trial could still affect the ranking if resolved.
+
+For example, if the screen ranks trials 0, 8 and 2, trial 0 fails, and
+the verified order is 8 then 2, the leader changed but the two passing
+trials kept their order. A verified order of 2 then 8 would also indicate
+a reversal.
+
 ## Seed 17 results
 
 These are simulation outputs for the protected strategy at 1 mm input travel.

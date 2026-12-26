@@ -20,6 +20,30 @@ Expand **New trials** under any strategy to see only the candidates first screen
 
 To replay, use the same software version, seed, generation count and lock option with a different output directory. Compare the trial widths, parent IDs and ranked `survivors` arrays. Omit `--lock-ba` to let the search resize all blades. The lock fixes bA's width at 0.6 mm. Its length can change between recipes.
 
+## Replay a saved search
+
+Run the following command in the same software environment that generated
+the record. It reads the saved file and prints a summary without updating
+the gallery, projects or run directory.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_replay guide-17/run.json
+```
+
+Replay rebuilds all three strategies from the fixed control, seed, budget
+and bA lock. It checks every trial, including rejected children, parent IDs,
+widths, metrics and reasons for inconclusive screens. It compares survivor
+IDs in rank order at every generation. A search that stopped without parents
+must stop again at the same generation.
+
+A successful command prints completed screen counts and final survivor IDs.
+The comparison is exact, so even small numerical differences between solver
+builds can cause a mismatch. A mismatch exits with a nonzero status. New runs
+record the package version. Older records report `recorded_version` as
+`null` and still undergo the full comparison. A matching version does not
+identify a particular source commit or dependency set. Replay checks beam
+screen reproducibility only. Plate verification remains a separate step.
+
 ## Compare two survivors offline
 
 Choose **Pin** on a survivor, then **Compare** on another survivor in any generation or strategy. The first column of results stays pinned when you close the dialog. **Clear pin** or reloading the page removes the selection. The comparison runs in the browser and leaves the saved run and projects unchanged.
@@ -38,6 +62,18 @@ The direct guide has two blades connected to a crossbar. The compound guide has 
 
 Selection minimizes missed checks first, then input force and absolute travel error. Earlier IDs break ties. **Promising** means no missed screening checks. **Failed** designs retain their misses, including `z` for the out-of-plane stiffness ratio. **Inconclusive** trials cannot become parents. If all starting solves are inconclusive, that strategy stops and records why.
 
+## Compare matched seeds
+
+Run all three strategies on each distinct seed and print one JSON report to standard output.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_batch --seeds 17 42 73 --generations 3 --lock-ba
+```
+
+Each row covers one seed and strategy. Compare `evaluated` with `budget_per_mode` to spot early stops. The first four evaluations are shared starts. Only later trials count toward `promising_children`. First-hit evaluation numbers start at 1, while `best_promising_id` starts at 0 to match the single-seed gallery. A missing hit or best candidate appears as JSON `null`. Rerun the single-seed command with the same options to inspect that candidate.
+
+`promising_families` covers the entire search. `survivor_families` includes the final retained designs even when they missed checks. A failed trial can miss multiple checks. Solver errors appear separately under `inconclusive_reasons`.
+
 ## Results on the control
 
 Three generations with bA locked gave 12 evaluations per strategy per seed. The table counts promising trials over all generations, including the shared starts.
@@ -48,6 +84,6 @@ Three generations with bA locked gave 12 evaluations per strategy per seed. The 
 | 42 | 3 | 2 | 2 |
 | 73 | 4 | 5 | 4 |
 
-In all nine searches the original compound guide ranked first at 1.028 N and 62.9 MPa in the linear beam screen. Its blades were already at the width floor. Ordinary selection lost the direct family by the final generation. Protection retained two direct designs each time, both with missed checks. This easy control gives no reason to enable family protection by default.
+Each strategy produced 8 promising children across 24 child evaluations. Only the compound family produced promising trials. In all nine searches the original compound guide ranked first at 1.028 N and 62.9 MPa in the linear beam screen. Its blades were already at the width floor. Ordinary selection lost the direct family by the final generation. Protection retained two direct designs each time, both with missed checks. This easy control gives no reason to enable family protection by default.
 
 These are beam estimates and geometry checks. No independent plate verification, payload assessment or physical test was performed. The harder reducer comparison, verification-driven ranking and interactive evolution workspace remain open.

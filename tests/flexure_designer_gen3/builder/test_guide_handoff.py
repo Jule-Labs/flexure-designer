@@ -152,3 +152,37 @@ def test_custom_holes_match_once_each(tmp_path, monkeypatch):
     duplicate = studio.Selection.model_validate(data)
     with pytest.raises(ValueError, match="distinct mounting hole"):
         handoff(duplicate, tmp_path / "duplicate")
+
+
+@pytest.mark.parametrize(
+    "original, replacement",
+    [
+        ('"version": 1', '"version": 99, "version": 1'),
+        ('"max_force": 30', r'"max_\u0066orce": 5, "max_force": 30'),
+        ('"version": 1', '"version": true'),
+        ('"version": 1', '"version": 1, "version": 1'),
+    ],
+)
+def test_ambiguous_project_rejected(tmp_path, original, replacement):
+    path = tmp_path / "project.json"
+    text = EXAMPLE.read_text(encoding="utf-8")
+    assert original in text
+    path.write_text(text.replace(original, replacement, 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate|version"):
+        load_guide(path)
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [("units", '"inch"'), ("revision", '"old"'), ("thickness_mm", "6"), ("status", '"fail"')],
+)
+def test_repeated_manifest_fields_rejected_before_solving(exported, monkeypatch, key, value):
+    guide, folder = exported
+    path = folder / "manifest.json"
+    text = path.read_text(encoding="utf-8")
+    field = f'"{key}":'
+    assert field in text
+    path.write_text(text.replace(field, f"{field} {value}, {field}", 1), encoding="utf-8")
+    monkeypatch.setattr(studio, "verify", lambda _: pytest.fail("unexpected verification"))
+    with pytest.raises(ValueError, match=f"Duplicate.*{key}"):
+        handoff(guide, folder, check=True)
