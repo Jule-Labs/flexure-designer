@@ -191,6 +191,17 @@ def recheck(record, mode, *, variation_mm=0.0):
     }
 
 
+def _case_summary(case):
+    checked = case["verification"]
+    summary = f"{case['offset_mm']:+g} mm: {checked['status']}"
+    missed = [c["key"] for c in checked["checks"] if c.get("ok") is False]
+    if missed:
+        return summary + " — missed " + ", ".join(missed)
+    if checked["status"] != "verified" and checked["notes"]:
+        return summary + " — " + checked["notes"][0]
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("record", type=Path)
@@ -214,7 +225,7 @@ def main():
     for row in result["finalists"]:
         print(row["id"], row["verification"]["status"], row["verified_position"])
         for case in row.get("width_cases", []):
-            print(f"  {case['offset_mm']:+g} mm: {case['verification']['status']}")
+            print("  " + _case_summary(case))
 
 
 if __name__ == "__main__":

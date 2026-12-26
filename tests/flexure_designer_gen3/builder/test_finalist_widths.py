@@ -94,3 +94,12 @@ def test_offsets_are_independent_and_do_not_change_nominal_rank(record, monkeypa
     assert seen == pytest.approx([0.65, 0.64, 0.66])
     assert row["verified_position"] == 1
     assert all(case["verification"]["status"] == "failed" for case in row["width_cases"])
+
+
+def test_terminal_distinguishes_width_floor_from_failed_solve():
+    checked = {"status": "failed", "checks": [], "notes": ["Below process minimum."]}
+    case = {"offset_mm": -0.01, "verification": checked}
+    assert guide_finalists._case_summary(case) == "-0.01 mm: failed — Below process minimum."
+    checked["checks"] = [{"key": "force", "ok": True}, {"key": "stress", "ok": False}]
+    case["offset_mm"] = 0.01
+    assert guide_finalists._case_summary(case) == "+0.01 mm: failed — missed stress"
