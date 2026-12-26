@@ -216,6 +216,33 @@ def _sensitivity(studies, nominal, choice):
     }
 
 
+def _recheck_comparison(ranking, fresh):
+    """Compare independent draws without pairing cases or imputing solver failures."""
+
+    def counts(summary):
+        return {
+            "samples": summary["evaluated_variations"],
+            "passed": summary["passed"],
+            "unresolved": summary["unresolved"],
+        }
+
+    original, repeat = counts(ranking), counts(fresh)
+    # Equal rates cancel exactly even when the two sample counts differ.
+    n, m = original["samples"], repeat["samples"]
+    change = repeat["passed"] * n - original["passed"] * m
+    return {
+        "ranking": original,
+        "fresh": repeat,
+        "fresh_nominal_status": fresh["cases"]["nominal"]["status"],
+        "change_percentage_points": 100 * change / (n * m),
+        "possible_change_percentage_points": {
+            "min": 100 * (change - original["unresolved"] * m) / (n * m),
+            "max": 100 * (change + repeat["unresolved"] * n) / (n * m),
+        },
+        "scope": "Fresh minus ranking. Bounds cover unresolved draws only.",
+    }
+
+
 def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
     """Rank nominally eligible designs, retaining all failed or unresolved cases."""
     if len(reports) < 2 or objective not in ("nominal", "robust"):
@@ -273,7 +300,12 @@ def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
 
         if draws(fresh) & draws(offsets):
             raise ValueError("Recheck repeats a ranking sample.")
-        result["recheck"] = {"plan": check_plan.model_dump(), "offsets_mm": fresh, **summary}
+        result["recheck"] = {
+            "plan": check_plan.model_dump(),
+            "offsets_mm": fresh,
+            **summary,
+            "comparison": _recheck_comparison(studies[winner].summary, summary),
+        }
     return result
 
 
