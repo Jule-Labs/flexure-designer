@@ -432,8 +432,6 @@ Start the loop yourself in a client connected to the local MCP server. Here is a
 
 > Use the Flexure Designer MCP tools to explore up to three independent copies of parallel_guide. Keep the anchors, material, depth and right_blade fixed. For each freeform_new result, pass its revision to freeform_update_module and change only left_blade thickness_mm. Try 0.70, 0.45 and 0.40 mm in that order. Validate each design_id with wire_edm and read it back with freeform_get. Reject stale or incomplete evidence. At +0.10 mm X input require same-direction X output, 1:1 travel within 5%, at most 5 N input force and 150 MPa peak stress. Rank eligible designs by lowest input force. Report each ID, revision, evidence type and rejection reason. If a target is missing from the tool results, mark it unresolved. If the brief changes, start a new comparison. Stop at the budget. Do not claim a verified export or operate machinery.
 
-If the local replay prints `Replay stopped`, the next line confirms that no files were written. The command exits with status 1 before creating the output directory, even if it already scored some widths. Retry the full brief after correcting the error.
-
 #### Replay locally without an AI service
 
 From the repository root, run the example with the MCP extra. It uses an in-process MCP client for edits and validation, then the local Freeform linear beam model to evaluate the brief. The script runs only when invoked.
@@ -450,6 +448,8 @@ A missing or malformed starting guide consumes one trial without an edit or scor
 A trial marked **stale or incomplete builder validation** uses one budget slot and receives no force score. The replay checks the design ID, edit revision and wire EDM validation against the builder read-back. The audit must be audit-valid and the validation labels must agree with the current geometry. The replay compares the geometry with a copy of the starting design changed only at the requested left blade width. The loop continues to the next width within budget. If the selected geometry or its validation changes on the final read-back, the replay stops before writing the project. Run the comparison again to obtain fresh evidence.
 
 In **Project → Open project**, load `guide-run/selected.flexure.json`. Inspect the named ports and open **Tune flexures** to see the right blade locked at its original 0.50 mm. The project carries editable geometry and targets. Opening it triggers fresh builder checks. The stock example can trigger a frame fallback because its envelope is too small for the default frame margin. Inspect the realized outline before using the design. The ranking supplies no plate verification, physical evidence or fabrication approval.
+
+If the local replay prints `Replay stopped`, the next line confirms that no files were written. The command exits with status 1 before creating the output directory, even if it already scored some widths. Retry the full brief after correcting the error.
 
 ## Model limits
 
