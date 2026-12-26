@@ -254,7 +254,16 @@ In Freeform, choose a technique under **Export → For**, then **Download 3MF (3
 
 The 3MF is in millimetres. It records the material name, sheet thickness and technique, but the material name does not change the print. The STL has no unit or material, so its file name gives the thickness and material, for example `flexure-3mm-petg.stl`. Neither file contains print settings. Choose walls, infill and layer height in the slicer.
 
-For PLA and PETG, expand the warning count in the validation card. The model assumes isotropic material at 100% infill. The registry gives no test orientation, so a flat export does not imply measured XY properties. A passing fatigue margin only compares stress with a placeholder. It cannot establish cycle life.
+For PLA and PETG, expand the warning count in the validation card. The model assumes isotropic material at 100% infill. The generic stiffness and yield estimates have no recorded print orientation. A passing fatigue margin only compares stress with a placeholder. It cannot establish cycle life.
+
+For a flat blade bending in its own plane, compare the model with the X-Y column. Z describes loading across layers. The print notes include these typical values from Polymaker’s test specimens alongside the estimates used by the solver.
+
+| Filament | Young’s modulus X-Y / Z (MPa) | Tensile strength X-Y / Z (MPa) |
+| --- | --- | --- |
+| [PolyLite PLA](https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/pla/polylite-tm-pla) | 3426.9 / 3064.9 | 52.3 / 40.5 |
+| [PolyLite PETG](https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/petg-pet/polylite-tm-petg) | 2116.8 / 1898.7 | 50.8 / 42.8 |
+
+These tensile strengths cannot establish the yield stress of your part. Rotating a part in the slicer leaves the solver inputs unchanged.
 
 If the part carries a steady load, creep can increase its deflection. If a stop holds it deflected, stress relaxation can reduce its holding force. Freeform does not predict either effect or infer a sustained load from the stroke setting. See the Open University’s [introduction to polymer viscoelasticity](https://www.open.edu/openlearn/science-maths-technology/chemistry/introduction-polymers/content-section-5.3).
 

@@ -145,3 +145,13 @@ def test_route_refuses_what_the_3mf_route_refuses(client) -> None:
     blades[0]["parameters"] = {**blades[0]["parameters"], "out_of_plane_thickness_mm": 5.0}
     r = client.post("/api/builder/export/print", json=payload)
     assert r.status_code == 422 and "disagree on sheet thickness" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("name,xy,z", [("pla", "52.3", "40.5"), ("petg", "50.8", "42.8")])
+def test_print_notes_distinguish_tensile_data_from_yield(name, xy, z):
+    comp = _printable(material=name)
+    notes = print_notes(comp, refine_for_fdm(comp), 3.0, name, "fdm")
+    assert f"PolyLite {name.upper()}" in notes
+    assert f"{xy} MPa in X-Y and {z} MPa in Z" in notes
+    assert "do not establish yield" in notes
+    assert f"yield strength of {MATERIALS[name].yield_mpa:g} MPa" in notes

@@ -242,6 +242,29 @@ _PRINT_FATIGUE = PropertySource(
 )
 
 
+def _print_sources(grade: str, path: str, modulus: tuple[float, float],
+                   strength: tuple[float, float]) -> dict[str, PropertySource]:
+    """Keep the generic inputs separate from grade-specific comparison data."""
+    source = (
+        "Generic isotropic estimate with no recorded test orientation. "
+        f"For comparison only, Polymaker PolyLite {grade} (ISO 527, GB/T 1040) "
+        "https://wiki.polymaker.com/polymaker-products/more-about-our-products/"
+        f"documents/technical-data-sheets/{path}"
+    )
+    return {
+        "E_mpa": PropertySource(
+            "estimated", source,
+            f"Young’s modulus was {modulus[0]} MPa in X-Y and {modulus[1]} MPa in Z.",
+        ),
+        "yield_mpa": PropertySource(
+            "estimated", source,
+            f"Tensile strength was {strength[0]} MPa in X-Y and {strength[1]} MPa in Z. "
+            "These measurements do not establish yield strength.",
+        ),
+        "fatigue_50pct_mpa": _PRINT_FATIGUE,
+    }
+
+
 # Screening anchors. The cycle count and endurance plateau are model assumptions.
 MATERIALS: dict[str, Material] = {
     "spring_steel": Material("spring_steel", 200000.0, 0.30, 1500.0, 600.0, 7850.0, False,
@@ -269,10 +292,13 @@ MATERIALS: dict[str, Material] = {
             "No cited S-N data or specimen condition.")}),
     "pla": Material("pla", 3500.0, 0.36, 50.0, 15.0, 1240.0, True,
                     "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled",
-                    provenance={"fatigue_50pct_mpa": _PRINT_FATIGUE}),
+                    provenance=_print_sources("PLA", "pla/polylite-tm-pla",
+                                              (3426.9, 3064.9), (52.3, 40.5))),
     "petg": Material("petg", 2100.0, 0.40, 47.0, 14.0, 1270.0, True,
                      "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled",
-                     alpha_per_k=65e-6, provenance={"fatigue_50pct_mpa": _PRINT_FATIGUE}),
+                     alpha_per_k=65e-6,
+                     provenance=_print_sources("PETG", "petg-pet/polylite-tm-petg",
+                                               (2116.8, 1898.7), (50.8, 42.8))),
     # Issue #22. Every property records its status, source and conditions.
     "ss304_annealed": Material(
         "ss304_annealed", 200000.0, 0.28, 205.0, None, 7900.0, False,
