@@ -79,7 +79,7 @@ def test_1008_range_from_the_archive_rows():
 
 def test_older_entries_report_not_recorded():
     basis = MATERIALS["spring_steel"].fatigue_basis()
-    assert basis["status"] == "not recorded" and basis["value_mpa"] == 750.0
+    assert basis["status"] == "estimated" and basis["value_mpa"] == 600.0
     assert MATERIALS["spring_steel"].to_dict()["properties"]["E_mpa"] == {
         "value": 200000.0, "status": "not recorded"}
 
@@ -143,7 +143,8 @@ def test_reference_data_gives_no_life_below_the_quoted_stress(name, reference_mp
 
     report = dynamics_fatigue.dynamics_fatigue_report(
         comp, rated_stroke_mm=0.1, spec={"min_fatigue_cycles": 1e5})
-    assert "fatigue" not in report["checks"]
+    assert report["checks"]["fatigue"]["pass"] is None
+    assert report["checks"]["fatigue"]["reason"]
 
     # A caller's own endurance limit is still used.
     own = dynamics_fatigue.fatigue_life_cycles(comp, rated_stroke_mm=0.1, endurance_mpa=100.0)
@@ -248,7 +249,8 @@ def test_one_blade_without_an_endurance_value_blocks_the_life(name, blade):
 
     report = dynamics_fatigue.dynamics_fatigue_report(
         comp, rated_stroke_mm=0.1, spec={"min_fatigue_cycles": 1e5})
-    assert "fatigue" not in report["checks"]
+    assert report["checks"]["fatigue"]["pass"] is None
+    assert report["checks"]["fatigue"]["reason"]
     assert "no fatigue-life estimate" in report["fidelity"]
 
 
@@ -271,6 +273,23 @@ def test_mixed_design_with_supported_values_keeps_its_life():
     assert life["fatigue_unavailable"] == []
     assert life["infinite"] is True or life["cycles"] is not None
     assert audit._fatigue_ceiling_mpa(comp) == MATERIALS["Ti6Al4V"].fatigue_50pct_mpa
+
+
+@pytest.mark.parametrize("name,modulus,nominal_yield,xy,z", [
+    ("pla", 3500.0, 50.0, "3426.9", "3064.9"),
+    ("petg", 2100.0, 47.0, "2116.8", "1898.7"),
+])
+def test_print_references_preserve_isotropic_estimates(name, modulus, nominal_yield, xy, z):
+    props = MATERIALS[name].to_dict()["properties"]
+    assert props["E_mpa"]["value"] == modulus
+    assert props["yield_mpa"]["value"] == nominal_yield
+    for record in (props["E_mpa"], props["yield_mpa"]):
+        assert record["status"] == "estimated"
+        assert "PolyLite" in record["source"] and "wiki.polymaker.com" in record["source"]
+        assert "X-Y" in record["conditions"] and "Z" in record["conditions"]
+    assert xy in props["E_mpa"]["conditions"] and z in props["E_mpa"]["conditions"]
+    strength = props["yield_mpa"]["conditions"].lower()
+    assert "tensile strength" in strength and "yield" in strength
 
 
 @pytest.mark.parametrize("name,limit", [("pla", 15.0), ("petg", 14.0)])
@@ -297,3 +316,18 @@ def test_print_warning_checks_each_blade_and_skips_steel():
             assert len(warnings) == 1 and "PLA" in warnings[0]
         else:
             assert not warnings
+
+
+def test_mixed_fatigue_uses_weakest_anchors():
+    comp = _mixed_guide("petg", "left_blade")
+    life = dynamics_fatigue.fatigue_life_cycles(comp, rated_stroke_mm=0.1)
+    assert life["material"] == "mixed"
+    assert life["yield_mpa"] == MATERIALS["petg"].yield_mpa
+    assert life["endurance_mpa"] == MATERIALS["petg"].fatigue_50pct_mpa
+    assert {row["material"] for row in life["fatigue_bases"]} == {"spring_steel", "petg"}
+
+
+@pytest.mark.parametrize("key", ["Al6061T6", "Ti6Al4V", "PEEK", "spring_steel"])
+def test_estimated_anchors_have_conditions(key):
+    basis = MATERIALS[key].fatigue_basis()
+    assert basis["status"] == "estimated" and basis["source"] and basis["conditions"]

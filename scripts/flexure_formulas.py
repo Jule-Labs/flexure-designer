@@ -491,10 +491,10 @@ def _plate_parallelogram(length: float, t: float, spacing: float) -> Callable[[]
 
 def _prb3r_fixed_guided(length: float, t: float) -> Callable[[], float]:
     def measure() -> float:
-        from flexure_designer.prbm import prbm_fixed_guided_compliance
+        from flexure_designer.prbm import legacy_prbm_fixed_guided_compliance
 
         ei = _E_MPA * 3.0 * t**3 / 12
-        return 1e3 / prbm_fixed_guided_compliance(length_mm=length, EI_n_mm2=ei)
+        return 1e3 / legacy_prbm_fixed_guided_compliance(length_mm=length, EI_n_mm2=ei)
 
     return measure
 

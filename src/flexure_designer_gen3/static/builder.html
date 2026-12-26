@@ -9119,7 +9119,11 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
       const stable = buckling.stable;
       const safe = buckling.safe_under_declared_load;
       let bValHtml, bJudgeHtml, bRowClass;
-      if (stable || lf === null) {
+      if (!stable && lf == null) {
+        bValHtml = "Unavailable";
+        bJudgeHtml = '<span class="vj-err">Not evaluated</span>';
+        bRowClass = "vm-err";
+      } else if (stable) {
         // No positive buckling root — tension-dominated, fully safe.
         bValHtml = `<span title="K_g is positive semi-definite at beam fidelity — no buckling root found">stable — no root</span>`;
         bJudgeHtml = `<span class="vj-ok">✓ stable</span>`;
@@ -9139,7 +9143,7 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
           bRowClass = "";
         } else {
           // λ < 1: declared load already exceeds beam-fidelity buckling threshold.
-          bJudgeHtml = `<span class="vj-err">✕ load &gt; λ×critical</span>`;
+          bJudgeHtml = `<span class="vj-err">✕ load exceeds critical load</span>`;
           bRowClass = "vm-err";
         }
       }
@@ -9169,7 +9173,14 @@ function renderValidationCard(audit, precision, buckling, modal, coupling) {
     if (hasBuckling) {
       html += `<div class="vcard-note">`;
       html += `<span class="vn-icon">ⓘ</span>`;
-      html += `<span>BUCKLING λ is BEAM/co-rotational fidelity only — not a realized-continuum result. λ = scale factor at which the declared load reaches the linearized bifurcation threshold. λ ≥ 1 = safe under declared load; λ &lt; 1 = conservative warning at beam fidelity.</span>`;
+      html += `<span>BUCKLING λ scales the reference load to the linearized beam buckling threshold.`;
+      if (buckling.reference_force_n > 0) {
+        html += ` Reference force ${buckling.reference_force_n.toPrecision(4)} N.`;
+      }
+      if (buckling.reference_moment_n_mm > 0) {
+        html += ` Reference moment ${buckling.reference_moment_n_mm.toPrecision(4)} N·mm.`;
+      }
+      html += `</span>`;
       html += `</div>`;
     }
 

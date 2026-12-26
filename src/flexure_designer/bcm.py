@@ -1,12 +1,7 @@
-"""Beam Constraint Model (BCM) — closed-form mid-fidelity beam analysis.
+"""Linear Euler-Bernoulli cantilever compliance and fixed-guided stiffness.
 
-Reference: Awtar, Slocum, Sevincer 2007 — "Characteristics of Beam-Based
-Flexure Modules", J. Mech. Des. The linear (small-p) compliance matrix
-captures axial-bending coupling that PRBM doesn't model.
-
-v1.6 implements the linear (small-p) compliance matrix only. Higher-order
-axial-load corrections (load stiffening / softening terms) are deferred to
-v1.7.
+The historical BCM API uses independent axial and bending responses. It
+omits geometric axial-bending coupling and load stiffening.
 """
 
 from __future__ import annotations
@@ -18,7 +13,7 @@ import numpy as np
 
 @dataclass
 class BcmBeam:
-    """A single fixed-guided beam under combined F (transverse), P (axial), M (tip moment).
+    """A cantilever under combined F (transverse), P (axial), M (tip moment).
 
     All dimensions in mm; forces in N; stiffness EI in N·mm², EA in N.
 
@@ -91,9 +86,8 @@ class BcmBeam:
         """Tip Y-compliance (mm/N) for fixed-guided (both-ends-clamped) BC.
 
         For a fixed-guided beam the tip rotation is constrained to zero.
-        Condensing the 3×3 cantilever matrix to the 2-DOF (F, P) subspace
-        with θ = 0 reduces the transverse compliance to L³/(12·EI), which
-        matches the Euler-Bernoulli analytical result exactly.
+        Evaluate L³/(12·EI) directly. This equals the cantilever compliance
+        after eliminating the reaction moment that maintains zero tip rotation.
 
         Returns
         -------
