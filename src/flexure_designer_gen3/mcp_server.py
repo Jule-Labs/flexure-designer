@@ -1234,14 +1234,24 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         ],
         max_arc_steps: Annotated[int, Field(strict=True, ge=20, le=2000)] = 240,
     ) -> dict[str, Any]:
-        """Trace a saved toggle along one equilibrium path. Returns shapes in mm and a
+        """Trace toward -Y regardless of the declared input axis. Rotate the toggle first
+        if it snaps another way. Compare max_path_stress_mpa with path_stress_limit_mpa
+        even for locally stable positions. Returns shapes in mm and a
         force curve in mm and N. Read states.metrics.bistable_result, second_state_stability
         and states.note. A snapped shape alone does not establish stability. A finite trace
         can miss other equilibria. Does not edit, validate or authorize export."""
         design = designs.get(design_id, revision)
         path = f"/api/builder/bistable_states?max_arc_steps={max_arc_steps}"
         states = (await local.post(path, design["composition"])).json()
-        verdict = states["metrics"]["bistable_result"]
+        metrics = states["metrics"]
+        verdict = metrics["bistable_result"]
+        detail = "Drive is fixed toward -Y regardless of the declared input axis. "
+        detail += states["note"] if verdict != "bistable" else "Local in-plane beam stability only."
+        peak, limit = metrics.get("max_path_stress_mpa"), metrics.get("path_stress_limit_mpa")
+        if peak is None or limit is None:
+            detail += " Path stress comparison unavailable."
+        elif peak > limit:
+            detail += f" Peak path stress {peak:.6g} MPa exceeds the {limit:.6g} MPa limit."
         labels = {
             "bistable": "Locally stable second equilibrium",
             "not_found_within_limits": "No stable second equilibrium found within trace limits",
@@ -1250,7 +1260,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             "Beam estimate",
             "info" if verdict in labels else "incomplete",
             labels.get(verdict, "Unresolved toggle stability"),
-            states["note"] if verdict != "bistable" else "Local in-plane beam stability only.",
+            detail,
             design_id=design_id,
             revision=revision,
             states=states,

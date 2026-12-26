@@ -110,6 +110,7 @@ def test_tools_and_resources_are_listed():
     assert curve.annotations.read_only_hint is True
     states = next(t for t in tools if t.name == "freeform_bistable_states")
     assert states.annotations.read_only_hint is True
+    assert "-Y" in states.description and "max_path_stress_mpa" in states.description
     assert all(t.description for t in tools)
     assert {str(r.uri) for r in resources} == {
         "flexure://docs/guide",
@@ -668,3 +669,8 @@ def test_freeform_snapped_shape_alone_does_not_establish_stability(guided, expec
     assert result["states"]["metrics"]["bistable_result"] == expected
     assert result["validation"]["status"] == "info"
     assert result["validation"]["label"].startswith("Locally stable") == guided
+    assert "-Y" in result["validation"]["detail"]
+    if guided:
+        metrics = result["states"]["metrics"]
+        assert metrics["max_path_stress_mpa"] > metrics["path_stress_limit_mpa"]
+        assert "exceeds the 1500 MPa limit" in result["validation"]["detail"]

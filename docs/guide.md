@@ -433,7 +433,9 @@ Pass the Freeform toggle composition to `freeform_new` as `composition`. Use the
 
 Read `states.metrics.bistable_result` and `states.note` before using the shapes. The [unguided toggle](#inspect-an-unguided-toggle) can return `states.has_snap=true` with `second_state_stability` equal to `unstable`. The shape shows where force returns to zero. Only `bistable` indicates a locally stable second position in this beam model.
 
-If the result is `not_found_within_limits` and `states.metrics.trace_end` is `step_budget`, try increasing `max_arc_steps` from 240 to 600 (allowed range 20–2000). A longer trace still follows one path. For `unresolved`, report the diagnostic and leave stability undecided.
+The trace always drives the input toward −Y regardless of its declared axis. Rotate a toggle that snaps another way before tracing. More steps cannot reverse the load. Check `states.metrics.max_path_stress_mpa` against `path_stress_limit_mpa`. A locally stable second position can require more stress than the material limit along the way.
+
+If the direction is correct, the result is `not_found_within_limits` and `states.metrics.trace_end` is `step_budget`, try increasing `max_arc_steps` from 240 to 600 (allowed range 20–2000). A longer trace still follows one path. For `unresolved`, report the diagnostic and leave stability undecided.
 
 ### Ask an assistant to propose a guide
 
