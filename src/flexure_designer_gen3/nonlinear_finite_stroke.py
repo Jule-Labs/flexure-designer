@@ -276,6 +276,7 @@ class FiniteStrokeResult:
     max_abs_unwrapped_theta_bar_rad: float = 0.0
     max_abs_unwrapped_theta_bar_element_id: str = ""
     max_abs_unwrapped_theta_bar_step: int = 0
+    max_sum_stress_mpa: float | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -493,7 +494,15 @@ def _bending_stress_proxy_in_plane_mpa_at_final_step(
     model: NonlinearModel,
     cr: CorotationalResult,
 ) -> float:
-    """Compute the IN-PLANE bending stress proxy at the final CR step.
+    """Return bending alone for callers of the original scalar helper."""
+    return _in_plane_stresses_at_final_step(model, cr)[0]
+
+
+def _in_plane_stresses_at_final_step(
+    model: NonlinearModel,
+    cr: CorotationalResult,
+) -> tuple[float, float | None]:
+    """Return peak bending and peak per-element bending plus absolute axial stress.
 
     Strategy: same iteration loop and element-internal-force machinery as
     :func:`_stress_proxy_mpa_at_final_step`, but uses the in-plane fiber
@@ -526,6 +535,7 @@ def _bending_stress_proxy_in_plane_mpa_at_final_step(
     nodes_by_name = {n.name: n for n in model.nodes}
 
     max_proxy = 0.0
+    max_sum = None
     for elem in model.elements:
         # M1.5 (2026-05-12): skip synthetic rigid stubs. Their A=I=1e6 makes
         # c = sqrt(3*I/A) = sqrt(3) ≈ 1.73 mm, so M_stub * 1.73 / 1e6 is tiny
@@ -562,7 +572,9 @@ def _bending_stress_proxy_in_plane_mpa_at_final_step(
         proxy = M_max * c / I_z
         if proxy > max_proxy:
             max_proxy = proxy
-    return float(max_proxy)
+        total = proxy + abs(float(f_l[0])) / A
+        max_sum = total if max_sum is None else max(max_sum, total)
+    return float(max_proxy), max_sum
 
 
 def _build_position_trajectories(
@@ -788,7 +800,7 @@ def verify_finite_stroke(
 
     # ---- Stress proxy (always computed against last-attempted state) ---
     stress_proxy = _stress_proxy_mpa_at_final_step(model, cr)
-    bending_stress_proxy_in_plane = _bending_stress_proxy_in_plane_mpa_at_final_step(model, cr)
+    bending_stress_proxy_in_plane, max_sum = _in_plane_stresses_at_final_step(model, cr)
 
     # ---- Per-step scale record (for trajectory CSV) --------------------
     scale_per_step = [
@@ -810,6 +822,7 @@ def verify_finite_stroke(
         arc_error_to_stroke_ratio=arc_err_ratio,
         stress_proxy_mpa=stress_proxy,
         bending_stress_proxy_in_plane_mpa=bending_stress_proxy_in_plane,
+        max_sum_stress_mpa=max_sum,
         converged=cr.converged,
         failure_reason=cr.failure_reason if cr.failure_reason else None,
         n_steps=n_steps_used,

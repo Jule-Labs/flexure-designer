@@ -57,6 +57,7 @@ from flexure_designer_gen3.nonlinear import (
     NonlinearNode,
 )
 from flexure_designer_gen3.builder.materials import material_E_mpa
+from flexure_designer_gen3.builder.modules._stress import strength_verdict
 from flexure_designer_gen3.builder.variable_section import (
     CircularNotchProfile,
     stepped_chain,
@@ -69,9 +70,6 @@ from flexure_designer_gen3.builder.variable_section import (
 
 _RIGID_STIFFNESS_RATIO = 1000.0
 
-#: Stress gate ceiling for the isolation audit (in-plane bending proxy, MPa).
-#: The audit's `ok` field is True only when BOTH converged AND below this ceiling.
-STRESS_CEILING_MPA = 1500.0
 
 #: Notch profiles the analysis model accepts (``params["profile"]``).
 PROFILES = ("rectangular", "circular")
@@ -490,7 +488,7 @@ def _audit(
     default 0.03 rad).  The field name "stroke_mm" is an established quirk of
     verify_finite_stroke's API — for rz DOFs the value is dimensionless (rad).
 
-    Gate: converged AND bending_stress_proxy_in_plane_mpa < STRESS_CEILING_MPA.
+    Gate: converged AND bending_stress_proxy_in_plane_mpa < material yield.
     (No signed-ratio check — this is a rotary joint, not an amplifier.)
     """
     from flexure_designer_gen3.nonlinear_finite_stroke import verify_finite_stroke
@@ -561,7 +559,7 @@ def _audit(
     return {
         "available": True,
         "tier": "live FE (V1)",
-        "ok": bool(result.converged) and result.bending_stress_proxy_in_plane_mpa < STRESS_CEILING_MPA,
+        **strength_verdict(params, result, float(target_output_stroke_mm)),
         "converged": bool(result.converged),
         **profile_fields,
         "n_seg": int(params.get("n_seg", CIRCULAR_DEFAULT_N_SEG if profile == "circular" else 8)),
@@ -570,10 +568,9 @@ def _audit(
         "max_abs_element_rotation_rad": float(result.max_abs_element_rotation_rad),
         "bending_stress_proxy_in_plane_mpa": float(result.bending_stress_proxy_in_plane_mpa),
         "stress_proxy_mpa": float(result.stress_proxy_mpa),
-        "failure_reason": result.failure_reason,
         "note": (
             "Hinge isolation audit: port_a clamped 3 DOFs, unit moment on port_b rz; "
-            "gate = converged + bending_stress_proxy_in_plane_mpa < STRESS_CEILING_MPA. "
+            "gate = converged + bending_stress_proxy_in_plane_mpa < material yield. "
             "Moment drive measures real flexure identically across all rest_angle_deg values."
         ),
     }

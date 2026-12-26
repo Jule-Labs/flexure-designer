@@ -12,12 +12,15 @@ reports a yield fraction + per-metric distributions + a per-dimension sensitivit
 Modeling decisions (see docs/experiments/2026-06-19-tool-maturation-overnight-plan.md, D1):
 - LINEAR-regime per-sample physics (same regime as the validation card's PRECISION block) —
   realized-FEA/arc-length are too slow for hundreds of samples. Output is labelled as such.
-- Perturbs blade `thickness_mm` (in-plane, INDEPENDENT per blade) and
+- Perturbs each compliant module's in-plane flexure thickness independently and
   `out_of_plane_thickness_mm` (plate thickness, SHARED across blades). `length_mm` is NOT
   perturbed (its sensitivity is ~10× below thickness AND perturbing it breaks the snap-
   connectivity model — D2); `n_seg` is not perturbed (discretization).
 - Gaussian noise, 3σ = the process dimensional tolerance (Cpk≈1), truncated at ±3σ.
-- Requirements auto-derived from the nominal design when not supplied.
+- Requirements default to the nominal design and the lowest compliant material yield.
+  A supplied target can tighten this limit. No batch yield is reported for unknown strength.
+- Unsupported processes and legacy modules without live FE lowering (including the old
+  parallel_guide_y fixture) return ok=False. Current guides expand to blade primitives.
 
 Fail-closed: a composition with no input/output, or whose nominal linear solve fails, returns
 ``ok=False`` with a note; never raises.
@@ -25,15 +28,24 @@ Fail-closed: a composition with no input/output, or whose nominal linear solve f
 from __future__ import annotations
 
 import dataclasses
+from functools import cache
 from typing import Any
 
 import numpy as np
 
+from flexure_designer_gen3.builder.audit import _stress_ceiling_mpa
 from flexure_designer_gen3.builder.composition import Composition
-from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.fabrication import _PROCESS_FLOOR_MM
+from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.manufacturability_gate import gate_manufacturability
+from flexure_designer_gen3.builder.materials import (
+    COMPLIANT_MODULE_IDS,
+    find_material,
+    flexure_materials,
+)
 from flexure_designer_gen3.builder.precision import precision_report
+from flexure_designer_gen3.builder.process_limits import ProcessLimits
+from flexure_designer_gen3.builder.registry import MODULE_REGISTRY, ParameterSpec
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
 
@@ -42,9 +54,39 @@ _PROCESS_TOLERANCE_MM: dict[str, tuple[float, float]] = {
     "wire_edm": (0.02, 0.05),
     "fdm": (0.10, 0.10),
 }
-_DEFAULT_YIELD_MPA = 1500.0   # spring steel (matches the validation card reference)
-# Blade module ids whose dimensional params are tolerance-sensitive flexure features.
-_BLADE_MODULE_IDS = {"fixed_guided_blade", "notch_hinge"}
+_IN_PLANE_KEYS = {"thickness_mm", "notch_thickness_mm", "hinge_thickness_mm", "blade_width_mm"}
+
+
+@cache
+def _flexure_dimensions(module_id: str) -> tuple[ParameterSpec, ParameterSpec]:
+    """Select the declared bending dimension and stock depth, including implicit defaults."""
+    parameters = MODULE_REGISTRY[module_id].parameters
+    width, = (p for p in parameters if p.name in _IN_PLANE_KEYS)
+    depth, = (p for p in parameters if p.name == "out_of_plane_thickness_mm")
+    return width, depth
+
+
+def _perturb(
+    comp: Composition, rng: np.random.Generator, in_tol: float, oop_delta: float
+) -> tuple[Composition, list[float], float]:
+    """Sample independent feature widths and one common stock variation."""
+    t_deltas: list[float] = []
+    min_thickness = float("inf")
+    new_mods = []
+    for m in comp.modules:
+        if m.module_id in COMPLIANT_MODULE_IDS:
+            width, depth = _flexure_dimensions(m.module_id)
+            p = dict(m.parameters or {})
+            dt = float(np.clip(rng.normal(0.0, in_tol / 3.0), -in_tol, in_tol))
+            p[width.name] = max(1e-3, float(p.get(width.name, width.default)) + dt)
+            p[depth.name] = max(1e-3, float(p.get(depth.name, depth.default)) + oop_delta)
+            t_deltas.append(dt)
+            min_thickness = min(min_thickness, float(p[width.name]))
+            new_mods.append(dataclasses.replace(m, parameters=p))
+        else:
+            new_mods.append(m)
+    sample_comp = dataclasses.replace(comp, modules=tuple(new_mods))
+    return sample_comp, t_deltas, min_thickness
 
 
 class _LinResultShim:
@@ -97,21 +139,25 @@ def _eval_sample(comp: Composition, process: str, rated_stroke_mm: float,
             out["gate_pass"] = gate.passed_except({"min_feature_thickness"})
             out["min_thickness"] = min((f.measured_mm for f in gate.failures
                                         if f.check_id == "min_feature_thickness"), default=None)
-        except Exception:  # noqa: BLE001 — a gate failure counts as not-passing, not a crash
+        except Exception as exc:  # noqa: BLE001 — any gate error fails the sample
+            out["gate_error"] = f"{type(exc).__name__}: {exc}"
             out["gate_pass"] = False
     else:
         out["gate_pass"] = True
     return out
 
 
-def _derive_spec(nominal: dict, rated_stroke_mm: float, process: str, limits=None) -> dict:
+def _derive_spec(
+    nominal: dict[str, Any], rated_stroke_mm: float, process: str, strength: float | None,
+    limits: ProcessLimits | None = None,
+) -> dict[str, Any]:
     """Sensible requirements from the nominal design when the caller gives none."""
     r = nominal.get("ratio") or 1.0
     return {
         "ratio_target": r,
         "ratio_tol_frac": 0.20,                                   # ±20%
         "max_parasitic_frac": max(2.0 * (nominal.get("parasitic") or 0.0), 0.01),
-        "max_stress_mpa": _DEFAULT_YIELD_MPA,
+        "max_stress_mpa": strength,
         "min_feature_mm": (limits.min_feature_mm if limits is not None
                            else _PROCESS_FLOOR_MM.get(process, 0.35)),   # printability floor
         "rated_input_stroke_mm": rated_stroke_mm,
@@ -182,7 +228,15 @@ def tolerance_analysis(
     """
     out: dict[str, Any] = {"ok": False, "process": process, "n_samples": 0,
                            "fidelity": "linear-regime estimate", "note": ""}
-    in_tol, oop_tol = _PROCESS_TOLERANCE_MM.get(process, _PROCESS_TOLERANCE_MM["wire_edm"])
+    if process not in _PROCESS_TOLERANCE_MM:
+        choices = sorted(_PROCESS_TOLERANCE_MM)
+        out["note"] = f"unknown process {process!r}, expected one of {choices}"
+        return out
+    for material in flexure_materials(comp):
+        if find_material(material) is None:
+            out["note"] = f"strength unavailable for unknown material {material!r}"
+            return out
+    in_tol, oop_tol = _PROCESS_TOLERANCE_MM[process]
     out["tolerance_3sigma_mm"] = {"in_plane": in_tol, "out_of_plane": oop_tol}
 
     # nominal evaluation + rated stroke (fail-closed: unknown module / disconnected /
@@ -205,26 +259,22 @@ def tolerance_analysis(
                       "stress_mpa": nom.get("stress_mpa")}
     # Merge a caller-supplied (possibly PARTIAL) spec over the auto-derived defaults, so a
     # caller can override just one field (e.g. max_stress_mpa) without a KeyError downstream.
-    derived = _derive_spec(nom, rated, process, limits)
+    strength = _stress_ceiling_mpa(comp)
+    derived = _derive_spec(nom, rated, process, strength, limits)
     if spec is not None:                       # any caller-supplied spec (incl. empty) is explicit
         derived.update(spec)
         derived.pop("_auto", None)             # don't leak the internal auto-derive marker
     spec = derived
-    # Issue #45: a user-supplied material's strength caps the stress requirement, so a
-    # target meant for steel cannot pass it. Without a strength there is no batch yield.
-    from flexure_designer_gen3.builder.materials import uses_user_material  # noqa: PLC0415
-    if uses_user_material(comp):
-        from flexure_designer_gen3.builder.audit import _stress_ceiling_mpa  # noqa: PLC0415
-        strength = _stress_ceiling_mpa(comp)
-        if strength is None:
-            out["spec"] = spec
-            from flexure_designer_gen3.builder.plywood import stock_problems  # noqa: PLC0415
-            out["note"] = "strength unavailable: " + (
-                " ".join(stock_problems(comp))
-                or "the user-supplied material has no yield stress or strain limit")
-            return out
-        target = spec.get("max_stress_mpa")
-        spec["max_stress_mpa"] = strength if target is None else min(target, strength)
+    # The requirements panel can send a steel target even for a softer material.
+    if strength is None:
+        from flexure_designer_gen3.builder.plywood import stock_problems
+        out["spec"] = spec
+        out["note"] = "strength unavailable: " + (
+            " ".join(stock_problems(comp))
+            or "the material has no yield stress or strain limit")
+        return out
+    target = spec.get("max_stress_mpa")
+    spec["max_stress_mpa"] = strength if target is None else min(target, strength)
     out["spec"] = spec
 
     rng = np.random.default_rng(seed)
@@ -234,6 +284,7 @@ def tolerance_analysis(
     n_pass = 0
     fail_breakdown: dict[str, int] = {}
 
+    gate_error = nom.get("gate_error")
     for i in range(n_samples):
         # Perturb in-plane blade THICKNESS (independent per blade) + the SHARED plate
         # out-of-plane thickness. length_mm is NOT perturbed: its tolerance sensitivity is
@@ -241,23 +292,9 @@ def tolerance_analysis(
         # perturbing it shifts blade endpoints out of snap range, breaking the builder's
         # snap-connectivity model (an artifact — a monolithic part stays connected).
         oop_delta = float(np.clip(rng.normal(0.0, oop_tol / 3.0), -oop_tol, oop_tol))
-        t_deltas: list[float] = []
-        min_thickness = float("inf")
-        new_mods = []
-        for m in comp.modules:
-            if m.module_id in _BLADE_MODULE_IDS and m.parameters:
-                p = dict(m.parameters)
-                if "thickness_mm" in p:
-                    dt = float(np.clip(rng.normal(0.0, in_tol / 3.0), -in_tol, in_tol))
-                    p["thickness_mm"] = max(1e-3, p["thickness_mm"] + dt); t_deltas.append(dt)
-                    min_thickness = min(min_thickness, p["thickness_mm"])
-                if "out_of_plane_thickness_mm" in p:
-                    p["out_of_plane_thickness_mm"] = max(1e-3, p["out_of_plane_thickness_mm"] + oop_delta)
-                new_mods.append(dataclasses.replace(m, parameters=p))
-            else:
-                new_mods.append(m)
-        sample_comp = dataclasses.replace(comp, modules=tuple(new_mods))
+        sample_comp, t_deltas, min_thickness = _perturb(comp, rng, in_tol, oop_delta)
         s = _eval_sample(sample_comp, process, rated, require_gate, limits)
+        gate_error = gate_error or s.get("gate_error")
         thin = [t for t in (min_thickness, s.get("min_thickness")) if t is not None and t != float("inf")]
         s["min_thickness"] = min(thin, default=None)
         if not s.get("ok"):
@@ -305,5 +342,5 @@ def tolerance_analysis(
                 sens.append({"driver": dname, "metric": mname, "corr": c})
     sens.sort(key=lambda e: -abs(e["corr"]))
     out["sensitivity"] = sens[:8]
-    out["note"] = "ok"
+    out["note"] = f"manufacturability gate error: {gate_error}" if gate_error else "ok"
     return out
