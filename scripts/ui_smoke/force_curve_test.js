@@ -85,13 +85,28 @@ test("folds and holds step by distinct input across both traces", () => {
   assert.equal(curveStep(current, pinned, 4, -1), 3);
 });
 
-test("reverse drive and close inputs keep their numerical ordering", () => {
-  const next = 1 + Number.EPSILON;
+test("retracing at twice the resolution skips rounding noise in either direction", () => {
+  const a = 0.0007070846023077384, b = 0.0007070846025798055;
+  const current = [sample(0), sample(a), sample(0.1)];
+  const pinned = [sample(0), sample(b), sample(0.01), sample(0.1)];
+  assert.equal(curveStep(current, pinned, 0, 1), a);
+  assert.equal(curveStep(current, pinned, a, 1), 0.01);
+  assert.equal(curveStep(pinned, current, 0.01, -1), a);
+  // A small absolute displacement can still be significant on a tiny trace.
+  assert.equal(curveStep([sample(0.00065), sample(a), sample(b), sample(0.0008)], [], a, 1), b);
+});
+
+test("ends, folds, holds and gaps stay exact even within the rounding band", () => {
+  const end = 1 + Number.EPSILON;
   const current = [sample(2, -4), sample(1, -2), sample(0, 0)];
-  const pinned = [sample(next, -3)];
-  assert.equal(curveStep(current, pinned, 1, 1), next);
-  assert.equal(curveStep(current, pinned, next, -1), 1);
-  assert.equal(curveStep(current, pinned, 1, -1), 0);
+  for (const path of [[0, end], [0, end, 0], [0, end, end, 2], [0, end, null, 2]]) {
+    const pinned = path.map(v => v === null ? null : sample(v));
+    assert.equal(curveStep(current, pinned, 0, 1), end);
+    assert.equal(curveStep(current, pinned, 2, -1), end);
+  }
+  const folded = [sample(0), sample(1), sample(0)];
+  assert.equal(curveStep(folded, [sample(end)], 1, 1), end);
+  assert.equal(curveStep(folded, [sample(end)], end, -1), 1);
 });
 
 test("invalid readings are skipped and the cursor never wraps", () => {
