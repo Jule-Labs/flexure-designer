@@ -25,6 +25,23 @@ For example, reducing only bB to 0.55 mm lowers the predicted force by 0.127 N. 
 
 A missing prediction on either side leaves its delta null. Follow the named case and `reference_case` in `cases` for the underlying evidence. The entire section is null for zero variation or uniform draws, which do not isolate individual widths.
 
+## When all widths change together
+
+For a bounds study, compare `feature_effects.combined.high.metrics` and
+`feature_effects.combined.low.metrics`. For each metric, `combined_delta`
+is the simulated change when every width moves to the same end of its band.
+`sum_of_deltas` adds the changes from moving one feature at a time.
+Both use the same reference, so a shared bias is counted only once.
+`residual` is the combined change minus the sum. A missing individual
+prediction leaves the sum and residual null. The combined prediction can
+still be available, and vice versa.
+
+In the guide example, widening every blade by 0.05 mm raises peak stress by
+5.52 MPa. Adding the individual changes would predict a 10.64 MPa increase.
+Peak stress can occur at different locations across cases. Use the combined
+solve for that set of widths. The difference compares model predictions only. Check the named case for process
+and clearance failures before interpreting the result.
+
 ## Choose the assumptions
 
 Each finished width equals the selected nominal width plus a shared `bias_mm` plus an independent offset. Use a positive bias for wider finished features. If using a [coupon](experiments/2026-12-17-guide-stock.md), use measured minus drawn width in mm for comparable stock and cutting conditions. A single measurement cannot establish a distribution.
