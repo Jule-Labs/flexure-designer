@@ -432,6 +432,7 @@ name = "flexure-designer"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
     { name = "cma" },
     { name = "deap" },
     { name = "ezdxf" },
@@ -473,6 +474,7 @@ proposer = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", marker = "extra == 'proposer'", specifier = ">=0.40" },
+    { name = "anyio", specifier = ">=4" },
     { name = "cma", specifier = ">=3.3" },
     { name = "deap", specifier = ">=1.4" },
     { name = "ezdxf", specifier = ">=1.3" },

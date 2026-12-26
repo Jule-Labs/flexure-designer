@@ -381,11 +381,11 @@ def _write_artifact(path: str, aim_compensation: bool = False) -> dict:
     realized PRBM centre lands on the true remote centre). Both share the same
     artifact schema.
     """
-    import json
+    from flexure_designer._json_strict import dump_strict
 
     m = _measure_default(aim_compensation=aim_compensation)
     with open(path, "w") as f:
-        json.dump(m, f, indent=2, sort_keys=True, default=float)
+        dump_strict(m, f, indent=2, sort_keys=True, default=float)
     return m
 
 

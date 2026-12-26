@@ -297,7 +297,7 @@ class Candidate:
         return cls(cuts=cuts, topology=topo)
 
     def to_json(self, path: Path | str) -> None:
-        Path(path).write_text(json.dumps(self.to_dict(), indent=2))
+        Path(path).write_text(json.dumps(self.to_dict(), allow_nan=False, indent=2))
 
     @classmethod
     def from_json(cls, path: Path | str) -> Candidate:

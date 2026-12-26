@@ -360,8 +360,10 @@ def test_modal_route_passes_the_user_values(monkeypatch):
         seen.update(kw)
         raise RuntimeError("stop before meshing")
 
+    from flexure_designer_gen3.server import _solve_modal
+
     monkeypatch.setattr(modal_realized, "verify_modal", fake)
-    client.post("/api/builder/modal", json=composition_to_dict(user_guide()))
+    _solve_modal(composition_to_dict(user_guide()))
     assert seen["density_kg_m3"] == 700.0 and seen["material"].E_mpa == 10000.0
-    client.post("/api/builder/modal", json=composition_to_dict(guide("spring_steel")))
+    _solve_modal(composition_to_dict(guide("spring_steel")))
     assert seen["density_kg_m3"] == 7850.0 and seen["material"] is None

@@ -18,6 +18,7 @@ Launch:
 """
 from __future__ import annotations
 
+import asyncio
 import csv
 import datetime as dt
 import errno
@@ -31,18 +32,22 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterator
+import threading
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import anyio.to_process
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 
+from flexure_designer._json_strict import dumps_strict
 from flexure_designer.page_policy import DataPolicyMiddleware, page_response
 from flexure_designer_gen3 import __version__
 from flexure_designer_gen3 import size_limits as _size_limits
+from flexure_designer_gen3.generation_status import NO_VERIFIED_CANDIDATE
 from flexure_designer_gen3.studio_routes import router as studio_router
 
 logger = logging.getLogger(__name__)
@@ -166,7 +171,7 @@ def _capture_git_sha() -> str:
 
 
 _SERVER_GIT_SHA: str = _capture_git_sha()
-_SERVER_STARTED_UTC: str = dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+_SERVER_STARTED_UTC: str = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # ---------------------------------------------------------------------------
@@ -182,6 +187,7 @@ class RunRegistry:
     """
 
     def __init__(self) -> None:
+        self.lock = threading.RLock()
         self._active: dict[tuple[str, str], dict[str, Any]] = {}
 
     def register(
@@ -192,58 +198,53 @@ class RunRegistry:
         progress_path: Path,
         driver_log: Any = None,
     ) -> None:
-        # Day 95+96 reviewer F1 (post-Day-96 audit): store the driver.log
-        # file handle in the registry so `remove()` can close it on every
-        # exit path (happy / cancel / immediate-exit) — not just the
-        # immediate-exit branch in main_run_handler. Without this the
-        # parent's file object stays open until Python GC, leaking one
-        # FD per run over server uptime.
-        self._active[(spec_name, timestamp)] = {
-            "popen": popen,
-            "progress_path": progress_path,
-            "driver_log": driver_log,
-            "started_at": dt.datetime.utcnow(),
-        }
+        key = (spec_name, timestamp)
+        with self.lock:
+            self._active[(spec_name, timestamp)] = {
+                "popen": popen,
+                "progress_path": progress_path,
+                "driver_log": driver_log,
+                "started_at": dt.datetime.now(dt.UTC),
+            }
+
+        def reap() -> None:
+            popen.wait()
+            if popen.poll() is None:
+                return
+            with self.lock:
+                if self._active.get(key, {}).get("popen") is popen:
+                    self.remove(*key)
+            _trim_run_log(progress_path.parent / "driver.log")
+
+        threading.Thread(target=reap, daemon=True).start()
 
     def get(self, spec_name: str, timestamp: str) -> dict[str, Any] | None:
-        return self._active.get((spec_name, timestamp))
+        with self.lock:
+            return self._active.get((spec_name, timestamp))
 
     def remove(self, spec_name: str, timestamp: str) -> None:
         # Close the driver.log file handle if registered. Idempotent: a
         # missing entry or already-closed file is a no-op.
-        entry = self._active.pop((spec_name, timestamp), None)
+        with self.lock:
+            entry = self._active.pop((spec_name, timestamp), None)
         if entry is not None:
             log_handle = entry.get("driver_log")
             if log_handle is not None:
                 try:
                     log_handle.close()
-                except Exception:
-                    pass  # GC-safe; don't crash the API on a close error
+                except OSError:
+                    logger.warning("Could not close driver log", exc_info=True)
 
     def has_any_active(self) -> bool:
         """Return True if any subprocess is still running."""
-        # Prune finished processes first; close their log handles too.
-        finished = [
-            k for k, v in self._active.items()
-            if v["popen"].poll() is not None
-        ]
-        for k in finished:
-            entry = self._active.pop(k, None)
-            if entry is not None:
-                log_handle = entry.get("driver_log")
-                if log_handle is not None:
-                    try:
-                        log_handle.close()
-                    except Exception:
-                        pass
-        return bool(self._active)
+        return self.any_active_entry() is not None
 
     def any_active_entry(self) -> dict[str, Any] | None:
-        """Return one active entry dict or None."""
-        self.has_any_active()  # prune finished
-        if not self._active:
-            return None
-        return next(iter(self._active.values()))
+        with self.lock:
+            for key, entry in list(self._active.items()):
+                if entry["popen"].poll() is not None:
+                    self.remove(*key)
+            return next(iter(self._active.values()), None)
 
 
 _run_registry = RunRegistry()
@@ -371,7 +372,7 @@ def _ensure_specs_dir() -> Path:
 
 def _spec_hash(spec_dict: dict) -> str:
     """Return 12-char blake2 hash over canonical (sorted-keys, no whitespace) JSON."""
-    canonical = json.dumps(spec_dict, sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(spec_dict, allow_nan=False, sort_keys=True, separators=(",", ":"))
     digest = hashlib.blake2b(canonical.encode("utf-8"), digest_size=6).hexdigest()
     return digest  # 12 hex chars
 
@@ -407,7 +408,7 @@ def _save_index(index: dict) -> None:
     specs_dir = _ensure_specs_dir()
     index_path = specs_dir / "index.json"
     tmp = index_path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(index, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.write_text(dumps_strict(index, indent=2, sort_keys=True), encoding="utf-8")
     tmp.replace(index_path)
 
 
@@ -418,14 +419,14 @@ def _persist_spec(spec_dict: dict, spec_hash: str, label: str | None = None) -> 
     # Idempotent: if the file already exists with the same content, skip write.
     if not spec_path.exists():
         spec_path.write_text(
-            json.dumps(spec_dict, indent=2, sort_keys=True), encoding="utf-8"
+            json.dumps(spec_dict, allow_nan=False, indent=2, sort_keys=True), encoding="utf-8"
         )
     # Update index (may already contain this hash — idempotent).
     index = _load_index()
     if spec_hash not in index:
         index[spec_hash] = {
             "label": label or spec_dict.get("name") or spec_hash,
-            "created_at": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "created_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         _save_index(index)
 
@@ -820,7 +821,7 @@ def _synthesize_spec_from_canvas_state(canvas_state: dict) -> tuple[dict, list[s
     # Validate round-trip via spec_from_json to catch any malformed fields.
     from flexure_designer_gen3.spec import spec_from_json as _spec_from_json, spec_to_json as _spec_to_json
     try:
-        _spec_from_json(json.dumps(spec_dict))
+        _spec_from_json(json.dumps(spec_dict, allow_nan=False))
     except Exception as exc:
         raise HTTPException(
             status_code=422,
@@ -846,7 +847,7 @@ def _synthesize_spec_from_direct(direct: dict) -> tuple[dict, list[str]]:
             }),
         )
     try:
-        _spec_from_json(json.dumps(inner))
+        _spec_from_json(json.dumps(inner, allow_nan=False))
     except Exception as exc:
         raise HTTPException(
             status_code=422,
@@ -1266,18 +1267,6 @@ def start_run(body: dict) -> dict[str, str]:
     Returns 409 if another run is currently active.
     Returns 404 if spec_hash is not found.
     """
-    # Concurrency check — one active run at a time.
-    if _run_registry.has_any_active():
-        active = _run_registry.any_active_entry()
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"Another run is already active (started "
-                f"{active['started_at'].isoformat() if active else 'unknown'}). "
-                f"Cancel it first or wait for it to complete."
-            ),
-        )
-
     config = body.get("config") or {}
     pop_size, n_gen = _search_size(config)
 
@@ -1300,7 +1289,7 @@ def start_run(body: dict) -> dict[str, str]:
     # max_wall_seconds is reserved for future use — the driver doesn't yet
     # honour a wall-time limit, so we record it but don't wire it.
 
-    timestamp = dt.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    timestamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
     # The spec name becomes a folder under runs_gen3/: it must be one visible
     # path component, and the run folder must resolve inside runs_gen3/.
     run_dir = (
@@ -1316,8 +1305,6 @@ def start_run(body: dict) -> dict[str, str]:
                 f"e.g. 'parallel_guide_1'."
             ),
         )
-    run_dir.mkdir(parents=True, exist_ok=True)
-
     progress_path = run_dir / "progress.json"
 
     topology_observation = bool(config.get("topology_observation", False))
@@ -1340,27 +1327,27 @@ def start_run(body: dict) -> dict[str, str]:
     if not _BUNDLED.is_dir():
         env["PYTHONPATH"] = str(_CHECKOUT / "src")
 
-    # Day 95 Step 2.5 reviewer F1: redirect driver stdout/stderr to a log file
+    # Redirect driver stdout/stderr to a log file
     # in the run dir, NOT subprocess.PIPE. The driver prints chatty [driver]...
     # lines per generation; an 8-gen × 12-pop run easily fills the 64 KB POSIX
     # pipe buffer mid-run, deadlocking the driver on print() while the UI sees
     # progress.json stop updating. The log-file path preserves debuggability;
     # the user can `tail -f runs_gen3/<spec>/<ts>/driver.log` if a run hangs.
     driver_log_path = run_dir / "driver.log"
-    driver_log = driver_log_path.open("wb")
-    popen = subprocess.Popen(
-        cmd,
-        cwd=str(_PROJECT_ROOT),
-        env=env,
-        stdout=driver_log,
-        stderr=subprocess.STDOUT,
-    )
-
-    # Day 95 Step 2.5 reviewer F5: register BEFORE the 10s init poll so a
-    # concurrent POST /api/runs during the init window sees the active entry
-    # and rejects with 409. Pre-F5 the registry was empty for ~10s and two
-    # subprocesses could spawn in parallel.
-    _run_registry.register(spec_name, timestamp, popen, progress_path, driver_log=driver_log)
+    # Admission and registration must be atomic, including the launch itself.
+    with _run_registry.lock:
+        if _run_registry.has_any_active():
+            raise HTTPException(status_code=409, detail="Another run is already active.")
+        try:
+            run_dir.mkdir(parents=True)
+        except FileExistsError as exc:
+            raise HTTPException(409, "Run timestamp in use. Retry shortly.") from exc
+        with driver_log_path.open("wb") as driver_log:
+            popen = subprocess.Popen(
+                cmd, cwd=str(_PROJECT_ROOT), env=env,
+                stdout=driver_log, stderr=subprocess.STDOUT,
+            )
+        _run_registry.register(spec_name, timestamp, popen, progress_path)
 
     # Wait briefly for the first progress.json to appear (init phase).
     # The driver writes it synchronously at startup before the search begins.
@@ -1369,10 +1356,9 @@ def start_run(body: dict) -> dict[str, str]:
     while not progress_path.exists() and time.monotonic() < deadline:
         if popen.poll() is not None:
             # Process died immediately — surface the error via the log file.
-            driver_log.close()
             log_tail = ""
             try:
-                log_tail = driver_log_path.read_text(errors="replace")[-500:]
+                log_tail = _log_tail(driver_log_path, 500)
             except OSError:
                 pass
             _run_registry.remove(spec_name, timestamp)
@@ -1436,7 +1422,7 @@ def get_run_progress(spec: str, timestamp: str) -> Any:
 
 
 @app.delete("/api/runs/{spec}/{timestamp}")
-def cancel_run(spec: str, timestamp: str) -> dict[str, str]:
+async def cancel_run(spec: str, timestamp: str) -> dict[str, str]:
     """Cancel a running subprocess (SIGTERM → 5s grace → SIGKILL).
 
     Marks progress.json with phase='cancelled' after termination.
@@ -1459,25 +1445,26 @@ def cancel_run(spec: str, timestamp: str) -> dict[str, str]:
     except ProcessLookupError:
         pass  # already dead
 
-    # 5s grace period.
-    import time
-    deadline = time.monotonic() + 5.0
-    while popen.poll() is None and time.monotonic() < deadline:
-        time.sleep(0.1)
-
-    if popen.poll() is None:
-        # SIGKILL if still alive.
-        try:
-            popen.kill()
-        except ProcessLookupError:
-            pass
-        popen.wait(timeout=2)
+    # Keep the run registered until the OS confirms exit. The reaper also
+    # handles late exits after a timeout or a disconnected client.
+    for grace in (5, 2):
+        deadline = asyncio.get_running_loop().time() + grace
+        while popen.poll() is None and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.1)
+        if popen.poll() is not None:
+            break
+        if grace == 5:
+            try:
+                popen.kill()
+            except ProcessLookupError:
+                pass
+    else:
+        raise HTTPException(status_code=504, detail="Driver has not exited after cancellation.")
 
     _run_registry.remove(spec, timestamp)
 
     # Write cancelled phase marker to progress.json.
     # We write it directly from the server (the driver is gone).
-    import datetime as _dt
     cancelled_payload: dict[str, Any] = {
         "schema_version": 1,
         "phase": "cancelled",
@@ -1486,13 +1473,13 @@ def cancel_run(spec: str, timestamp: str) -> dict[str, str]:
         "best_so_far": None,
         "started_at": entry["started_at"].strftime("%Y-%m-%dT%H:%M:%SZ"),
         "elapsed_seconds": (
-            _dt.datetime.utcnow() - entry["started_at"]
+            dt.datetime.now(dt.UTC) - entry["started_at"]
         ).total_seconds(),
         "error": "Cancelled by user via DELETE /api/runs",
     }
     if progress_path.parent.exists():
         tmp = progress_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cancelled_payload, indent=2), encoding="utf-8")
+        tmp.write_text(dumps_strict(cancelled_payload, indent=2), encoding="utf-8")
         tmp.replace(progress_path)
 
     return {"status": "cancelled", "run_id": f"{spec}/{timestamp}"}
@@ -1755,7 +1742,7 @@ def spec_family_applicability(hash: str, body: dict | None = None) -> dict[str, 
     try:
         from flexure_designer_gen3.spec import spec_from_json as _spec_from_json
         import json as _json
-        spec_obj = _spec_from_json(_json.dumps(raw))
+        spec_obj = _spec_from_json(_json.dumps(raw, allow_nan=False))
     except Exception as exc:
         raise HTTPException(
             status_code=422,
@@ -1990,7 +1977,7 @@ def verify_candidate_on_demand(spec: str, timestamp: str, cand_id: str) -> dict[
         updated_archive = dict(archive_data_fresh)
         updated_archive["entries"] = updated_entries
         tmp_path_archive.write_text(
-            json.dumps(updated_archive, indent=2, sort_keys=True), encoding="utf-8"
+            dumps_strict(updated_archive, indent=2, sort_keys=True), encoding="utf-8"
         )
         tmp_path_archive.replace(archive_path)
 
@@ -2321,7 +2308,7 @@ def wizard_recommend(body: dict) -> dict[str, Any]:
     # Re-validate after mutation so malformed manufacturing inputs surface early.
     from flexure_designer_gen3.spec import spec_from_json as _sfj2
     try:
-        _sfj2(json.dumps(spec_dict))
+        _sfj2(json.dumps(spec_dict, allow_nan=False))
     except Exception as exc:
         raise HTTPException(
             status_code=422,
@@ -2342,7 +2329,7 @@ def wizard_recommend(body: dict) -> dict[str, Any]:
     try:
         from flexure_designer_gen3.oracle import family_applicability as _family_applicability
         from flexure_designer_gen3.spec import spec_from_json as _spec_from_json
-        spec_obj = _spec_from_json(json.dumps(spec_dict))
+        spec_obj = _spec_from_json(json.dumps(spec_dict, allow_nan=False))
         oracle_result = _family_applicability(spec_obj, include_reasoning=True)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Oracle error: {exc}")
@@ -2999,12 +2986,34 @@ def _synth_bistable(body: dict) -> dict:
     }
 
 
+def _solver_result(
+    solver: Callable[..., dict[str, Any]], args: tuple[Any, ...]
+) -> tuple[int, Any, Mapping[str, str] | None]:
+    # FastAPI HTTPException cannot round-trip through multiprocessing pickle.
+    try:
+        return 200, solver(*args), None
+    except HTTPException as exc:
+        return exc.status_code, exc.detail, exc.headers
+
+
+async def _run_solver(
+    solver: Callable[..., dict[str, Any]], *args: Any
+) -> dict[str, Any]:
+    """Let gmsh install signals in a worker's main thread, keeping HTTP responsive."""
+    code, payload, headers = await anyio.to_process.run_sync(_solver_result, solver, args)
+    if code != 200:
+        raise HTTPException(status_code=code, detail=payload, headers=headers)
+    if not isinstance(payload, dict):
+        raise HTTPException(500, "Invalid solver response")
+    return payload
+
+
 @app.post("/api/builder/synthesize")
 async def builder_synthesize(body: dict) -> dict:
-    # async def → runs in the event-loop (main) thread, NOT the sync threadpool, so the
-    # realized continuum verifier (gmsh installs signal handlers, which only work in the
-    # main thread) succeeds. The FEA blocks the loop for ~10-30s; acceptable for a local
-    # single-user builder. _synth_mechanism stays fast (pinned build + durable verdict).
+    return await _run_solver(_solve_synthesize, body)
+
+
+def _solve_synthesize(body: dict[str, Any]) -> dict[str, Any]:
     """Goal-driven flexure SYNTHESIS: dispatch on method to one of the three invent/design
     synthesizers, run its own verifier, and return the composition (loadable onto the
     canvas) + an honest tier + headline verdict. Body: {"method": "fact"|"mechanism"|
@@ -3161,7 +3170,7 @@ def builder_measurements_capture(body: dict) -> dict:
         label = body.get("label") or None
         force = bool(body.get("force", False))
         record = capture_prediction(comp, process, payload_kg=payload_kg, label=label)
-        record["captured_at"] = dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+        record["captured_at"] = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         target_path = record_path(record["label"], record["process"], MEASUREMENTS_BASE_DIR)
         if target_path.exists() and not force:
             return {"ok": False,
@@ -3449,16 +3458,19 @@ def builder_buckling(body: dict) -> dict:
 async def builder_modal(body: dict, process: _ProcessName = "wire_edm",
                         min_feature_mm: _LimitMm = None,
                         min_slot_mm: _LimitMm = None) -> dict:
+    return await _run_solver(_solve_modal, body, process, min_feature_mm, min_slot_mm)
+
+
+def _solve_modal(body: dict[str, Any], process: _ProcessName = "wire_edm",
+                        min_feature_mm: _LimitMm = None,
+                        min_slot_mm: _LimitMm = None) -> dict[str, Any]:
     """Realized-continuum modal analysis for a composed flexure carrying a payload.
 
     Solves K φ = ω² M φ on the realized ACQUIRED per-process slot-plate solid
     (the same mesh used by /api/builder/buckling's cousin, realized_fea —
     NOT the beam-skeleton modal). SLOW: gmsh mesh + eigensolve, ~10-60 s.
 
-    MUST be ``async`` (runs on the event-loop MAIN thread): verify_modal meshes
-    via gmsh, whose initialize() installs signal handlers that only work in the
-    main thread and raise in FastAPI's sync-handler threadpool. (Same reasoning
-    as builder_realized_deformation.)
+    gmsh runs on the main thread of a separate worker process.
 
     Body: the serialised Composition dict (same shape as /api/builder/validate)
     PLUS an optional ``payload_kg`` float (default 0.5 kg).
@@ -3500,6 +3512,12 @@ async def builder_modal(body: dict, process: _ProcessName = "wire_edm",
 async def builder_coupling(body: dict, process: _ProcessName = "wire_edm",
                            min_feature_mm: _LimitMm = None,
                            min_slot_mm: _LimitMm = None) -> dict:
+    return await _run_solver(_solve_coupling, body, process, min_feature_mm, min_slot_mm)
+
+
+def _solve_coupling(body: dict[str, Any], process: _ProcessName = "wire_edm",
+                           min_feature_mm: _LimitMm = None,
+                           min_slot_mm: _LimitMm = None) -> dict[str, Any]:
     """Open-loop compliance coupling matrix for a multi-DOF flexure composition.
 
     Requires ≥2 ``input``-role anchors in the composition. For each input
@@ -3507,10 +3525,7 @@ async def builder_coupling(body: dict, process: _ProcessName = "wire_edm",
     "x") and reads the x + y displacement at the single ``output`` anchor.
     A decoupled stage has a diagonal-dominant matrix.
 
-    MUST be ``async`` (runs on the event-loop MAIN thread): verify_coupling
-    meshes via gmsh, whose initialize() installs signal handlers that only work
-    in the main thread (same reasoning as builder_realized_deformation and
-    builder_modal).
+    gmsh runs on the main thread of a separate worker process.
 
     SCOPE: generic N-drive path via ``verify_coupling`` only. The XYθ-specific
     ``verify_coupling_3dof`` requires exact per-composition anchor IDs
@@ -3992,6 +4007,10 @@ def builder_fe_preview(body: dict) -> dict:
 
 @app.post("/api/builder/plate_ratio")
 async def builder_plate_ratio(body: dict) -> dict:
+    return await _run_solver(_solve_plate_ratio, body)
+
+
+def _solve_plate_ratio(body: dict[str, Any]) -> dict[str, Any]:
     """Plate-FEA ("realized") transmission ratio next to the beam-model ratio.
 
     The beam ratio is not trustworthy for lever mechanisms (10 to 100 % off the plate FEA of
@@ -4012,7 +4031,7 @@ async def builder_plate_ratio(body: dict) -> dict:
     names the failing gate; the beam ratio is still reported when the audit has one. Always a
     200 for a valid composition, 400 for an invalid one.
 
-    ``async`` for the same reason as /realized_deformation: gmsh needs the main thread.
+    gmsh runs on the main thread of a separate worker process.
     """
     import time as _time
     from flexure_designer_gen3.builder.plywood import plywood_materials
@@ -4110,6 +4129,10 @@ def builder_force_curve(body: dict) -> dict:
 
 @app.post("/api/builder/realized_deformation")
 async def builder_realized_deformation(body: dict) -> dict:
+    return await _run_solver(_solve_realized_deformation, body)
+
+
+def _solve_realized_deformation(body: dict[str, Any]) -> dict[str, Any]:
     """Realized-FEA deformation of the REALIZED per-process slot-plate solid, for the live viewer.
 
     Body: {composition: {...}, process: "wire_edm"|"fdm"|"laser", limits?: {min_feature_mm?,
@@ -4124,10 +4147,7 @@ async def builder_realized_deformation(body: dict) -> dict:
     A width below the process limits does not stop the solve: the plate is solved as drawn and
     ``limit_failures`` lists each miss with its width and limit (issue #40).
 
-    MUST be ``async`` (runs on the event-loop MAIN thread): the realized solve meshes
-    via gmsh, whose ``initialize()`` installs signal handlers that only work in the
-    main thread, so it raises in FastAPI's sync-handler threadpool. The solve is brief
-    and this is a single-user builder tool, so blocking the loop here is acceptable.
+    gmsh runs on the main thread of a separate worker process.
     """
     from flexure_designer_gen3.builder.realized_fea import realized_deformation as _rd
     comp_payload = body.get("composition", body)
@@ -4479,8 +4499,8 @@ def generate_list_runs() -> dict:
                 r = vm.get("verified_signed_ratio")
                 if r is not None:
                     best_ratio = float(r)
-            mtime = dt.datetime.utcfromtimestamp(
-                report_path.stat().st_mtime
+            mtime = dt.datetime.fromtimestamp(
+                report_path.stat().st_mtime, dt.UTC
             ).strftime("%Y-%m-%dT%H:%M:%SZ")
             runs.append({
                 "run_id": run_id,
@@ -4489,7 +4509,7 @@ def generate_list_runs() -> dict:
                 "n_verified": n_verified,
                 "best_ratio": best_ratio,
                 "mtime": mtime,
-                "state": "done",
+                "state": _generation_state(report_path.parent)[0],
             })
         except Exception:
             continue
@@ -4510,21 +4530,19 @@ def generate_list_runs() -> dict:
         meta = _load_json(meta_path) if meta_path.exists() else None
         if meta:
             goal = (meta.get("goal") or "")[:200]
-        proc = _GEN_ACTIVE_RUNS.get(run_id)
-        log_age_s = dt.datetime.now().timestamp() - log_path.stat().st_mtime
-        if proc is not None and proc.poll() is None:
-            state = "running"
-        elif log_age_s < 600:
-            state = "running"   # recent log activity; likely still solving
-        else:
-            state = "failed"
+        state, _ = _generation_state(run_dir)
+        if state == "unknown":
+            log_age_s = dt.datetime.now(dt.UTC).timestamp() - log_path.stat().st_mtime
+            state = "running" if log_age_s < 600 else "failed"
         runs.append({
             "run_id": run_id,
             "goal": goal,
             "n_candidates": None,
             "n_verified": None,
             "best_ratio": None,
-            "mtime": dt.datetime.utcfromtimestamp(log_path.stat().st_mtime).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "mtime": dt.datetime.fromtimestamp(log_path.stat().st_mtime, dt.UTC).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            ),
             "state": state,
         })
 
@@ -4776,6 +4794,46 @@ def generate_compact_run(body: dict) -> dict:
 
 # run_id -> Popen of in-flight UI-started proposer runs.
 _GEN_ACTIVE_RUNS: dict[str, subprocess.Popen] = {}
+_GEN_LOCK = threading.Lock()
+
+
+def _log_tail(path: Path, chars: int) -> str:
+    with path.open("rb") as stream:
+        stream.seek(max(0, stream.seek(0, os.SEEK_END) - 4 * chars))
+        return stream.read(4 * chars).decode("utf-8", errors="replace")[-chars:]
+
+
+_LOG_LIMIT = 4 * 1024 * 1024
+
+
+def _trim_run_log(path: Path) -> None:
+    """Keep the last 4 MiB after exit. Never truncate a live child's output."""
+    try:
+        with path.open("r+b") as stream:
+            if stream.seek(0, os.SEEK_END) > _LOG_LIMIT:
+                stream.seek(-_LOG_LIMIT, os.SEEK_END)
+                tail = stream.read(_LOG_LIMIT)
+                stream.seek(0)
+                stream.write(tail)
+                stream.truncate()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        logger.warning("Could not trim %s", path, exc_info=True)
+
+
+def _reap_generation(run_id: str, proc: subprocess.Popen[Any], directory: Path) -> None:
+    rc = proc.wait()
+    with _GEN_LOCK:
+        try:
+            (directory / "ui_exit_code").write_text(str(rc), encoding="ascii")
+        except OSError:
+            # Keep the process object (already reaped) so polling can still
+            # recover its exit code if the run directory is temporarily unwritable.
+            logger.exception("Could not save exit code for %s", run_id)
+            return
+        _GEN_ACTIVE_RUNS.pop(run_id, None)
+    _trim_run_log(directory / "ui_run.log")
 
 
 def _anthropic_key_env() -> dict[str, str]:
@@ -4828,9 +4886,12 @@ def generate_start(body: dict) -> dict:
             detail="proposer=claudecli needs the 'claude' CLI (Claude Code) on the server's "
                    "PATH. Install it, or use proposer=anthropic with an ANTHROPIC_API_KEY")
 
-    run_id = "ui_" + dt.datetime.now().strftime("%Y%m%dT%H%M%S")
+    run_id = "ui_" + dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S_%f")
     out_dir = GENERATE_RUNS_ROOT / run_id
-    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        out_dir.mkdir(parents=True)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail="Run ID in use. Retry shortly.") from exc
 
     cmd = [sys.executable, str(_SCRIPTS / "run_tree_proposer.py"),
            "--goal", goal,
@@ -4859,7 +4920,7 @@ def generate_start(body: dict) -> dict:
     except (TypeError, ValueError):
         envelope_active = False
 
-    (out_dir / "ui_run_meta.json").write_text(json.dumps({
+    (out_dir / "ui_run_meta.json").write_text(dumps_strict({
         "goal": goal, "target_ratio": body.get("target_ratio"),
         "n": int(body.get("n") or 16), "rounds": int(body.get("rounds") or 1),
         "proposer": backend,
@@ -4871,9 +4932,32 @@ def generate_start(body: dict) -> dict:
         proc = subprocess.Popen(
             cmd, cwd=str(_PROJECT_ROOT), env=env,
             stdout=log_f, stderr=subprocess.STDOUT)
-    _GEN_ACTIVE_RUNS[run_id] = proc
+    with _GEN_LOCK:
+        _GEN_ACTIVE_RUNS[run_id] = proc
+    threading.Thread(target=_reap_generation, args=(run_id, proc, out_dir), daemon=True).start()
     logger.info("generate_start: run %s pid %d: %s", run_id, proc.pid, " ".join(cmd[:6]))
     return {"run_id": run_id}
+
+
+def _generation_state(out_dir: Path) -> tuple[str, bool]:
+    run_id = out_dir.name
+    with _GEN_LOCK:
+        proc = _GEN_ACTIVE_RUNS.get(run_id)
+        if proc is not None:
+            rc = proc.poll()
+        else:
+            try:
+                rc = int((out_dir / "ui_exit_code").read_text(encoding="ascii"))
+            except (OSError, ValueError):
+                rc = None
+    report_ready = (out_dir / "run_report.json").is_file()
+    if rc is not None:
+        state = "done" if rc in (0, NO_VERIFIED_CANDIDATE) and report_ready else "failed"
+    elif proc is not None:
+        state = "running"
+    else:
+        state = "done" if report_ready else "unknown"
+    return state, report_ready
 
 
 @app.get("/api/generate/status/{run_id}")
@@ -4882,35 +4966,18 @@ def generate_status(run_id: str) -> dict:
 
     Returns {"state": "running"|"done"|"failed"|"unknown",
              "report_ready": bool, "log_tail": str}.
-    `done` requires both process exit 0 AND run_report.json present;
-    a run the server doesn't know (e.g. after restart) reports from
-    artifacts alone: report present -> done, else unknown.
+    A completed search with a report is `done`, even if nothing verified.
+    Exit codes survive server restarts. Older runs without an exit
+    code use the report alone: present -> done, absent -> unknown.
     """
     if not _RUN_ID_RE.match(run_id):
         raise HTTPException(status_code=404, detail="invalid run_id")
     out_dir = GENERATE_RUNS_ROOT / run_id
-    report_ready = (out_dir / "run_report.json").exists()
-    log_path = out_dir / "ui_run.log"
-    log_tail = ""
-    if log_path.exists():
-        try:
-            log_tail = log_path.read_text()[-2000:]
-        except OSError:
-            pass
-    proc = _GEN_ACTIVE_RUNS.get(run_id)
-    if proc is not None:
-        rc = proc.poll()
-        if rc is None:
-            state = "running"
-        elif rc == 0 and report_ready:
-            state = "done"
-        else:
-            # exit 0 without a report, or nonzero exit: surface as failed.
-            state = "failed" if not report_ready else "done"
-        if rc is not None:
-            _GEN_ACTIVE_RUNS.pop(run_id, None)
-    else:
-        state = "done" if report_ready else "unknown"
+    try:
+        log_tail = _log_tail(out_dir / "ui_run.log", 2000)
+    except OSError:
+        log_tail = ""
+    state, report_ready = _generation_state(out_dir)
     return {"state": state, "report_ready": report_ready, "log_tail": log_tail}
 
 
@@ -4924,7 +4991,7 @@ def generate_run_log(run_id: str) -> dict:
     if not log_path.exists():
         raise HTTPException(status_code=404, detail="no log for this run")
     try:
-        text = log_path.read_text()
+        text = _log_tail(log_path, 20001)
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"could not read log: {e}")
     return {"run_id": run_id, "log": text[-20000:], "truncated": len(text) > 20000}

@@ -163,3 +163,12 @@ def test_out_of_plane_material_e_includes_print_materials():
 
     assert out_of_plane._MATERIAL_E["pla"] == pytest.approx(3500.0)
     assert out_of_plane._MATERIAL_E["petg"] == pytest.approx(2100.0)
+
+
+def test_unknown_material_requires_explicit_density_fallback():
+    comp = copy.deepcopy(get_example("parallel_guide"))
+    for module in comp.modules:
+        module.parameters["material"] = "unlisted"
+    with pytest.raises(ValueError, match="unlisted"):
+        density_for_composition(comp)
+    assert density_for_composition(comp, default=1234.0) == 1234.0

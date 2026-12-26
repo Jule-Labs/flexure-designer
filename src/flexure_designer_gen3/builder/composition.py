@@ -416,7 +416,7 @@ def composition_from_dict(d: dict[str, Any]) -> Composition:
 
 
 def composition_to_json(c: Composition) -> str:
-    return json.dumps(composition_to_dict(c), indent=2, sort_keys=False)
+    return json.dumps(composition_to_dict(c), allow_nan=False, indent=2, sort_keys=False)
 
 
 def composition_from_json(text: str) -> Composition:

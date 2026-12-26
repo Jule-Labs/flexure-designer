@@ -11,13 +11,7 @@ Slow / gmsh-path tests (marked slow):
 
 Skipped if fastapi.testclient (httpx) is unavailable.
 
-NOTE (Codex F3, 2026-06-17): the slow gmsh-path tests SKIP under pytest because
-gmsh installs a SIGINT handler that only works on the main interpreter thread,
-and the TestClient runs the ASGI app on a threadpool worker. So pytest proves
-ONLY the fail-closed contracts (fast). The gmsh SUCCESS path is verified instead
-via the LIVE Playwright run against a real uvicorn server (main thread) — the
-2026-06-17 builder-UI screenshots show a real modal/coupling solve rendering in
-the Validation Card. Do NOT read "slow gmsh-gated" as "gmsh path passed in pytest".
+The API runs gmsh on the main thread of a separate worker process, even under TestClient.
 """
 import pytest
 

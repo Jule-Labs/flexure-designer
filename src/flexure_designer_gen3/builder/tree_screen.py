@@ -23,7 +23,7 @@ Dual-drive extension (T3, 2026-06-11):
 """
 from __future__ import annotations
 
-import json
+from flexure_designer._json_strict import dumps_strict
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1223,7 +1223,7 @@ def _write_artifacts(records: list[ScreenRecord], out_dir: Path) -> None:
     width = max(3, len(str(len(records) - 1)))
     for i, rec in enumerate(records):
         path = rec_dir / f"{str(i).zfill(width)}.json"
-        path.write_text(json.dumps(rec.to_dict(), indent=2))
+        path.write_text(dumps_strict(rec.to_dict(), indent=2))
 
     # Summary: counts per verdict and per kill reason
     n_total = len(records)
@@ -1243,4 +1243,4 @@ def _write_artifacts(records: list[ScreenRecord], out_dir: Path) -> None:
         "n_killed": n_killed,
         "kill_reason_counts": reason_counts,
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    (out_dir / "summary.json").write_text(dumps_strict(summary, indent=2))

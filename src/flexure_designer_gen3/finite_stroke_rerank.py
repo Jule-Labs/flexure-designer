@@ -73,7 +73,7 @@ already covered.
 from __future__ import annotations
 
 import dataclasses
-import json
+from flexure_designer._json_strict import dumps_strict
 import logging
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -1343,7 +1343,7 @@ def finite_stroke_rerank(
         run_dir.mkdir(parents=True, exist_ok=True)
         artifact_path = run_dir / "finite_stroke_rerank.json"
         artifact_path.write_text(
-            json.dumps(result.to_dict(), indent=2, sort_keys=True)
+            dumps_strict(result.to_dict(), indent=2, sort_keys=True)
         )
 
     return result

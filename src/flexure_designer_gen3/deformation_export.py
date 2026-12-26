@@ -39,7 +39,6 @@ authoritative stress for a candidate, run the family-aware audit script
 
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import asdict
 from pathlib import Path
@@ -47,6 +46,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
 
 import numpy as np
 
+from flexure_designer._json_strict import dumps_strict
 from flexure_designer_gen3.nonlinear import NonlinearModel
 from flexure_designer_gen3.nonlinear_compiler import (
     get_pivot_grounded_dofs,
@@ -327,7 +327,7 @@ def write_deformation_artifact(
         candidate=candidate,
     )
     out_path = cand_dir / DEFORMATION_FILENAME
-    out_path.write_text(json.dumps(payload, indent=2))
+    out_path.write_text(dumps_strict(payload, indent=2))
     return out_path
 
 

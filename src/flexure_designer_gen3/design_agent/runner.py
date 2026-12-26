@@ -21,13 +21,13 @@ import json
 import os
 import queue
 import re
-import signal
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
+from flexure_designer._json_strict import dumps_strict
 from flexure_designer_gen3.builder.design_bench.requirements import Requirements
 from flexure_designer_gen3.design_agent import tools as T
 from flexure_designer_gen3.design_agent.bounded import bounded_evaluate
@@ -84,7 +84,7 @@ def _drive_agent(cmd: list[str], rd: Path, env: dict, wall_s: float, max_turns: 
                  "turn_limit": False, "returncode": None, "stderr_tail": ""}
     transcript = open(rd / "transcript.jsonl", "w")
     proc = subprocess.Popen(cmd, cwd=rd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, start_new_session=True)
+                            stderr=subprocess.PIPE, text=True, start_new_session=os.name == "posix")
     q: queue.Queue = queue.Queue()
 
     def pump(stream, tag):
@@ -102,10 +102,9 @@ def _drive_agent(cmd: list[str], rd: Path, env: dict, wall_s: float, max_turns: 
         pass
 
     def kill():
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+        from .bounded import _kill_group
+
+        _kill_group(proc)
 
     deadline = time.monotonic() + wall_s
     seen_msg: set[str] = set()
@@ -212,7 +211,7 @@ def run_design_agent(requirements: Requirements, *, model: str, run_root, budget
 
     t_start = time.time()
     (rd / "requirements.json").write_text(requirements.to_json())
-    (rd / "budget.json").write_text(json.dumps({**b, "started_at": t_start}))
+    (rd / "budget.json").write_text(dumps_strict({**b, "started_at": t_start}))
     write_primer(requirements, rd, python, max_turns=int(b["max_turns"]))
 
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
@@ -273,5 +272,5 @@ def run_design_agent(requirements: Requirements, *, model: str, run_root, budget
         "returncode": drive["returncode"], "stderr_tail": drive["stderr_tail"],
         "flags": flags, "budgets": b,
     }
-    (rd / "run.json").write_text(json.dumps(record, indent=2, default=str))
+    (rd / "run.json").write_text(dumps_strict(record, indent=2, default=str))
     return record
