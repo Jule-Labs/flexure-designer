@@ -112,16 +112,21 @@ async def propose(client, max_force: float, budget: int):
     baseline = canonical(composition_to_dict(get_example("parallel_guide")))
     seen_ids = set()
     for width in WIDTHS_MM[:budget]:
-        seed = await _call(client, "freeform_new", example_id="parallel_guide")
-        design_id = seed.get("design_id") if isinstance(seed, dict) else None
-        revision = seed.get("revision") if isinstance(seed, dict) else None
         row = {
-            "design_id": design_id if isinstance(design_id, str) else None,
+            "design_id": None,
             "revision": None,
             "left_width_mm": width,
             "failed": [],
         }
         report["trials"].append(row)
+        try:
+            seed = await _call(client, "freeform_new", example_id="parallel_guide")
+        except ValueError as exc:
+            row["failed"] = [str(exc)]
+            continue
+        design_id = seed.get("design_id") if isinstance(seed, dict) else None
+        revision = seed.get("revision") if isinstance(seed, dict) else None
+        row["design_id"] = design_id if isinstance(design_id, str) else None
         # This replay starts each trial from the same unedited stock guide.
         if (
             not isinstance(design_id, str)

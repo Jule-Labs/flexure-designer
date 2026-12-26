@@ -441,6 +441,8 @@ uv run --extra mcp python -m flexure_designer_gen3.proposal_loop guide-run --bud
 uv run --extra mcp python -m flexure_designer_gen3.proposal_loop tighter-run --budget 3 --max-force 3
 ```
 
+If `freeform_new` returns a tool error, the replay records the error against that width with no design ID, revision or score. It tries the next width only if budget remains. For example, with a budget of two, a rejected start at 0.70 mm leaves one attempt at 0.45 mm.
+
 Each run needs a new directory. The budget counts alternatives from the fixed three-width list. Inspect `comparison.json` for the brief, locks, estimates and failed limits. At 5 N, the 0.70 mm proposal exceeds both force and stress limits. The 0.45 and 0.40 mm alternatives predict 3.83 and 3.35 N respectively. At 3 N all three fail and only the report is written.
 
 Each trial starts from a fresh design ID at revision 1. The single left-blade edit must return the same ID at revision 2 with exactly the requested geometry. A missing or malformed starting guide or a reused ID stops the trial before editing. A rejected edit, unchanged revision or skipped revision stops it before validation. Each rejection uses one budget slot, receives no force score and leaves the replay free to try the next width.
