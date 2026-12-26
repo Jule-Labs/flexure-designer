@@ -72,6 +72,15 @@ Before interpreting the readings, check that the CSV still describes the origina
 uv run flexure-designer check-width-coupon coupon-run-01/coupon.svg coupon-run-01/measurements.csv
 ```
 
+If you also exported the DXF, check all three files together before editing the drawing.
+
+```sh
+uv run flexure-designer check-width-coupon coupon-run-01/coupon.svg \
+  coupon-run-01/measurements.csv --dxf coupon-run-01/coupon.dxf
+```
+
+The optional check regenerates the CAD layout from the SVG. It compares millimetre units, insertion base, layer visibility, cut vertices, notch arcs and engraved labels in the original entity order. A CAD program can reorder or rewrite entities, so use the original export. Keep the SVG and CSV for the process and stock thickness. Two jobs can share the same DXF layout.
+
 The example should match 12 specimens. The command checks each engraved ID, profile, nominal width, process and sheet thickness. Sorting rows, reordering columns and adding readings or notes are fine. Keep rows for specimens that did not survive. If a row is missing or mismatched, check the engraved ID and the original export before changing your records.
 
 Use the original SVG from the same exporter version. The command reconstructs the nominal drawing and rejects edits, including CAD reformatting. It reads both files without changing them. Matching confirms the nominal layout only. Identical layouts from different runs are indistinguishable. The check cannot confirm how a part was cut, validate readings or set a process minimum.
