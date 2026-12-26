@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import runpy
 import subprocess
 import sys
 import time
@@ -31,6 +32,7 @@ def test_reap_driver_without_polling(tmp_path):
 
 @pytest.mark.parametrize(("exit_code", "report", "expected"), [
     (1, True, "failed"), (0, False, "failed"), (0, True, "done"),
+    (3, True, "done"), (3, False, "failed"),
 ])
 def test_generation_exit_persists(tmp_path, monkeypatch, exit_code, report, expected):
     monkeypatch.setattr(server, "GENERATE_RUNS_ROOT", tmp_path)
@@ -135,3 +137,32 @@ def test_audit_uses_one_mm_for_unspecified_input():
     from flexure_designer_gen3.builder.composition import Anchor
 
     assert _declared_stroke_mm(Anchor("drive", "input", 0.0, 0.0)) == 1.0
+
+
+@pytest.mark.parametrize("constrained", [False, True])
+def test_completed_generation_without_verified_candidates(tmp_path, monkeypatch, constrained):
+    """Run the real local driver with one offline proposal and inspect the saved report."""
+    from flexure_designer_gen3.builder.proposer import ClaudeCodeProposer, parse_flat_proposals
+
+    from .builder.test_proposer import _make_compound_flat_proposal
+
+    driver = Path(__file__).resolve().parents[2] / "scripts" / "run_tree_proposer.py"
+    folder = tmp_path / "ui_proposal"
+    monkeypatch.setattr(server, "GENERATE_RUNS_ROOT", tmp_path)
+    proposals = parse_flat_proposals(json.dumps({"proposals": [_make_compound_flat_proposal()]}))
+    monkeypatch.setattr(ClaudeCodeProposer, "propose", Mock(return_value=proposals))
+    args = [
+        str(driver), "--goal", "motion reducer", "--n", "1", "--rounds", "1",
+        "--artifacts-dir", str(folder), "--proposer", "claudecli",
+    ]
+    if constrained:
+        args += ["--envelope-width-mm", "5", "--envelope-height-mm", "5"]
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    rc = runpy.run_path(str(driver))["main"]()
+    assert rc == 3
+    (folder / "ui_exit_code").write_text(str(rc), encoding="ascii")
+    assert server.generate_status(folder.name)["state"] == "done"
+    row, = server.generate_list_runs()["runs"]
+    assert row["state"] == "done" and row["n_verified"] == 0
+    assert len(server.generate_run_detail(folder.name)["candidates"]) == (0 if constrained else 1)

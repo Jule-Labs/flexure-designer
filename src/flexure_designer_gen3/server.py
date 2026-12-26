@@ -47,6 +47,7 @@ from flexure_designer._json_strict import dumps_strict
 from flexure_designer.page_policy import DataPolicyMiddleware, page_response
 from flexure_designer_gen3 import __version__
 from flexure_designer_gen3 import size_limits as _size_limits
+from flexure_designer_gen3.generation_status import NO_VERIFIED_CANDIDATE
 from flexure_designer_gen3.studio_routes import router as studio_router
 
 logger = logging.getLogger(__name__)
@@ -4951,7 +4952,7 @@ def _generation_state(out_dir: Path) -> tuple[str, bool]:
                 rc = None
     report_ready = (out_dir / "run_report.json").is_file()
     if rc is not None:
-        state = "done" if rc == 0 and report_ready else "failed"
+        state = "done" if rc in (0, NO_VERIFIED_CANDIDATE) and report_ready else "failed"
     elif proc is not None:
         state = "running"
     else:
@@ -4965,7 +4966,7 @@ def generate_status(run_id: str) -> dict:
 
     Returns {"state": "running"|"done"|"failed"|"unknown",
              "report_ready": bool, "log_tail": str}.
-    `done` requires both process exit 0 AND run_report.json present;
+    A completed search with a report is `done`, even if nothing verified.
     Exit codes survive server restarts. Older runs without an exit
     code use the report alone: present -> done, absent -> unknown.
     """

@@ -23,6 +23,7 @@ or:
 
 Exit codes:
   --verify (default): 0 iff ≥1 candidate reaches tier "verified" with badge "audit-valid"
+                      3 if the search completed without a verified candidate
   --no-verify:        0 iff ≥1 screen survivor (old behaviour)
 """
 from __future__ import annotations
@@ -81,6 +82,8 @@ def _build_screen_spec(args: "argparse.Namespace", envelope_budget: "Any | None"
 
 
 def main() -> int:
+    from flexure_designer_gen3.generation_status import NO_VERIFIED_CANDIDATE
+
     parser = argparse.ArgumentParser(
         description="Propose, screen, and verify flexure composition trees using an LLM.",
     )
@@ -461,7 +464,7 @@ def main() -> int:
         print("\nNo screen survivors.")
         if artifacts_dir:
             print(f"Artifacts: {artifacts_dir}")
-        return 1
+        return NO_VERIFIED_CANDIDATE if args.verify else 1
 
     # ------------------------------------------------------------------
     # Screen survivors (screen-fidelity numbers; show polish before→after)
@@ -599,10 +602,9 @@ def main() -> int:
         if verified_pass:
             return 0
         print("\nNo candidates reached tier 'verified' with badge 'audit-valid'.")
-        return 1
-    else:
-        # --no-verify: original criterion
-        return 0 if screen_survivors else 1
+        return NO_VERIFIED_CANDIDATE
+    # Screen-only runs with no survivors already returned above.
+    return 0
 
 
 if __name__ == "__main__":
