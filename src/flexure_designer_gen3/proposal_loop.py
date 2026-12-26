@@ -25,7 +25,9 @@ LOCKED = ["right_blade"]
 async def _call(client, tool, **args):
     response = await client.call_tool(tool, args)
     if response.is_error:
-        detail = getattr(response.content[0], "text", None) if response.content else None
+        detail = next(
+            (item.text for item in response.content if getattr(item, "text", None)), None
+        )
         raise ValueError(f"{tool}: {detail or 'tool failed without error text'}")
     return response.structured_content
 

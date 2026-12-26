@@ -13,11 +13,18 @@ import anyio  # noqa: E402
 from flexure_designer_gen3 import proposal_loop as loop  # noqa: E402
 
 
-def test_empty_tool_error_still_identifies_the_failed_call():
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        ([], "tool failed without error text"),
+        ([SimpleNamespace(), SimpleNamespace(text="missing example")], "missing example"),
+    ],
+)
+def test_tool_error_uses_first_available_text(content, reason):
     async def call_tool(tool, args):
-        return SimpleNamespace(is_error=True, content=[])
+        return SimpleNamespace(is_error=True, content=content)
 
-    with pytest.raises(ValueError, match="freeform_new: tool failed without error text"):
+    with pytest.raises(ValueError, match=f"freeform_new: {reason}"):
         anyio.run(loop._call, SimpleNamespace(call_tool=call_tool), "freeform_new")
 
 
