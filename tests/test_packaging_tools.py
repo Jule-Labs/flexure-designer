@@ -109,12 +109,19 @@ echo '{command}'
 def test_missing_gmsh_keeps_reason_and_explains_plate_extra(monkeypatch, route):
     import sys
 
+    import anyio.to_process
     from fastapi.testclient import TestClient
 
     from flexure_designer_gen3 import server
     from flexure_designer_gen3.builder.composition import composition_to_dict
     from flexure_designer_gen3.builder.examples import get_example
 
+    # A worker process would import its own copy of the installed Gmsh.
+    # Run the same solver locally so this test models a base install.
+    async def inline(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(anyio.to_process, "run_sync", inline)
     monkeypatch.setitem(sys.modules, "gmsh", None)
     body = composition_to_dict(get_example("parallel_guide"))
     result = TestClient(server.app).post(f"/api/builder/{route}", json=body).json()
