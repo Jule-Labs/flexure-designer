@@ -165,6 +165,12 @@ Each trace runs twice, the second time at half the step. The card warns if the p
 
 When a trace visits the same input more than once, read the numbered crossings in order. **Input increasing** and **input decreasing** follow displacement along the selected drive, including a reverse drive. **Input maximum** and **input minimum** mark local turns at sampled points. **Repeated input** means consecutive samples share that displacement. An **isolated sample** has no adjacent valid step. These labels describe the sampled path and give no evidence of stability.
 
+## Read Freeform strength checks
+
+For an isolated blade, hinge, lever or cross-spring pivot, a converged solve can still fall short of the target. The isolation check requires the achieved output magnitude to be within 5% of the requested travel or rotation. At the final state, it adds bending and absolute axial stress on each element and compares the largest sum with the material limit. The result retains bending alone for comparison. An isolated plywood module cannot establish grain alignment, so check the assembled design with the correct sheet thickness and orientation.
+
+The tolerance study uses a separate linear bending estimate. A stress requirement can tighten the weakest material limit. A higher target, including the preset steel value, cannot raise it. Inspect the returned `spec.max_stress_mpa` for the effective limit. Unknown strength prevents a yield estimate.
+
 ## Use your own material in Freeform
 
 **Material** in the left panel sets the material of every flexure. For published values of common sheet stock with their sources and test conditions, see [Sheet material data](materials.md). The fatigue values of annealed 304 and SAE 1008 sheet are shown for reference only. The app calculates no fatigue life or margin from them.

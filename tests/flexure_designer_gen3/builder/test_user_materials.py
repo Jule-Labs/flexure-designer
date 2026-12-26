@@ -365,3 +365,13 @@ def test_modal_route_passes_the_user_values(monkeypatch):
     assert seen["density_kg_m3"] == 700.0 and seen["material"].E_mpa == 10000.0
     client.post("/api/builder/modal", json=composition_to_dict(guide("spring_steel")))
     assert seen["density_kg_m3"] == 7850.0 and seen["material"] is None
+
+
+def test_isolated_blade_requires_known_strength():
+    from flexure_designer_gen3.builder.modules.fixed_guided_blade import _audit
+
+    name = user_material(definition(strain_limit_percent=None)).id
+    result = _audit({"material": name}, target_output_stroke_mm=0.01)
+    assert result["converged"] and not result["ok"]
+    assert result["stress_ceiling_mpa"] is None
+    assert "strength unavailable" in result["failure_reason"]

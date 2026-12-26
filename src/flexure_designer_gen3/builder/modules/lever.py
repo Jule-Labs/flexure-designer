@@ -49,6 +49,7 @@ from flexure_designer_gen3.nonlinear import (
     NonlinearNode,
 )
 from flexure_designer_gen3.builder.materials import material_E_mpa
+from flexure_designer_gen3.builder.modules._stress import strength_verdict
 
 # ---------------------------------------------------------------------------
 # Geometry constants.
@@ -530,7 +531,7 @@ def _audit(
     return {
         "available": True,
         "tier": "live FE (V1)",
-        "ok": bool(result.converged),
+        **strength_verdict(params, result, float(target_output_stroke_mm)),
         "converged": bool(result.converged),
         "n_seg": int(params.get("n_seg", 8)),
         "target_output_stroke_mm": float(target_output_stroke_mm),
@@ -540,8 +541,6 @@ def _audit(
         "sign_ok": result.finite_transform_sign_ok,
         "bending_stress_proxy_in_plane_mpa": float(result.bending_stress_proxy_in_plane_mpa),
         "stress_proxy_mpa": float(result.stress_proxy_mpa),
-        "converged": bool(result.converged),
-        "failure_reason": result.failure_reason,
         "note": (
             "Single-primitive isolation audit: base (hinge root) clamped 3 DOFs, "
             "unit y-force at input-arm tip, output read from output-arm tip."
