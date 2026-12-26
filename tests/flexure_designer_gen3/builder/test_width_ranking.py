@@ -162,7 +162,9 @@ def test_recheck_must_be_fresh_and_match_winner(pair):
     with pytest.raises(ValueError, match="different seed"):
         compare(pair, recheck=report(65))
     repeated = report(65)
-    repeated["plan"]["seed"] = 42
+    # Opposite integer seeds generate the same draws. This replays correctly
+    # but still fails the independent-sample check.
+    repeated["plan"]["seed"] = -17
     with pytest.raises(ValueError, match="repeats"):
         compare(pair, recheck=repeated)
     with pytest.raises(ValueError, match="geometry"):

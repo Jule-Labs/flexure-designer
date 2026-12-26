@@ -12,6 +12,7 @@ from pydantic import Field
 
 from .process_limits import resolve_limits
 from .studio import Record, Selection
+from .width_scenarios import WidthPlan, scenarios
 from .width_screen import screen
 
 
@@ -72,6 +73,13 @@ def _scenarios(plan, ids, cases):
         elif expected[name] != offsets:
             raise ValueError("Inconsistent bounds or nominal offsets.")
         actual[name] = offsets
+    if uniform and band:
+        # Check the sample count above before generating any draws. Study
+        # files may reorder rows or keys, but each named draw must replay.
+        replay = WidthPlan.model_validate(plan.model_dump())
+        for name, generated in scenarios(replay, sorted(ids)):
+            if actual[name] != generated:
+                raise ValueError(f"{name} offsets do not match seed {plan.seed}.")
     return actual
 
 
@@ -251,10 +259,10 @@ def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
     base, plan, _, offsets, _ = next(iter(studies.values()))
     limits = next((s.limits for s in studies.values() if s.limits is not None), None)
     scores = {}
-    for name, (selection, other, floors, scenarios, summary) in studies.items():
+    for name, (selection, other, floors, candidate_offsets, summary) in studies.items():
         if selection.spec != base.spec or selection.depth != base.depth:
             raise ValueError("Candidates require the same brief, locks and stock depth.")
-        if other != plan or scenarios != offsets:
+        if other != plan or candidate_offsets != offsets:
             raise ValueError("Candidates require identical plans and offsets.")
         if floors is not None and floors != limits:
             raise ValueError("Candidates require identical process limits.")
