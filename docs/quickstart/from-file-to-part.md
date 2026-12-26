@@ -165,5 +165,17 @@ web. Damage remains visible alongside the numbers. JSON retains each reading,
 including blanks as `null`. A question mark in the text report means the material
 or setup is missing.
 
+When at least two surviving specimens in a group have all three readings,
+the report shows the lowest and highest signed mean errors and every ID tied
+at either end. Each specimen contributes one mean. For example, two synthetic
+0.60 mm leaves with mean widths of 0.58 and 0.61 mm give a range of −0.02 to
++0.01 mm. These endpoints describe the observed specimens only.
+
+The JSON field `repeat_errors.count` counts complete survivors. With fewer
+than two, `range_mm` is null and both lists of extreme IDs are empty.
+`damaged_ids` lists included specimens with a nonblank damage note. Check
+those notes and confirm that stock and settings match, especially when
+material or setup is blank. Failed and incomplete specimens remain listed.
+
 Review failures, damage, instrument resolution and repeatability before choosing
 a minimum web. The command leaves the CSV and application settings unchanged.
