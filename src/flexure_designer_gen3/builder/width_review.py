@@ -7,7 +7,7 @@ import math
 import sys
 from decimal import Decimal
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 from .width_coupon_check import check_pair
 
@@ -85,6 +85,24 @@ def _specimen(row, nominal):
     }
 
 
+def _repeat_errors(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compare signed specimen means without pooling individual readings."""
+    complete = [row for row in rows if row["mean_error_mm"] is not None]
+    errors = [row["mean_error_mm"] for row in complete]
+    bounds = [min(errors), max(errors)] if len(errors) >= 2 else None
+
+    def ids_at(value: float) -> list[str]:
+        return [row["specimen_id"] for row in complete if row["mean_error_mm"] == value]
+
+    return {
+        "count": len(complete),
+        "range_mm": bounds,
+        "minimum_ids": ids_at(bounds[0]) if bounds else [],
+        "maximum_ids": ids_at(bounds[1]) if bounds else [],
+        "damaged_ids": [row["specimen_id"] for row in complete if row["damage"]],
+    }
+
+
 def review_widths(stream: TextIO) -> dict:
     """Group repeats by stock, setup, profile and nominal width. Never pool readings."""
     reader = csv.DictReader(stream, strict=True)
@@ -133,6 +151,7 @@ def review_widths(stream: TextIO) -> dict:
                 "survived": sum(r["survived"] is True for r in rows),
                 "failed": sum(r["survived"] is False for r in rows),
                 "unrecorded": sum(r["survived"] is None for r in rows),
+                "repeat_errors": _repeat_errors(rows),
                 "specimens": rows,
             }
         )
@@ -153,6 +172,16 @@ def _text(report):
             f"  {group['survived']} survived, {group['failed']} failed, "
             f"{group['unrecorded']} unrecorded"
         )
+        repeats = group["repeat_errors"]
+        if repeats["range_mm"] is not None:
+            low, high = repeats["range_mm"]
+            print(
+                f"  Mean width error across {repeats['count']} specimens: "
+                f"{low:+.6g} mm ({', '.join(repeats['minimum_ids'])}) to "
+                f"{high:+.6g} mm ({', '.join(repeats['maximum_ids'])})"
+            )
+            if repeats["damaged_ids"]:
+                print("  Included with damage notes: " + ", ".join(repeats["damaged_ids"]))
         for r in group["specimens"]:
             status = {True: "survived", False: "failed", None: "unrecorded"}[r["survived"]]
             details = [status]
