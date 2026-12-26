@@ -1,0 +1,11 @@
+# Cloudflare Pages response headers for web/dist.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+# Wheel file names repeat across builds (flexure_designer-0.1.0-...), so revalidate.
+/wheels/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/py/*
+  Cache-Control: public, max-age=31536000, immutable

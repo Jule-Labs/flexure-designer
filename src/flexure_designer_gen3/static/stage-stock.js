@@ -176,7 +176,8 @@ function stockResultSettings(design) {
     if (!result.converged) issues.push("Mesh comparison inconclusive");
     if (result.unresolved?.length) issues.push("Unresolved · " + failureList(result.unresolved));
     if (result.failed.length) issues.push("Missed limits · " + failureList(result.failed));
-    return issues.join(" · ") || "Within checked in-plane limits";
+    return (issues.join(" · ") || "Within checked in-plane limits") +
+      (result.provisional ? " · provisional (browser)" : "");
   }
 
   function renderComparison(session) {
@@ -193,7 +194,7 @@ function stockResultSettings(design) {
     id("stock-sensitivity").hidden = !after;
     showWidthStudy(selection);
     if (!after) return;
-    status.className = !after.converged || after.failed.length || after.unresolved?.length ? "stage-warning" : "stock-good";
+    status.className = !after.converged || after.failed.length || after.unresolved?.length || after.provisional ? "stage-warning" : "stock-good";
     status.textContent = (selection.variant ? "Selected plate" : "Slotted plate") + " · " + verdict(after);
     const row = (label, read) => [label, before ? number(read(before.plate)) : "—", number(read(after.plate))];
     const rows = [row("Travel (µm)", p => p.travel_mm * 1000),
