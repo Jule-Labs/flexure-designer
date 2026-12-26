@@ -57,6 +57,24 @@ The linear estimate gives 7.680 N, outside the example band. Check
 `verification.linear_reference.within_band` separately from search eligibility.
 A null band result means no tolerance was supplied.
 
+### Compare the two models over the requested interval
+
+Read `verification.linear_reference.curve_difference` for the winner or a
+rechecked alternative. For the example winner, the finer beam curve and the
+linear estimate differ by about 0.0190 N RMS and at most 0.0329 N over
+0–0.1 mm. Even when the models agree at the final stroke, they can disagree
+at intermediate inputs.
+
+The comparison uses the selected branch of the finer trace, clips it to the
+target interval and integrates the squared difference over displacement.
+Check `branch`, `covered_mm` and `unmet` before using the numbers. Partial
+coverage leaves both errors null. A step-check warning can accompany a
+numerical result. If the finer trace stops early, see `reference_unavailable`.
+
+The target tolerance applies to each model’s fit to the requested force.
+The difference between models has no pass threshold and leaves the search
+ranking unchanged.
+
 Both models share geometry and material assumptions. Neither establishes
 stress margins, stability, manufacturing readiness or physical performance.
 Review frame fallback warnings on stderr before using any exported geometry.

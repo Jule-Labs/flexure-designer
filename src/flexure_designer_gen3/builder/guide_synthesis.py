@@ -10,7 +10,7 @@ import numpy as np
 from .composition import composition_to_dict
 from .examples import get_example
 from .force_curve import force_displacement_curve
-from .force_target import ForceTarget, score_trace
+from .force_target import ForceTarget, TargetPoint, score_trace
 from .guide_reference import reference_force
 from .guide_search import resized, widths
 from .manufacturability_gate import gate_manufacturability
@@ -22,7 +22,7 @@ def _evaluate(comp, target, resolution):
     gate = gate_manufacturability(comp, process="wire_edm", make_overlay=False)
     trace = force_displacement_curve(comp, direction=target.direction, n_points=resolution)
     score = score_trace(target, trace)
-    return {
+    result = {
         "n_points": resolution,
         "eligible": gate.passed and score["eligible"],
         "gate": gate.to_dict(),
@@ -32,6 +32,7 @@ def _evaluate(comp, target, resolution):
         "peak_force_n": trace.get("peak_force_n"),
         "points": trace.get("points", []),
     }
+    return result, trace
 
 
 def _first_tie(values, best, scale):
@@ -74,8 +75,25 @@ def _reference_band(comp, target):
     return report
 
 
+def _curve_difference(comp, target, trace):
+    """Compare the same branch with the linear model, without a target tolerance."""
+    reference = ForceTarget(
+        direction=target.direction,
+        branch=target.branch,
+        interval_mm=target.interval_mm,
+        points=tuple(
+            TargetPoint(input_mm=x, force_n=reference_force(comp, x)) for x in target.interval_mm
+        ),
+    )
+    score = score_trace(reference, trace)
+    return {
+        key: score[key]
+        for key in ("branch", "covered_mm", "rms_error_n", "max_error_n", "unmet")
+    }
+
+
 def _verify(comp, target, winner):
-    fine = _evaluate(comp, target, 2 * winner["n_points"])
+    fine, trace = _evaluate(comp, target, 2 * winner["n_points"])
     old, new = winner["score"], fine["score"]
     peak = fine["peak_force_n"]
     check = {
@@ -101,6 +119,7 @@ def _verify(comp, target, winner):
             return check
         check["linear_reference"] = {
             **_reference_band(comp, target),
+            "curve_difference": _curve_difference(comp, target, trace),
             "input_mm": end["input_mm"],
             "force_n": force,
             "fine_minus_linear_n": end["force_n"] - force,
@@ -130,7 +149,10 @@ def search(target: ForceTarget, *, widths_mm=DEFAULT_WIDTHS, seed=75, budget=5, 
     def design(width):
         return resized(base, dict.fromkeys(blades, width))
 
-    attempts = [{"width_mm": w, **_evaluate(design(w), target, 10)} for w in order[:budget]]
+    attempts = []
+    for w in order[:budget]:
+        result, _ = _evaluate(design(w), target, 10)
+        attempts.append({"width_mm": w, **result})
     ranked = sorted(
         (a for a in attempts if a["eligible"]),
         key=lambda a: (a["score"]["rms_error_n"], a["width_mm"]),
