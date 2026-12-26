@@ -25,7 +25,8 @@ LOCKED = ["right_blade"]
 async def _call(client, tool, **args):
     response = await client.call_tool(tool, args)
     if response.is_error:
-        raise ValueError(f"{tool}: {response.content[0].text}")
+        detail = getattr(response.content[0], "text", None) if response.content else None
+        raise ValueError(f"{tool}: {detail or 'tool failed without error text'}")
     return response.structured_content
 
 
@@ -241,7 +242,16 @@ def main():
             (args.directory / name).write_text(
                 json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8"
             )
-    print("Selected " + report["selected"] if project else "No eligible proposal.")
+    total = len(report["trials"])
+    scored = sum("force_n" in row for row in report["trials"])
+    if not scored:
+        print("No proposal could be evaluated. See comparison.json.")
+        raise SystemExit(1)
+    result = "Selected " + report["selected"] if project else "No eligible proposal"
+    if scored < total:
+        print(f"{result}. Evaluated {scored} of {total} trials. See comparison.json.")
+    else:
+        print(result if project else result + ".")
 
 
 if __name__ == "__main__":
