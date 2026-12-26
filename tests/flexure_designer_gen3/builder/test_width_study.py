@@ -22,6 +22,8 @@ def test_nominal_matches_studio_and_opposite_offsets(guide):
     checks = {r["key"]: r["value"] for r in restore(guide)["candidates"][0]["checks"]}
     baseline = study(guide, WidthPlan())
     (nominal,) = baseline["cases"]
+    assert baseline["clearance_summary"]["variation_count"] == 0
+    assert baseline["clearance_summary"]["reference_case"] == "nominal"
     assert baseline["variation_ranges"]["case_count"] == 0
     assert baseline["variation_ranges"]["metrics"]["force_n"]["range"] is None
     assert nominal["force_n"] == pytest.approx(checks["force"])
@@ -67,7 +69,13 @@ def test_locked_coupler_and_replay():
 
 
 def test_clearance_loss_is_distinct_from_failed_solve(guide):
-    nominal, wide = study(guide, WidthPlan(bias_mm=2.5))["cases"]
+    report = study(guide, WidthPlan(bias_mm=2.5))
+    nominal, wide = report["cases"]
+    summary = report["clearance_summary"]
+    assert summary["reference_case"] == "bias"
+    assert summary["motion_clearance"]["nominal_passed"] is True
+    assert summary["motion_clearance"]["reference_passed"] is False
+    assert summary["motion_clearance"]["failed_cases"] == []
     assert nominal["motion_clearance"] is True
     assert wide["motion_clearance"] is False
     assert wide["force_n"] is not None
@@ -92,6 +100,8 @@ def test_solver_failure_does_not_discard_later_cases(guide, monkeypatch):
     report = study(guide, WidthPlan(variation_mm=0.01, distribution="uniform", samples=2, seed=3))
     nominal, failed, later = report["cases"]
     assert report["failed_solves"] == 1
+    for key in ("motion_clearance", "slot_clearance"):
+        assert report["clearance_summary"][key]["unavailable_cases"] == ["sample_1"]
     assert failed["solve_error"] == "Simulated solver failure"
     assert later["force_n"] is not None
     force = report["variation_ranges"]["metrics"]["force_n"]
@@ -158,3 +168,32 @@ def test_variation_extrema_keep_ties_and_missing_metrics(guide, monkeypatch):
         "unavailable_cases": both,
     }
     assert study(guide, WidthPlan(bias_mm=0.02))["variation_ranges"]["case_count"] == 0
+
+
+def test_wide_bounds_separate_collisions_from_unavailable_checks(guide):
+    summary = study(guide, WidthPlan(variation_mm=2.5))["clearance_summary"]
+    assert summary["variation_count"] == 10
+    motion = summary["motion_clearance"]
+    assert motion["lost_cases"] == ["all_high", "bA_high", "bB_high"]
+    assert motion["failed_cases"] == motion["lost_cases"]
+    assert "all_high" in summary["slot_clearance"]["passed_cases"]
+    for key in ("motion_clearance", "slot_clearance"):
+        check = summary[key]
+        assert "all_low" in check["unavailable_cases"]
+        names = check["passed_cases"] + check["failed_cases"] + check["unavailable_cases"]
+        assert len(names) == len(set(names)) == 10
+        assert "nominal" not in names
+
+
+@pytest.mark.parametrize("reference", [False, None])
+def test_clearance_loss_requires_passing_bias_reference(reference):
+    from flexure_designer_gen3.builder.width_study import _clearance_summary
+
+    references = [
+        {"name": "nominal", "motion_clearance": True},
+        {"name": "bias", "motion_clearance": reference},
+    ]
+    variations = [{"name": "sample_1", "motion_clearance": False}]
+    motion = _clearance_summary(references, variations)["motion_clearance"]
+    assert motion["failed_cases"] == ["sample_1"]
+    assert motion["lost_cases"] == []

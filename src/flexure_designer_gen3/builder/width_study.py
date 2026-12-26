@@ -30,7 +30,10 @@ def _feature_effects(plan, cases):
         return {
             key: row[key]
             for key in (
-                "motion_clearance", "slot_clearance", "geometry_passed", "process_limits_passed"
+                "motion_clearance",
+                "slot_clearance",
+                "geometry_passed",
+                "process_limits_passed",
             )
         }
 
@@ -149,6 +152,24 @@ def _evaluate(comp, process, widths):
     return row
 
 
+def _clearance_summary(references, variations):
+    """Compare bias to nominal, then independent offsets to the same shared bias."""
+    reference = references[-1]
+    result = {"reference_case": reference["name"], "variation_count": len(variations)}
+    for key in ("motion_clearance", "slot_clearance"):
+        baseline = reference.get(key)
+        failed = [row["name"] for row in variations if row.get(key) is False]
+        result[key] = {
+            "nominal_passed": references[0].get(key),
+            "reference_passed": baseline,
+            "passed_cases": [row["name"] for row in variations if row.get(key) is True],
+            "failed_cases": failed,
+            "unavailable_cases": [row["name"] for row in variations if row.get(key) is None],
+            "lost_cases": failed if baseline is True else [],
+        }
+    return result
+
+
 def _variation_ranges(rows):
     """Summarize independent offsets separately from nominal and bias references."""
     metrics = {}
@@ -206,6 +227,7 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
         "cases": cases,
         "observed_ranges": ranges,
         "variation_ranges": _variation_ranges(cases[variation_start:]),
+        "clearance_summary": _clearance_summary(cases[:variation_start], cases[variation_start:]),
         "failed_solves": sum(c["solve_error"] is not None for c in cases),
     }
 
