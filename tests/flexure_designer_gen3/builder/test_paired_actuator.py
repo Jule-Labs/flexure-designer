@@ -33,6 +33,50 @@ def test_equal_leaves_share_relative_stroke(pair, stroke):
     assert paired_response(reverse, stroke_mm=stroke) == result
 
 
+@pytest.mark.parametrize("free_stroke", [0.1, -0.1])
+def test_actuator_free_stroke_and_stiffness_load_equal_leaves(pair, free_stroke):
+    actuator_k = 10.0
+    result = paired_response(pair, free_stroke_mm=free_stroke, actuator_stiffness_n_mm=actuator_k)
+    leaf_k = 3 * 200_000 * (3 * 0.8**3 / 12) / 30**3
+    # Two equal leaves act in series for relative motion; that spring is
+    # then in series with the actuator.
+    pair_k = leaf_k / 2
+    force = free_stroke / (1 / actuator_k + 1 / pair_k)
+    loaded_stroke = 2 * force / leaf_k
+    assert result["free_stroke_mm"] == free_stroke
+    assert result["actuator_stiffness_n_mm"] == actuator_k
+    assert result["relative_stroke_mm"] == pytest.approx(loaded_stroke)
+    assert result["signed_displacement_gain"] == pytest.approx(0.5)
+    assert result["signed_free_stroke_gain"] == pytest.approx(result["output_mm"] / free_stroke)
+    low, high = result["inputs"]
+    assert low["force_n"] == pytest.approx(-force)
+    assert high["force_n"] == pytest.approx(force)
+    assert high["force_n"] == pytest.approx(
+        actuator_k * (free_stroke - result["relative_stroke_mm"])
+    )
+    assert result["output_mm"] == pytest.approx(loaded_stroke / 2)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"free_stroke_mm": 0.1},
+        {"stroke_mm": 0.1, "actuator_stiffness_n_mm": 10},
+        {"free_stroke_mm": -20, "actuator_stiffness_n_mm": 10},
+        {"free_stroke_mm": 0, "actuator_stiffness_n_mm": 10},
+        {"free_stroke_mm": float("nan"), "actuator_stiffness_n_mm": 10},
+        {"free_stroke_mm": True, "actuator_stiffness_n_mm": 10},
+        {"free_stroke_mm": 0.1, "actuator_stiffness_n_mm": 0},
+        {"free_stroke_mm": 0.1, "actuator_stiffness_n_mm": float("inf")},
+        {"free_stroke_mm": 0.1, "actuator_stiffness_n_mm": True},
+        {"stroke_mm": 0.1, "free_stroke_mm": 0.1, "actuator_stiffness_n_mm": 10},
+    ],
+)
+def test_invalid_free_stroke_actuator_inputs(pair, kwargs):
+    with pytest.raises(ValueError):
+        paired_response(pair, **kwargs)
+
+
 def test_unequal_leaves_share_force_instead_of_travel(pair):
     # Doubling the upper width multiplies stiffness by eight.
     upper = pair.modules[-1]

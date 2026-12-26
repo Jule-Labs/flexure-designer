@@ -196,6 +196,29 @@ def test_batch_yield_is_refused_outside_the_stock():
     assert not out["ok"] and "3.5 to 4.1 mm sheet" in out["note"]
 
 
+@pytest.mark.parametrize("sheet", [3.5, 4.1])
+def test_sampled_sheet_outside_stock_cannot_pass_yield(sheet):
+    from flexure_designer_gen3.builder.tolerance import tolerance_analysis
+
+    # These six draws include three positive and three negative sheet offsets.
+    out = tolerance_analysis(guide(sheet=sheet), seed=0, n_samples=6, require_gate=False)
+    assert out["ok"] and out["n_samples"] == 6
+    assert out["n_solved"] == 3
+    assert out["fail_breakdown"] == {"stock": 3}
+    assert out["yield_frac"] == pytest.approx(0.5)
+
+
+def test_all_draws_outside_stock_preserve_failure_without_yield_estimate():
+    from flexure_designer_gen3.builder.tolerance import tolerance_analysis
+
+    # The first draw increases the sheet thickness above the upper limit.
+    out = tolerance_analysis(guide(sheet=4.1), seed=0, n_samples=1, require_gate=False)
+    assert not out["ok"]
+    assert out["n_samples"] == 1 and out["n_solved"] == 0
+    assert out["fail_breakdown"] == {"stock": 1}
+    assert out.get("yield_frac") is None
+
+
 def test_flexures_in_two_directions_cannot_all_follow_the_grain():
     stock = birch_4mm_3ply()
     comp = guide()
@@ -204,7 +227,7 @@ def test_flexures_in_two_directions_cannot_all_follow_the_grain():
     crossed = guide(example="precision_xy")
     assert flexure_directions(crossed, stock.id) == [0.0, 90.0]
     (problem,) = stock_problems(crossed)
-    assert "cannot all follow the face grain" in problem
+    assert "span more than 1°" in problem
     assert audit(crossed)["stress_ceiling_mpa"] is None
 
 
@@ -219,8 +242,9 @@ def test_face_grain_alignment_is_modulo_180_with_inclusive_one_degree_tolerance(
 
 
 @pytest.mark.parametrize("center_first", [False, True])
-def test_fixed_grain_checks_each_blade_independently(center_first):
-    comp = guide(edited(face_grain_angle_deg=90.0))
+@pytest.mark.parametrize("grain", [None, 90.0])
+def test_grain_check_is_independent_of_module_order(center_first, grain):
+    comp = guide(edited(face_grain_angle_deg=grain))
     left, right, stage = comp.modules
     blades = []
     mounts = []
@@ -240,14 +264,31 @@ def test_fixed_grain_checks_each_blade_independently(center_first):
     stage = replace(stage, extra_snap_points=({"id": "center", "local_x_mm": 0.0,
                                                "local_y_mm": 0.0},))
     comp = replace(comp, modules=(*blades, stage), anchors=(*mounts, *comp.anchors[2:]))
-    assert stock_problems(comp) == []
-    assert audit(comp)["stress_ceiling_mpa"] == 31.8
+    if grain is None:
+        assert stock_problems(comp)
+        assert audit(comp)["stress_ceiling_mpa"] is None
+    else:
+        assert stock_problems(comp) == []
+        assert audit(comp)["stress_ceiling_mpa"] == 31.8
 
-def test_fixed_grain_needs_readable_blade_axes(monkeypatch):
+
+@pytest.mark.parametrize("grain", [None, 90.0])
+def test_grain_needs_readable_blade_axes(monkeypatch, grain):
     from flexure_designer_gen3.builder import plywood
 
     monkeypatch.setattr(plywood, "_blade_angles", lambda *_: [])
-    assert "cannot be checked" in stock_problems(guide(edited(face_grain_angle_deg=90)))[0]
+    comp = guide(edited(face_grain_angle_deg=grain))
+    assert "cannot be checked" in stock_problems(comp)[0]
+    assert plywood.material_reports(comp)[0]["stress_limit_mpa"] is None
+    assert audit(comp)["stress_ceiling_mpa"] is None
+
+
+def test_inferred_grain_wraps_and_checks_unrounded_span():
+    from flexure_designer_gen3.builder.plywood import _directions
+
+    assert _directions([179.5, 0.0, 0.5]) == [0.0]
+    assert _directions([0.5, 0.0, 179.5]) == [0.0]
+    assert len(_directions([0.0, 179.499, 0.5])) == 2
 
 
 def test_mismatched_face_grain_withholds_strength_and_survives_save_load():

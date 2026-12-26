@@ -182,7 +182,7 @@ def test_plate_solver_stays_strict_unless_asked():
     assert reason is None and plate.area > 0
 
 
-# gmsh needs the main thread, so the solving routes are called directly (see test_plate_ratio_endpoint).
+# Call the solving routes directly because gmsh needs the main thread.
 def test_plate_ratio_solves_the_drawn_part_and_names_the_misses():
     body = {"composition": composition_to_dict(guide(0.5)), "process": "fdm"}
     d = asyncio.run(server.builder_plate_ratio(body))
@@ -286,3 +286,80 @@ def test_other_outlines_do_not_get_laser_plate_notes(technique):
     r = post("export/dxf", guide(1.0), technique=technique, process="laser")
     assert r.status_code == 200
     assert "X-Flexure-Laser-Review" not in r.headers
+
+
+@pytest.mark.parametrize("fmt", ["svg", "dxf"])
+def test_laser_smallest_contour_uses_enclosed_area_and_plate_coordinates(monkeypatch, fmt):
+    from shapely import MultiPolygon, Polygon, box
+
+    # The triangle encloses 6 mm² but its bounding box is larger than the 8 mm² rectangle.
+    left = Polygon(box(-10, 0, 0, 20).exterior, [box(-8, 3, -6, 7).exterior])
+    right = Polygon(box(1, 0, 15, 20).exterior, [[(4, 2), (8, 2), (4, 5)]])
+    plate = MultiPolygon([left, right])
+    monkeypatch.setattr(server, "_builder_fab_geometry", lambda *_: plate)
+    response = post(f"export/{fmt}", guide(1.0), technique="slot_plate_laser")
+    assert response.status_code == 200
+    note = response.headers["X-Flexure-Laser-Review"]
+    assert "2 internal contours" in note
+    assert "Smallest encloses 6 mm^2" in note
+    assert "Cut bounds in plate XY (mm): (4, 2) to (8, 5)" in note
+    if fmt == "svg":
+        # The file mirrors Y about the center of the plate, unlike the review note.
+        assert "M4.0000 18.0000 L8.0000 18.0000 L4.0000 15.0000" in response.text
+    else:
+        import io
+
+        import ezdxf
+
+        model = ezdxf.read(io.StringIO(response.text)).modelspace()
+        rings = [Polygon(e.get_points("xy")) for e in model.query("LWPOLYLINE")]
+        assert len(rings) == 4
+        assert min(rings, key=lambda p: p.area).bounds == (4, 2, 8, 5)
+
+
+def test_laser_review_omits_empty_detail_and_breaks_area_ties_by_bounds():
+    from shapely import Polygon, box
+
+    outer = box(0, 0, 20, 20)
+    assert "Smallest" not in server._laser_review(outer)
+    holes = [box(12, 4, 14, 6).exterior, box(2, 4, 4, 6).exterior]
+    for order in (holes, holes[::-1]):
+        assert "(2, 4) to (4, 6)" in server._laser_review(Polygon(outer.exterior, order))
+
+
+@pytest.mark.parametrize("fmt", ["dxf", "svg"])
+@pytest.mark.parametrize(("example", "count", "detail"), [
+    ("plywood-parallel-guide-3mm", 6, "(21, 12) to (79, 102)"),
+    ("printed-cross-pivot-petg", 7, "(30.007, 19.3) to (49.993, 29.293)"),
+    ("indexer-wide", 4, "Only mounting holes."),
+])
+def test_laser_review_separates_frame_holes_from_other_cuts(fmt, example, count, detail):
+    project = json.loads((ROOT / "examples" / f"{example}.flexure.json").read_text())
+    comp = composition_from_dict(project["designs"][0]["data"]["composition"])
+    response = post(f"export/{fmt}", comp, technique="slot_plate_laser")
+    assert response.status_code == 200
+    note = response.headers["X-Flexure-Laser-Review"]
+    assert f"{count} internal contours" in note
+    assert "Smallest (mounting hole)" in note
+    assert "(2.4, 2.4) to (5.6, 5.6)" in note
+    assert ("Smallest other cut" in note) == (count > 4)
+    assert detail in note
+
+
+def test_laser_review_uses_supplied_hole_geometry(monkeypatch):
+    from shapely import Point, box
+
+    from flexure_designer_gen3.builder.composition import MountingHole
+
+    # Both cuts have the same diameter. Only the first is a declared mounting hole.
+    hole = MountingHole(id="custom", x_mm=6, y_mm=7, diameter_mm=2)
+    comp = replace(guide(1.0), mounting_holes=(hole,))
+    plate = box(0, 0, 20, 20)
+    for x in (6, 14):
+        plate = plate.difference(Point(x, 7).buffer(1, quad_segs=32))
+    monkeypatch.setattr(server, "_builder_fab_geometry", lambda *_: plate)
+    response = post("export/dxf", comp, technique="slot_plate_laser")
+    assert response.status_code == 200
+    note = response.headers["X-Flexure-Laser-Review"]
+    assert "Smallest (mounting hole)" in note and "(5, 6) to (7, 8)" in note
+    assert "Smallest other cut" in note and "(13, 6) to (15, 8)" in note

@@ -61,6 +61,7 @@ from flexure_designer_gen3.nonlinear import (
     NonlinearNode,
 )
 from flexure_designer_gen3.builder.materials import material_E_mpa
+from flexure_designer_gen3.builder.modules._stress import strength_verdict
 
 
 # ---------------------------------------------------------------------------
@@ -366,7 +367,7 @@ def _audit(params: dict[str, Any], *, target_output_stroke_mm: float | None = No
     return {
         "available": True,
         "tier": "live FE (V1)",
-        "ok": bool(result.converged),
+        **strength_verdict(params, result, float(target_output_stroke_mm)),
         "n_seg": int(params.get("n_seg", 16)),
         "target_output_stroke_mm": float(target_output_stroke_mm),
         "actual_input_stroke_mm": float(result.final_input_stroke_mm),
@@ -382,7 +383,6 @@ def _audit(params: dict[str, Any], *, target_output_stroke_mm: float | None = No
         "linear_force_at_target_N": P_linear,
         "linear_max_bending_stress_mpa": sigma_max_linear,
         "converged": bool(result.converged),
-        "failure_reason": result.failure_reason,
         "iterations_per_step": list(result.iterations_per_step),
         "material": mat,
         "note": (

@@ -151,13 +151,25 @@ In Freeform, run **Validate**, then choose **Trace curve** under **FORCE · DISP
 
 **Force (current − pinned)** compares signed forces along the selected drive at the shared input. For example, −2 N on the current trace and +1 N on the pinned trace give −3 N. The difference appears only where each trace has exactly one crossing. When a trace folds back, inspect the individual readings instead.
 
+**Output (current − pinned)** compares signed travel along the same model axis at the shared input. For example, a current output of 0.3 mm and a pinned output of 0.5 mm give −0.2 mm. Check that the named anchor still represents the same measurement point after editing. Both traces need the same output anchor ID and linear axis, one crossing each and two available readings. You can still compare forces if the outputs differ.
+
 Choose **Pin trace**, edit the design or change the point count, then validate and trace again. The solid curve is current and the dashed curve is pinned. The driven anchor ID, axis and direction must match. **Clear pinned trace** removes the reference. Reloading the page also clears it.
 
+**Shared range** shows the input interval reached by both traces. The cursor starts halfway through that interval, even if one trace stops early. For example, traces reaching 8 mm and 1 mm from zero open at 0.5 mm. A fold can put the largest input before the final step. If the traces meet at only one displacement, the cursor starts there. With no overlap it starts at the first current sample and the card reports **No shared input**.
+
 Type a displacement in **Shared input** or move the slider to inspect force in N and output travel in mm. **Current end** and **Pinned end** jump to the last sample of each trace. On a folded path this can differ from the largest displacement. Enter a value within the combined input range. The small tracks show signed displacement along each indicated output axis on a common scale. The tick marks zero. Each crossing of a folded curve appears in path order. Values between adjacent steps are linear estimates. Beyond a trace’s reach the card shows **outside trace**. Check both stopping reasons and half-step checks before interpreting a difference. A force zero alone does not establish stability.
+
+**Previous sample** and **Next sample** move to the nearest lower or higher input recorded by either trace. When retracing with more points, the buttons group ordinary samples within one billionth of the combined input span to skip rounding noise. Trace ends, turning points and repeated inputs keep their exact positions. The underlying data and manual input stay unchanged. At that input the card still shows every crossing in trace order. The other trace may have an interpolated reading or show **outside trace** if it stopped early.
 
 Each trace runs twice, the second time at half the step. The card warns if the peak force changes by more than 1 %, and reports the check as inconclusive if the half-step trace stops or ends before the peak. Near a force maximum the path can branch, and a coarse step can follow the other branch at both step sizes. On the [plywood switch](../examples/plywood-bistable-switch-3mm.flexure.json), driven down over 8 mm, 80 points give the 35.79 N peak and the 7.15 mm zero-force crossing that its check script reports. At 16 points both steps follow a branch with a 37.02 N peak. When the force falls, retrace with more points and compare. A zero-force point is a crossing, not a confirmed stable state. The trace models no contact, friction, hysteresis or plate effects.
 
 When a trace visits the same input more than once, read the numbered crossings in order. **Input increasing** and **input decreasing** follow displacement along the selected drive, including a reverse drive. **Input maximum** and **input minimum** mark local turns at sampled points. **Repeated input** means consecutive samples share that displacement. An **isolated sample** has no adjacent valid step. These labels describe the sampled path and give no evidence of stability.
+
+## Read Freeform strength checks
+
+For an isolated blade, hinge, lever or cross-spring pivot, a converged solve can still fall short of the target. The isolation check requires the achieved output magnitude to be within 5% of the requested travel or rotation. At the final state, it adds bending and absolute axial stress on each element and compares the largest sum with the material limit. The result retains bending alone for comparison. An isolated plywood module cannot establish grain alignment, so check the assembled design with the correct sheet thickness and orientation.
+
+The tolerance study uses a separate linear bending estimate. A stress requirement can tighten the weakest material limit. A higher target, including the preset steel value, cannot raise it. Inspect the returned `spec.max_stress_mpa` for the effective limit. Unknown strength prevents a yield estimate.
 
 ## Use your own material in Freeform
 
@@ -198,8 +210,10 @@ Put the returned `definition` in the composition's `user_materials` list and its
 | Poisson's ratio, fatigue | Unknown | No value is used |
 
 - **Stock.** The values belong to 3-ply sheet from 3.5 to 4.1 mm thick (Table 2-3, p. 16). Set the sheet thickness of each flexure to the measured value. The mean is 3.6 mm. With another thickness or ply count, the result warns that motion and force are extrapolated, and strength is not checked. Nothing is scaled. There are no values for 3 mm sheet.
-- **Face grain.** Every flexure is assumed to run along the face grain. If the sheet orientation is fixed, choose **Edit…** and enter the face-grain angle counterclockwise from +X. For example, 90° and −90° both describe vertical grain. The check compares every blade axis to the grain using the existing 1° direction tolerance. This tolerance groups directions in the model and has no physical validation. A mismatch withholds the strength check. Leave the field blank for guidance on how to orient the sheet. If the flexures run in more than one direction, as in a crossed pivot, they cannot all follow the grain, and strength is not checked.
+- **Face grain.** Every flexure is assumed to run along the face grain. If the sheet orientation is fixed, choose **Edit…** and enter the face-grain angle counterclockwise from +X. For example, 90° and −90° both describe vertical grain. The check compares every blade axis to the grain using the existing 1° direction tolerance. This tolerance groups directions in the model and has no physical validation. A mismatch withholds the strength check. With the field blank, the app suggests the midpoint of the blade directions only when all axes fit within a single 1° span, including across 0°/180°. If the axes are unreadable, the strength check is unavailable.
+- **Example.** Blades at 89.25°, 90° and 90.75° span 1.5°, so the app withholds the strength check when the field is blank. If the sheet has a known 90° face grain, each blade is within 0.75° of it and passes the direction check. Other stock requirements still apply.
 - **Shear and out of plane.** The beam model leaves out shear deflection, which matters more in plywood than in metal. The 3D out-of-plane, plate ratio, plate modal and coupling checks are unavailable.
+- **Tolerance samples.** A simulated sheet outside the source range counts as a stock failure in `fail_breakdown.stock`. It stays in the total sample count and contributes no predicted motion or stress. If no samples can be solved, the report withholds the yield estimate. A stock failure means the material data do not apply. It does not establish that a physical part would fail.
 - **Life.** No fatigue life or margin is given. Creep and moisture changes are not modelled.
 
 A plywood design is never **verified**. The status stays **unchecked**, also when the stress is below the limit. No plywood part has been measured against this model.
@@ -218,7 +232,7 @@ For your own design, choose **Edit in Freeform** or **Edit slotted links in Free
 
 For a hand-built design or changes beyond thickness, choose **Freeform beams**. Provide mounts, one input and one output. This mode adjusts guided blades and notch hinges and uses a linear point-output estimate. **Refine** remains a separate geometry optimizer. [Read about the two models, results and limitations](experiments/2026-12-14-freeform-tuning.md).
 
-For a stack between two moving ports, use the [linear paired actuator example](paired-actuator.md) to estimate the opposing loads and gain from relative stroke in Python or on the command line.
+For a stack between two moving ports, use the [linear paired actuator example](paired-actuator.md) to estimate the opposing loads and gain from prescribed gap change or from free stroke and stiffness in Python or on the command line.
 
 ## Set your process limits
 
@@ -234,7 +248,7 @@ These are nominal screening values, not the limits of your machine. Enter your o
 
 For **Slot plate — laser**, check the web and slot limits against your material and sheet thickness. DXF and SVG contain nominal contours. Set kerf compensation in CAM and check pierces, lead-ins, loose cutouts that could tip, and heat effects near thin webs. These checks remain with the shop even when the gate passes.
 
-The download message counts internal contours in the final outline, including holes. Outer boundaries are excluded. Your CAM strategy determines the pierce count. Scripts can read the same note in the `X-Flexure-Laser-Review` response header, independently of any `X-Flexure-Limit-Warning`.
+The download message counts internal contours in the final outline, including holes. Outer boundaries are excluded. When there are internal cuts, the message also locates the one enclosing the smallest nominal area. It gives the area in square millimetres and the lower-left and upper-right corners of the cut’s bounding box in plate coordinates (+Y up), even for an SVG download. Areas rounded to six decimal places in mm² are ordered by bounding box coordinates when tied. If the smallest contour matches a default or specified mounting hole, the message identifies it and also locates the smallest remaining cut after excluding all matching holes. If every internal cut is a mounting hole, the message says so. Use this location to inspect a small cutout in CAM. Area alone cannot predict tipping, and the other cutouts still need review. Your CAM strategy determines the pierce count. Scripts can read the same note in the `X-Flexure-Laser-Review` response header, independently of any `X-Flexure-Limit-Warning`.
 
 The card reports two separate results. The status word is the mechanical result for the part as drawn. The **MANUFACTURING** row compares the part with the limits. **✕ below the limits** lists each blade, hinge or gap with its width and the limit. Only a design that passes both reads **✓ manufacturing-ready**. The slots of a slot plate are never drawn narrower than **min slot**.
 
@@ -242,10 +256,10 @@ You can continue below a limit. **Run plate FEA**, the **Realized FEA** view and
 
 To script it, add `process`, `min_feature_mm` and `min_slot_mm` to the query of `/api/builder/validate` or `/api/builder/export/{dxf,svg,3mf,stl}`. The validate response has `badge`, `manufacturing_ready` and `manufacturability_gate`. An export below the limits has an `X-Flexure-Limit-Warning` header. `/api/builder/plate_ratio` takes `"limits": {"min_feature_mm": …, "min_slot_mm": …}` in its body and returns `limit_failures`.
 
-## Limit travel with a fixed stop
+## Limit travel with a one-sided stop
 
 The [one-sided stop example](output-stop.md) shows how a Freeform output first
-touches a stop, carries a reaction and releases under unloading. Run the study
+touches a rigid or spring-backed stop, carries a reaction and releases under unloading. Run the study
 in Python or on the command line with a composition JSON file.
 
 ## Export a Freeform design for 3D printing
@@ -393,6 +407,7 @@ claude mcp add flexure -- uv run --directory "$PWD" --extra mcp flexure-designer
 | `freeform_new(example_id \| composition \| width_mm, height_mm)` | Starts an editable Freeform design and returns its `design_id` |
 | `freeform_get(design_id)` | The composition, port positions, joins and validation state |
 | `freeform_force_curve(design_id, revision)` | Force in N and travel in mm from `/api/builder/force_curve`, with optional target scoring |
+| `freeform_bistable_states(design_id, revision)` | Toggle equilibria, force trace and local stability from `/api/builder/bistable_states` |
 | `freeform_add_module`, `freeform_update_module`, `freeform_remove_module` | Place a catalog module with its defaults; move, rotate or change its parameters; remove it with its connection records |
 | `freeform_connect`, `freeform_disconnect` | Move one module so that a port meets another port or an anchor exactly; add or remove a connection record |
 | `validate_freeform(composition \| design_id, process)` | `/api/builder/validate`, `/precision` and `/buckling`, as the builder's **Validate** |
@@ -426,6 +441,16 @@ Read `trace.points` in order. Force and input travel follow the drive direction.
 
 A stale revision is refused. Read the design again with `freeform_get` before tracing the edited geometry. Tracing leaves validation unchanged and gives no export approval.
 
+### Check a toggle through MCP
+
+Pass the Freeform toggle composition to `freeform_new` as `composition`. Use the returned `design_id` and `revision` with `freeform_bistable_states`. The tool reads that revision without changing its validation or authorizing export.
+
+Read `states.metrics.bistable_result` and `states.note` before using the shapes. The [unguided toggle](#inspect-an-unguided-toggle) can return `states.has_snap=true` with `second_state_stability` equal to `unstable`. The shape shows where force returns to zero. Only `bistable` indicates a locally stable second position in this beam model.
+
+The trace always drives the input toward −Y regardless of its declared axis. Rotate a toggle that snaps another way before tracing. More steps cannot reverse the load. Check `states.metrics.max_path_stress_mpa` against `path_stress_limit_mpa`. A locally stable second position can require more stress than the material limit along the way.
+
+If the direction is correct, the result is `not_found_within_limits` and `states.metrics.trace_end` is `step_budget`, try increasing `max_arc_steps` from 240 to 600 (allowed range 20–2000). A longer trace still follows one path. For `unresolved`, report the diagnostic and leave stability undecided.
+
 ### Ask an assistant to propose a guide
 
 Start the loop yourself in a client connected to the local MCP server. Here is a reusable prompt. Change the budget, widths and limits before starting.
@@ -436,16 +461,22 @@ Start the loop yourself in a client connected to the local MCP server. Here is a
 
 From the repository root, run the example with the MCP extra. It uses an in-process MCP client for edits and validation, then the local Freeform linear beam model to evaluate the brief. The script runs only when invoked.
 
+A tool error during validation or read-back stops the command before it writes a report. For a completed replay, the command exits with status 1 if no trial produced a force estimate. Inspect `comparison.json` for the errors before retrying. If at least one trial was scored, the command exits successfully even when no design met the limits. For a partial run it also prints how many trials were scored. Only scored trials can be selected.
+
 ```sh
 uv run --extra mcp python -m flexure_designer_gen3.proposal_loop guide-run --budget 3 --max-force 5
 uv run --extra mcp python -m flexure_designer_gen3.proposal_loop tighter-run --budget 3 --max-force 3
 ```
 
+If `freeform_new` returns a tool error, the replay records the error against that width with no design ID, revision or score. It tries the next width only if budget remains. For example, with a budget of two, a rejected start at 0.70 mm leaves one attempt at 0.45 mm.
+
 Each run needs a new directory. The budget counts alternatives from the fixed three-width list. Inspect `comparison.json` for the brief, locks, estimates and failed limits. At 5 N, the 0.70 mm proposal exceeds both force and stress limits. The 0.45 and 0.40 mm alternatives predict 3.83 and 3.35 N respectively. At 3 N all three fail and only the report is written.
 
-A missing or malformed starting guide consumes one trial without an edit or score. The replay continues with a fresh guide if budget remains.
+Each trial starts from a fresh design ID at revision 1. The single left-blade edit must return the same ID at revision 2 with exactly the requested geometry. A missing or malformed starting guide or a reused ID stops the trial before editing. A rejected edit, unchanged revision or skipped revision stops it before validation. Each rejection uses one budget slot, receives no force score and leaves the replay free to try the next width.
 
 A trial marked **stale or incomplete builder validation** uses one budget slot and receives no force score. The replay checks the design ID, edit revision and wire EDM validation against the builder read-back. The audit must be audit-valid and the validation labels must agree with the current geometry. The replay compares the geometry with a copy of the starting design changed only at the requested left blade width. The loop continues to the next width within budget. If the selected geometry or its validation changes on the final read-back, the replay stops before writing the project. Run the comparison again to obtain fresh evidence.
+
+The replay checks the evidence behind the audit badge. The coupled solve must converge at the requested stroke within the guide’s input tolerance and report same-direction travel. The reported stress must stay within the audit ceiling, and the wire EDM geometry and process checks must pass. The separate linear comparison still applies your brief’s force and stress limits. A badge alone cannot qualify a proposal.
 
 In **Project → Open project**, load `guide-run/selected.flexure.json`. Inspect the named ports and open **Tune flexures** to see the right blade locked at its original 0.50 mm. The project carries editable geometry and targets. Opening it triggers fresh builder checks. The stock example can trigger a frame fallback because its envelope is too small for the default frame margin. Inspect the realized outline before using the design. The ranking supplies no plate verification, physical evidence or fabrication approval.
 

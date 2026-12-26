@@ -14,6 +14,7 @@ Independent checks:
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,17 @@ _SWITCH = _REPO / "examples" / "plywood-bistable-switch-3mm.flexure.json"
 def _switch():
     project = json.loads(_SWITCH.read_text())
     return composition_from_dict(project["designs"][0]["data"]["composition"])
+
+
+def test_output_identity_tracks_resolved_anchor_and_excludes_input_fallback() -> None:
+    comp = get_example("parallel_guide")
+    output = next(a for a in comp.anchors if a.role == "output")
+    renamed = replace(output, id="readout")
+    other = tuple(a for a in comp.anchors if a.role != "output")
+    for anchors, expected in [((*other, output, renamed), "readout"), (other, None)]:
+        curve = force_displacement_curve(replace(comp, anchors=anchors), n_points=10)
+        assert curve["ok"], curve.get("reason")
+        assert curve["output_anchor_id"] == expected
 
 
 def test_guide_end_force_matches_audit() -> None:

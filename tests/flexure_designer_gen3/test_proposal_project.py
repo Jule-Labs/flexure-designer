@@ -198,3 +198,68 @@ def test_bad_seed_rejects_one_trial_without_editing_or_scoring(monkeypatch, faul
     assert valid["left_width_mm"] == 0.45
     assert report["selected"] == valid["design_id"]
     assert project is not None
+
+
+@pytest.mark.parametrize("reported", [1, 3, 2.0, None])
+def test_one_edit_requires_exactly_one_revision_step(monkeypatch, reported):
+    call = loop._call
+    validated = []
+
+    async def altered(client, tool, **args):
+        data = await call(client, tool, **args)
+        if tool == "validate_freeform":
+            validated.append(args["design_id"])
+        if tool != "freeform_new":
+            # Consistent downstream evidence cannot repair a missing revision step.
+            if reported is None:
+                return None
+            data["revision"] = reported
+            if data.get("builder_validation", {}).get("last"):
+                data["builder_validation"]["last"]["revision"] = reported
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 2)
+    assert project is report["selected"] is None
+    assert validated == []
+    assert len(report["trials"]) == 2
+    assert all(row["failed"] and "force_n" not in row for row in report["trials"])
+
+
+def test_reused_seed_is_not_edited_and_next_trial_can_win(monkeypatch):
+    call = loop._call
+    seeds, edits = [], []
+
+    async def altered(client, tool, **args):
+        if tool == "freeform_update_module":
+            edits.append(args["design_id"])
+        data = await call(client, tool, **args)
+        if tool == "freeform_new":
+            seeds.append(data["design_id"])
+            if len(seeds) == 2:
+                data["design_id"] = seeds[0]
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 3)
+    assert edits == [seeds[0], seeds[2]]
+    duplicate = report["trials"][1]
+    assert duplicate["failed"] and "force_n" not in duplicate
+    assert report["selected"] == seeds[2] and project is not None
+
+
+def test_rejected_no_op_edit_consumes_one_trial(monkeypatch):
+    call = loop._call
+
+    async def no_op(client, tool, **args):
+        if tool == "freeform_update_module" and args["parameters"]["thickness_mm"] == 0.7:
+            args["parameters"] = {"thickness_mm": 0.5}
+        return await call(client, tool, **args)
+
+    monkeypatch.setattr(loop, "_call", no_op)
+    report, project = anyio.run(loop.replay, 5.0, 2)
+    rejected, valid = report["trials"]
+    assert "changes nothing" in rejected["failed"][0]
+    assert rejected["revision"] is None and "force_n" not in rejected
+    assert valid["revision"] == 2
+    assert report["selected"] == valid["design_id"] and project is not None

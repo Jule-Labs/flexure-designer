@@ -25,7 +25,10 @@ LOCKED = ["right_blade"]
 async def _call(client, tool, **args):
     response = await client.call_tool(tool, args)
     if response.is_error:
-        raise ValueError(f"{tool}: {response.content[0].text}")
+        detail = next(
+            (item.text for item in response.content if getattr(item, "text", None)), None
+        )
+        raise ValueError(f"{tool}: {detail or 'tool failed without error text'}")
     return response.structured_content
 
 
@@ -50,6 +53,36 @@ def _current(result, design_id, revision):
             )
         case _:
             return False
+
+
+def _supports_pass(audit, stroke, tolerance):
+    """Check the local guide's coupled solve and wire EDM evidence before scoring."""
+    gate = audit.get("manufacturability_gate")
+    actual = audit.get("coupled_actual_input_stroke_mm")
+    ratio = audit.get("coupled_signed_ratio")
+    stress = audit.get("max_sum_stress_mpa")
+    ceiling = audit.get("stress_ceiling_mpa")
+    if not all(
+        type(v) in (float, int) and -math.inf < v < math.inf
+        for v in (actual, ratio, stress, ceiling)
+    ):
+        return False
+    return (
+        audit.get("coupled_converged") is True
+        and audit.get("coupled_failure_reason") is None
+        and audit.get("coupled_sign_ok") is True
+        and ratio > 0
+        and audit.get("declared_input_stroke_mm") == stroke
+        and audit.get("coupled_stroke_matched") is True
+        and audit.get("coupled_input_stroke_ok") is True
+        and abs(actual - stroke) <= tolerance * stroke
+        and 0 <= stress <= ceiling
+        and isinstance(gate, dict)
+        and gate.get("process") == "wire_edm"
+        and gate.get("passed") is True
+        and gate.get("geometry_passed") is True
+        and gate.get("process_limits_passed") is True
+    )
 
 
 async def propose(client, max_force: float, budget: int):
@@ -80,17 +113,23 @@ async def propose(client, max_force: float, budget: int):
     best = None
     best_composition = None
     baseline = canonical(composition_to_dict(get_example("parallel_guide")))
+    seen_ids = set()
     for width in WIDTHS_MM[:budget]:
-        seed = await _call(client, "freeform_new", example_id="parallel_guide")
-        design_id = seed.get("design_id") if isinstance(seed, dict) else None
-        revision = seed.get("revision") if isinstance(seed, dict) else None
         row = {
-            "design_id": design_id if isinstance(design_id, str) else None,
+            "design_id": None,
             "revision": None,
             "left_width_mm": width,
             "failed": [],
         }
         report["trials"].append(row)
+        try:
+            seed = await _call(client, "freeform_new", example_id="parallel_guide")
+        except ValueError as exc:
+            row["failed"] = [str(exc)]
+            continue
+        design_id = seed.get("design_id") if isinstance(seed, dict) else None
+        revision = seed.get("revision") if isinstance(seed, dict) else None
+        row["design_id"] = design_id if isinstance(design_id, str) else None
         # This replay starts each trial from the same unedited stock guide.
         if (
             not isinstance(design_id, str)
@@ -101,34 +140,51 @@ async def propose(client, max_force: float, budget: int):
         ):
             row["failed"] = ["missing or malformed seed geometry or identity"]
             continue
+        if design_id in seen_ids:
+            row["failed"] = ["reused seed design ID"]
+            continue
+        seen_ids.add(design_id)
         # Independently construct the only permitted edit, including the locked geometry.
         expected = deepcopy(baseline)
         for module in expected["modules"]:
             if module["instance_id"] == "left_blade":
                 module["parameters"]["thickness_mm"] = width
-        edited = await _call(
-            client,
-            "freeform_update_module",
-            design_id=design_id,
-            revision=revision,
-            instance_id="left_blade",
-            parameters={"thickness_mm": width},
-        )
+        try:
+            edited = await _call(
+                client,
+                "freeform_update_module",
+                design_id=design_id,
+                revision=revision,
+                instance_id="left_blade",
+                parameters={"thickness_mm": width},
+            )
+        except ValueError as exc:
+            row["failed"] = [str(exc)]
+            continue
+        # The local server increments the revision once for each committed edit.
+        if (
+            not isinstance(edited, dict)
+            or edited.get("design_id") != design_id
+            or type(edited.get("revision")) is not int
+            or edited["revision"] != revision + 1
+            or edited.get("composition") != expected
+        ):
+            row["failed"] = ["stale or incomplete builder validation"]
+            continue
+        revision = row["revision"] = edited["revision"]
         checked = await _call(client, "validate_freeform", design_id=design_id, process="wire_edm")
         design = await _call(client, "freeform_get", design_id=design_id)
-        row["revision"] = edited.get("revision") if isinstance(edited, dict) else None
-        revision = row["revision"]
         if (
-            type(revision) is not int
-            or edited.get("design_id") != design_id
-            or not _current(checked, design_id, revision)
+            not _current(checked, design_id, revision)
             or checked.get("process") != "wire_edm"
             or not isinstance(checked.get("audit"), dict)
             or checked["audit"].get("badge") != "audit-valid"
-            or edited.get("composition") != expected
             or not _current(design, design_id, revision)
             or not isinstance(design.get("composition"), dict)
             or design["composition"] != edited.get("composition")
+            or not _supports_pass(
+                checked["audit"], brief.stroke, baseline["input_stroke_tolerance_frac"]
+            )
         ):
             row["failed"] = ["stale or incomplete builder validation"]
             continue
@@ -188,7 +244,16 @@ def main():
             (args.directory / name).write_text(
                 json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8"
             )
-    print("Selected " + report["selected"] if project else "No eligible proposal.")
+    total = len(report["trials"])
+    scored = sum("force_n" in row for row in report["trials"])
+    if not scored:
+        print("No proposal could be evaluated. See comparison.json.")
+        raise SystemExit(1)
+    result = "Selected " + report["selected"] if project else "No eligible proposal"
+    if scored < total:
+        print(f"{result}. Evaluated {scored} of {total} trials. See comparison.json.")
+    else:
+        print(result if project else result + ".")
 
 
 if __name__ == "__main__":
