@@ -25,7 +25,7 @@ where θ is the element axis angle and the signs follow the standard:
   node_a sees −F_axial (in local x), node_b sees +F_axial (in local x).
 
 Note: bimetallic transverse-temperature curvature through the cross-section
-is out of scope (the part is monolithic spring steel; curvature would require
+is out of scope (the part is monolithic; curvature would require
 a temperature gradient ACROSS the element height, not along it).
 
 Gradient ΔT assignment
@@ -41,10 +41,8 @@ the instrument frame).
 
 Material
 --------
-v1 uses a single α for the whole composition (monolithic part assumption).
-For a spring-steel composition this is appropriate. A future extension
-could assign per-element α by family ("blade" vs "rigid_link"), but since
-the rigid-link contribution is small the monolithic assumption is accurate.
+A single coefficient applies to the whole part. Mixed stock and materials
+without a registry estimate require an explicit override.
 
 API
 ---
@@ -81,11 +79,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from flexure_designer_gen3.builder.composition import Composition
+from flexure_designer_gen3.builder.materials import MATERIALS, flexure_materials
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.nonlinear_linear_solve import (
     _apply_dirichlet,
     _assemble,
-    _build_dof_map,
 )
 
 
@@ -134,17 +132,18 @@ class ThermalReport:
         for the gradient case).
     """
 
-    output_drift_uniform_mm_per_k: float
-    output_drift_grad_mm: float
-    parasitic_drift_uniform_mm_per_k: float
-    parasitic_drift_grad_mm: float
-    alpha_per_k: float
+    output_drift_uniform_mm_per_k: float | None
+    output_drift_grad_mm: float | None
+    parasitic_drift_uniform_mm_per_k: float | None
+    parasitic_drift_grad_mm: float | None
+    alpha_per_k: float | None
     dt_uniform_k: float
     dt_grad_k_per_mm: float
     output_node: str
     output_dof: int
     n_elements: int
     x_ref_mm: float
+    unavailable_reason: str | None = None
 
     def to_dict(self) -> dict:
         """Return a JSON-compatible dict of all fields."""
@@ -160,6 +159,7 @@ class ThermalReport:
             "output_dof": self.output_dof,
             "n_elements": self.n_elements,
             "x_ref_mm": self.x_ref_mm,
+            "unavailable_reason": self.unavailable_reason,
         }
 
 
@@ -247,7 +247,7 @@ def _thermal_load_vector(
 def thermal_drift_report(
     comp: Composition,
     *,
-    alpha_per_k: float = 12e-6,
+    alpha_per_k: float | None = None,
     dt_uniform_k: float = 1.0,
     dt_grad_k_per_mm: float = 0.01,
 ) -> ThermalReport:
@@ -259,10 +259,7 @@ def thermal_drift_report(
         A Builder Composition (must have at least one mount anchor and one
         output anchor for the drift readout to be meaningful).
     alpha_per_k
-        Coefficient of thermal expansion (1/K).  Default: 12e-6 (spring steel /
-        hardened 17-4 PH stainless; typical 12–13 µm/(m·K)).
-        This is a single value for the whole composition (monolithic-part
-        assumption; see module docstring).
+        Optional override for the whole part. Defaults to the registry coefficient.
     dt_uniform_k
         Magnitude of the uniform temperature rise for case (a).  The metric
         output_drift_uniform_mm_per_k always normalises back to per-K, so this
@@ -279,13 +276,15 @@ def thermal_drift_report(
     Raises
     ------
     ValueError
-        If the composition cannot be lowered (no modules, unresolved output
-        anchor, disconnected graph, etc.).
+        If the composition cannot be lowered (no modules, disconnected graph, etc.).
     """
     # -----------------------------------------------------------------------
     # Step 1: lower composition → LoweredModel (same path as precision / screen)
     # -----------------------------------------------------------------------
-    lo = lower_composition_to_model(comp)
+    lo = lower_composition_to_model(comp, allow_output_fallback=True)
+    # A fallback to the input is useful for lowering but cannot measure output drift.
+    snapped = dict(lo.anchor_nodes)
+    has_output = any(a.role == "output" and a.id in snapped for a in comp.anchors)
     model = lo.model
     moment_springs = getattr(model, "pivot_moment_springs", ()) or ()
 
@@ -312,7 +311,25 @@ def thermal_drift_report(
     # Step 4: build per-element ΔT arrays
     # -----------------------------------------------------------------------
     n_elem = len(model.elements)
-    dt_uniform = np.full(n_elem, dt_uniform_k)
+    out_node, out_dof_idx = lo.output_dof
+    if not has_output:
+        out_node = ""
+    if alpha_per_k is None:
+        names = list(flexure_materials(comp))
+        if len(names) == 1 and names[0] in MATERIALS:
+            alpha_per_k = MATERIALS[names[0]].alpha_per_k
+
+    def unavailable(reason: str) -> ThermalReport:
+        return ThermalReport(None, None, None, None, alpha_per_k, dt_uniform_k,
+                             dt_grad_k_per_mm, out_node, out_dof_idx, n_elem, x_ref, reason)
+
+    if not out_node or out_node not in dof_map:
+        return unavailable("No resolved output node")
+    if alpha_per_k is None:
+        return unavailable("Supply alpha_per_k for mixed stock or missing expansion data")
+    if not all(map(math.isfinite, (alpha_per_k, dt_uniform_k, dt_grad_k_per_mm))):
+        raise ValueError("Thermal inputs must be finite")
+    dt_uniform = np.full(n_elem, dt_uniform_k or 1.0)
 
     x_mids = np.array([_element_midpoint_x(model, e) for e in model.elements])
     dt_grad = dt_grad_k_per_mm * (x_mids - x_ref)
@@ -333,6 +350,10 @@ def thermal_drift_report(
     # Step 7: solve
     # -----------------------------------------------------------------------
     try:
+        # Scale the diagonal before testing conditioning to reduce unit dependence.
+        scale = np.sqrt(np.abs(np.diag(K_bc_u)))
+        if np.any(scale == 0) or np.linalg.cond(K_bc_u / np.outer(scale, scale)) > 1e12:
+            return unavailable("Ill-conditioned thermal stiffness matrix")
         u_uniform = np.linalg.solve(K_bc_u, f_bc_u)
     except np.linalg.LinAlgError as exc:
         raise ValueError(
@@ -352,29 +373,12 @@ def thermal_drift_report(
     # -----------------------------------------------------------------------
     # Step 8: read output DOF displacement
     # -----------------------------------------------------------------------
-    out_node, out_dof_idx = lo.output_dof
-    # Perpendicular translation DOF (off-axis, i.e. parasitic)
+    oi = dof_map[out_node]
     parasitic_dof_idx = 1 - out_dof_idx if out_dof_idx in (0, 1) else 0
-
-    if out_node and out_node in dof_map:
-        oi = dof_map[out_node]
-        drift_u = float(u_uniform[oi[out_dof_idx]])
-        drift_g = float(u_grad[oi[out_dof_idx]])
-        par_u = float(u_uniform[oi[parasitic_dof_idx]])
-        par_g = float(u_grad[oi[parasitic_dof_idx]])
-    else:
-        drift_u = 0.0
-        drift_g = 0.0
-        par_u = 0.0
-        par_g = 0.0
-
-    # Normalise uniform case back to per-K
-    if abs(dt_uniform_k) > 0:
-        drift_per_k = drift_u / dt_uniform_k
-        par_per_k = par_u / dt_uniform_k
-    else:
-        drift_per_k = 0.0
-        par_per_k = 0.0
+    drift_per_k = float(u_uniform[oi[out_dof_idx]]) / (dt_uniform_k or 1.0)
+    drift_g = float(u_grad[oi[out_dof_idx]])
+    par_per_k = float(u_uniform[oi[parasitic_dof_idx]]) / (dt_uniform_k or 1.0)
+    par_g = float(u_grad[oi[parasitic_dof_idx]])
 
     return ThermalReport(
         output_drift_uniform_mm_per_k=drift_per_k,

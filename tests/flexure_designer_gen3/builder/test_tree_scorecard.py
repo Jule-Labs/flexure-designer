@@ -513,7 +513,7 @@ def test_scorecard_config_defaults():
     assert "wire_edm" in cfg.robustness_regimes
     assert "fdm" in cfg.robustness_regimes
     assert cfg.robustness_samples == 30
-    assert abs(cfg.alpha_per_k - 12e-6) < 1e-9, "Default alpha_per_k should be 12e-6 (spring steel)"
+    assert cfg.alpha_per_k is None
     assert cfg.run_robustness is True
     assert cfg.run_thermal is True
     assert cfg.run_modal is True

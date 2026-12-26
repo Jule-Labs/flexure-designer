@@ -163,6 +163,7 @@ def test_tension_case_stable():
         f"Expected load_factor=None for tension case; "
         f"got {result.load_factor}. notes={result.notes}"
     )
+    assert result.status == "tension_dominated"
     assert result.notes, "notes field must be non-empty for the None case"
 
 
@@ -221,10 +222,10 @@ def test_verify_buckling_builder_comp_round_trip():
         assert verdict.safe_under_declared_load == (verdict.load_factor >= 1.0)
         assert not verdict.stable
     else:
-        # load_factor=None → has_buckling_root=False, stable=True, safe=True.
+        # A missing factor is safe only for a verified negative spectrum.
         assert not verdict.has_buckling_root
-        assert verdict.safe_under_declared_load  # tension/stable is safe
-        assert verdict.stable
+        assert verdict.safe_under_declared_load == verdict.stable
+        assert verdict.stable == (verdict.status == "tension_dominated")
 
 
 # ---------------------------------------------------------------------------
@@ -348,3 +349,66 @@ def test_snap_through_requires_arc_length_continuation():
         f"(documented inability — arc-length continuation required). "
         f"failure_reason={cr.failure_reason!r}"
     )
+
+
+def test_buckling_unavailable_without_input_or_on_solver_failure(monkeypatch):
+    from dataclasses import replace
+
+    from flexure_designer_gen3.builder.architectures import get_builder
+
+    guide = get_builder("fact_y_guide")({})
+    missing = replace(guide, anchors=tuple(a for a in guide.anchors if a.role != "input"))
+    unloaded = verify_buckling(missing)
+    assert unloaded.status == "no_load"
+    assert not unloaded.stable and not unloaded.safe_under_declared_load
+
+    def fail(*args):
+        raise RuntimeError("no convergence")
+
+    monkeypatch.setattr("scipy.linalg.eig", fail)
+    failed = verify_buckling(guide)
+    assert failed.status == "solver_failed"
+    assert not failed.stable and not failed.safe_under_declared_load
+
+
+def test_buckling_factor_uses_declared_stroke():
+    from dataclasses import replace
+
+    from flexure_designer_gen3.builder.architectures import get_builder
+
+    guide = get_builder("fact_y_guide")({})
+    first = verify_buckling(guide)
+    larger = replace(guide, anchors=tuple(
+        replace(a, max_stroke_mm=a.max_stroke_mm * 2) if a.role == "input" else a
+        for a in guide.anchors))
+    second = verify_buckling(larger)
+    assert first.reference_force_n > 1
+    assert second.reference_force_n == pytest.approx(first.reference_force_n * 2)
+    assert second.load_factor == pytest.approx(first.load_factor / 2)
+    assert first.buckling_load_n == pytest.approx(second.buckling_load_n)
+    assert first.reference_moment_n_mm == 0 and first.buckling_moment_n_mm is None
+
+
+def test_buckling_extreme_compression_and_all_fixed():
+    model = refine_nonlinear_model(_build_cc_beam(), 16)
+    loads = {"tip": (-1e10, 0.0, 0.0)}
+    result = compute_buckling_load_factor(model, loads, _CC_FIXED)
+    assert 0 < result.load_factor < 1e-6
+    fixed = [(node.name, i) for node in model.nodes for i in range(3)]
+    result = compute_buckling_load_factor(model, loads, fixed)
+    assert result.status == "not_evaluated" and result.load_factor is None
+
+
+def test_rotational_input_reports_only_moment():
+    from dataclasses import replace
+
+    from flexure_designer_gen3.builder.architectures import get_builder
+
+    guide = get_builder("fact_y_guide")({})
+    rotational = replace(guide, anchors=tuple(
+        replace(a, force_axis="theta", force_n=2) if a.role == "input" else a
+        for a in guide.anchors))
+    result = verify_buckling(rotational)
+    assert result.reference_force_n == 0 and result.buckling_load_n is None
+    assert result.reference_moment_n_mm == 2
+    assert result.buckling_moment_n_mm == pytest.approx(result.load_factor * 2)

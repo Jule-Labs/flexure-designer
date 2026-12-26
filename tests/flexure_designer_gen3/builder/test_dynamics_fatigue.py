@@ -2,7 +2,7 @@
 (``builder/dynamics_fatigue.py``).
 
 Resonance is the linear lumped-mass first mode; fatigue life is a standard-steel S-N estimate
-(Basquin log-linear + Soderberg mean-stress correction). Both are checked against a
+(Basquin log-log + Soderberg mean-stress correction). Both are checked against a
 requirements spec. Bands are loose (estimate fidelity); the contracts pinned are structural.
 
 Design + decisions: D3 in docs/experiments/2026-06-19-tool-maturation-overnight-plan.md.
@@ -43,20 +43,22 @@ def test_low_stress_is_infinite_life():
     effectively infinite fatigue life (not a finite cycle count)."""
     fat = fatigue_life_cycles(get_builder("fact_y_guide")({}), rated_stroke_mm=0.2)
     assert fat["infinite"] is True
-    assert fat["equiv_reversed_mpa"] <= 750.0 + 1e-6
+    assert fat["equiv_reversed_mpa"] <= fat["endurance_mpa"] + 1e-6
 
 
 def test_high_stress_gives_finite_decreasing_life():
     """Driving the same flexure harder (bigger stroke → higher stress) yields a FINITE life,
     and a larger stroke gives FEWER cycles (monotone S-N)."""
     g = get_builder("fact_y_guide")({})
-    f_small = fatigue_life_cycles(g, rated_stroke_mm=0.5, cycle_ratio_R=-1.0)
+    f_small = fatigue_life_cycles(g, rated_stroke_mm=1.2, cycle_ratio_R=-1.0)
     f_big = fatigue_life_cycles(g, rated_stroke_mm=1.5, cycle_ratio_R=-1.0)
-    # at least one of them is finite (driven past endurance); bigger stroke ≤ smaller-stroke life
-    lives = []
-    for f in (f_small, f_big):
-        lives.append(math.inf if f["infinite"] else (f["cycles"] if f["cycles"] is not None else math.nan))
-    assert lives[1] <= lives[0]
+    assert 1e3 < f_big["cycles"] < f_small["cycles"] < 1e6
+    for result in (f_small, f_big):
+        assert not result["infinite"]
+        # The S-N power law must pass through both screening anchors.
+        exponent = math.log(result["endurance_mpa"] / result["yield_mpa"]) / math.log(1e3)
+        stress = result["yield_mpa"] * (result["cycles"] / 1e3) ** exponent
+        assert stress == pytest.approx(result["equiv_reversed_mpa"])
 
 
 def test_intermediate_cycle_ratio_uses_general_decomposition():
@@ -101,3 +103,11 @@ def test_endpoint_round_trips():
     assert d["ok"] is True
     assert d["resonance_hz"] > 0
     assert "fidelity" in d and "S-N" in d["fidelity"]
+
+
+def test_unavailable_resonance_stays_in_checks(monkeypatch):
+    monkeypatch.setattr("flexure_designer_gen3.builder.dynamics_fatigue.resonance_hz",
+                        lambda *args, **kwargs: None)
+    report = dynamics_fatigue_report(build_bistable_toggle(), spec={"min_resonance_hz": 10})
+    check = report["checks"]["resonance"]
+    assert check["pass"] is None and check["reason"] and check["target_hz"] == 10

@@ -464,7 +464,7 @@ def test_stdio_process_answers_json_rpc():
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
-        text=True,
+        encoding="utf-8",  # MCP stdio uses UTF-8 even on Windows.
     )
     timer = threading.Timer(300, proc.kill)
     timer.start()

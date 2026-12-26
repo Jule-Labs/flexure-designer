@@ -56,7 +56,7 @@ def test_stress_and_fatigue_ceiling_follow_non_default_material():
     # Untouched spring-steel composition must be unchanged.
     steel_reducer = get_example("precision_reducer")
     assert _stress_ceiling_mpa(steel_reducer) == 1500.0
-    assert _fatigue_ceiling_mpa(steel_reducer) == 750.0
+    assert _fatigue_ceiling_mpa(steel_reducer) == 600.0
 
 
 # ---------------------------------------------------------------------------
@@ -148,5 +148,5 @@ def test_dynamics_fatigue_report_names_material_and_anchors():
 
     d_steel = dynamics_fatigue_report(get_example("precision_reducer"))
     assert d_steel["material"]["name"] == "spring_steel"
-    assert d_steel["material"]["endurance_mpa"] == 750.0
-    assert d_steel["fatigue"]["endurance_mpa"] == 750.0
+    assert d_steel["material"]["endurance_mpa"] == 600.0
+    assert d_steel["fatigue"]["endurance_mpa"] == 600.0
