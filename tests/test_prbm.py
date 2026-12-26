@@ -2,8 +2,8 @@
 
 Tests:
   1. test_prb3r_undeflected_state  — energy=0, tip at (length0, 0) when thetas=0
-  2. test_prb3r_fixed_guided_compliance — vs analytical L³/(12EI) within 10%
-  3. test_prb3r_vs_fea              — vs FEA single-blade compliance within 15%
+  2. test_prb2r_fixed_guided_compliance — vs analytical L³/(12EI) within 1 ppm
+  3. test_prb2r_vs_fea              — vs FEA single-blade compliance within 15%
   4. test_kinetostatic_parallel_blade_matches_single_beam — multi-body solver on
      parallel-blade graph vs prbm_fixed_guided_compliance/2 within 15%
 """
@@ -44,20 +44,7 @@ def test_prb3r_undeflected_state():
     )
 
     # Tip should be along +x since all segment angles are 0
-    # The actual x-distance = sum(gamma_i) * length0 (segment fractions sum to 1.01 for PRB-3R)
-    x_tip, y_tip = beam.tip_position()
-    expected_x = float(np.sum(model.segments[:, 0])) * length0
-    assert x_tip == pytest.approx(expected_x, rel=1e-10), (
-        f"Expected tip x={expected_x}, got {x_tip}"
-    )
-    assert y_tip == pytest.approx(0.0, abs=1e-12), (
-        f"Expected tip y=0, got {y_tip}"
-    )
-
-    # PRB-3R segment length fractions from the paper: 0.11+0.40+0.35+0.15 = 1.01
-    # (Sum slightly > 1 is intentional from the published coefficients)
-    seg_frac_sum = float(np.sum(model.segments[:, 0]))
-    assert seg_frac_sum == pytest.approx(1.01, rel=1e-10)
+    assert beam.tip_position() == pytest.approx((length0, 0.0), abs=1e-12)
 
     # Check PRB-3R has 4 segments
     assert len(model.segments) == 4
@@ -67,9 +54,9 @@ def test_prb3r_undeflected_state():
 # Step 1.2 — compliance vs analytical
 # ---------------------------------------------------------------------------
 
-def test_prb3r_fixed_guided_compliance():
-    """PRB-3R compliance on fixed-guided beam must match analytical C = L³/(12EI)
-    within 10% for the same geometry used in the FEA keystone test.
+def test_prb2r_fixed_guided_compliance():
+    """PRB-2R compliance on fixed-guided beam must match analytical C = L³/(12EI)
+    within 1 ppm for the same geometry used in the FEA keystone test.
     Blade: L=60mm, w=1mm, thickness=5mm, E=2000MPa (PETG).
     """
     L = 60.0       # mm
@@ -86,24 +73,24 @@ def test_prb3r_fixed_guided_compliance():
         length_mm=L,
         EI_n_mm2=EI,
         load_direction=(1.0, 0.0),
-        load_n=1.0,
+        load_n=0.001,
     )
 
-    print(f"\nPRB-3R vs analytical:")
+    print(f"\nPRB-2R vs analytical:")
     print(f"  C_prbm     = {C_prbm:.6e} mm/N")
     print(f"  C_analytic = {C_analytical:.6e} mm/N")
     error = abs(C_prbm - C_analytical) / C_analytical
     print(f"  rel error  = {error:.2%}")
 
     assert C_prbm > 0.0, f"Compliance must be positive, got {C_prbm}"
-    assert error < 0.10, f"PRB-3R error {error:.1%} exceeds 10% tolerance"
+    assert error < 1e-6, f"PRB-2R error {error:.1%} exceeds 1 ppm tolerance"
 
 
 # ---------------------------------------------------------------------------
 # Step 1.3 — keystone: PRBM vs FEA
 # ---------------------------------------------------------------------------
 
-def test_prb3r_vs_fea():
+def test_prb2r_vs_fea():
     """PRBM and FEA must agree on a single fixed-guided blade."""
     L = 60.0
     w = 1.0
@@ -148,7 +135,7 @@ def test_prb3r_vs_fea():
     # C_fea_pair is for TWO parallel blades; equivalent single blade is 2x that.
     C_fea_single = 2.0 * C_fea_pair
 
-    print(f"\nPRB-3R vs FEA (single blade):")
+    print(f"\nPRB-2R vs FEA (single blade):")
     print(f"  C_prbm       = {C_prbm:.6e} mm/N")
     print(f"  C_fea_pair   = {C_fea_pair:.6e} mm/N")
     print(f"  C_fea_single = {C_fea_single:.6e} mm/N")
