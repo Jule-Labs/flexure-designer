@@ -30,8 +30,11 @@ While it passes Studio, the default first-pass count is always one.
 
 Add `--children-only` to skip generation zero during verification. The search
 still screens all starts. The first child has trial ID 4 and Studio position 1.
-Use at least two generations. If no children are generated, the attempts list
-is empty. Compare runs with the same seed, generation budget and lock setting.
+Two generations produce one batch of children. To compare `structural` with
+`protected`, use at least three generations. The first four children (trial
+IDs 4–7) are identical under both strategies for matching seeds and locks.
+If any of them passes, both strategies report the same first-pass position.
+If no children are generated, the attempts list is empty. Compare runs with the same seed, generation budget and lock setting.
 Choose an existing output directory and a fresh filename for each simulation.
 
 ## Run and inspect
