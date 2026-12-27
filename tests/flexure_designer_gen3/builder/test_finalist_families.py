@@ -14,7 +14,7 @@ def record():
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_family_leaders_follow_verified_force_and_id_tiebreak(record, monkeypatch):
+def test_family_leaders_follow_verified_force_and_id_tiebreak(record, monkeypatch, capsys):
     # Screen order is 0, 8 (compound), 2, 6 (direct).
     forces = iter([4.0, 2.0, 3.0, 3.0])
 
@@ -23,10 +23,30 @@ def test_family_leaders_follow_verified_force_and_id_tiebreak(record, monkeypatc
 
     monkeypatch.setattr(finalists, "_verify", verify)
     result = finalists.recheck(record, "protected")
+    finalists._print_families(result["families"])
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    assert (
+        "compound: 2 finalists, 2 verified, 0 failed, 0 inconclusive, best #8 at 2.000 N" in lines
+    )
     assert result["passing_family_count"] == 2
     assert result["families"] == {
-        "compound": {"finalists": 2, "verified": 2, "best_id": 8, "best_force_n": 2.0},
-        "direct": {"finalists": 2, "verified": 2, "best_id": 2, "best_force_n": 3.0},
+        "compound": {
+            "finalists": 2,
+            "verified": 2,
+            "failed": 0,
+            "inconclusive": 0,
+            "best_id": 8,
+            "best_force_n": 2.0,
+        },
+        "direct": {
+            "finalists": 2,
+            "verified": 2,
+            "failed": 0,
+            "inconclusive": 0,
+            "best_id": 2,
+            "best_force_n": 3.0,
+        },
     }
 
 
@@ -37,6 +57,18 @@ def test_absent_family_and_no_verified_members(record, monkeypatch, ids):
     monkeypatch.setattr(finalists, "_verify", lambda *_: {"status": next(outcomes), "checks": []})
     result = finalists.recheck(record, "protected")
     assert result["passing_family_count"] == 0
-    empty = {"finalists": 0, "verified": 0, "best_id": None, "best_force_n": None}
+    empty = {
+        "finalists": 0,
+        "verified": 0,
+        "failed": 0,
+        "inconclusive": 0,
+        "best_id": None,
+        "best_force_n": None,
+    }
     assert result["families"]["compound"] == empty
-    assert result["families"]["direct"] == {**empty, "finalists": len(ids)}
+    assert result["families"]["direct"] == {
+        **empty,
+        "finalists": len(ids),
+        "failed": int(bool(ids)),
+        "inconclusive": int(bool(ids)),
+    }

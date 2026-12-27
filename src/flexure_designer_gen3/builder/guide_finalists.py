@@ -91,6 +91,8 @@ def _family_summary(results):
         families[family] = {
             "finalists": len(members),
             "verified": len(passing),
+            "failed": sum(r["verification"]["status"] == "failed" for r in members),
+            "inconclusive": sum(r["verification"]["status"] == "inconclusive" for r in members),
             "best_id": best["id"] if best else None,
             "best_force_n": _verified_force(best) if best else None,
         }
@@ -98,6 +100,17 @@ def _family_summary(results):
         "passing_family_count": sum(group["verified"] > 0 for group in families.values()),
         "families": families,
     }
+
+
+def _print_families(families):
+    for name, group in families.items():
+        line = (
+            f"{name}: {group['finalists']} finalists, {group['verified']} verified, "
+            f"{group['failed']} failed, {group['inconclusive']} inconclusive"
+        )
+        if group["best_id"] is not None:
+            line += f", best #{group['best_id']} at {group['best_force_n']:.3f} N"
+        print(line)
 
 
 def _replay(req, trial):
@@ -207,6 +220,7 @@ def main():
         record = json.loads(args.record.read_text(encoding="utf-8"))
         result = recheck(record, args.mode)
         text = json.dumps(result, indent=2, allow_nan=False)
+        _print_families(result["families"])
         with args.output.open("x", encoding="utf-8") as stream:
             stream.write(text + "\n")
     except (ValueError, OSError, ArithmeticError, RuntimeError, GEOSException) as exc:

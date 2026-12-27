@@ -28,8 +28,7 @@ trial ID (`best_id`). Equal forces favor the lower ID.
 
 A family with zero finalists was absent from the final pool. A family with
 finalists but zero passes has no verified result. Both have null best fields.
-Inspect individual checks and notes to distinguish failures from incomplete
-solves. Earlier generations and width variations do not count toward this summary.
+The terminal and JSON show separate `failed` and `inconclusive` counts. Earlier generations and width variations do not count toward this summary.
 
 For the seed 17 example below, three passing finalists represent two families.
 Trial 0 leads the compound guides and trial 2 leads the direct guides.
