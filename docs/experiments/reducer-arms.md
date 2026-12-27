@@ -31,6 +31,11 @@ At 8 mm depth, additional samples at 3.7 and 4.9 mm fell inside the ratio
 band (129.21 and 72.40). At 5.0 mm the ratio fell just below it (69.45).
 These samples bracket the transitions without establishing a usable range.
 
+When filtering JSON, require `ratio_in_band` to be true and inspect the
+scorecard. The `missed` list contains only diagnostics with negative margins.
+For example, the 3.6 mm arm has an empty list even though its 136.81 ratio
+is outside the band. A null ratio means the model could not report it.
+
 Read the negative margins alongside the ratio. At 3 mm depth with 4.2 mm
 arms the ratio is still in band, but `oop_f1_hz` misses the 150 Hz floor
 at 47.9 Hz. The terminal and each trial’s `missed` list show this separately.
