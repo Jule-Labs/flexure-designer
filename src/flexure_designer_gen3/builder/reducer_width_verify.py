@@ -33,6 +33,13 @@ def verify(width_mm: float) -> dict[str, Any]:
     status = "inconclusive"
     if card["tier"] == "full" and card["spec_id"] == SPEC and card["verdict"] in ("pass", "fail"):
         status = card["verdict"]
+        misses = [
+            d["metric"]
+            for d in card.get("diagnostics", [])
+            if d["margin_frac"] is not None and d["margin_frac"] < 0
+        ]
+        if status == "fail" and misses and all(m.endswith("_not_mesh_converged") for m in misses):
+            status = "inconclusive"
     return {
         "guide_width_mm": width_mm,
         "depth_mm": 8.0,

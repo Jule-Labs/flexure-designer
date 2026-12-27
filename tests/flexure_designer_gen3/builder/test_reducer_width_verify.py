@@ -99,3 +99,19 @@ def test_cli_retains_scorecard_on_nonpass(monkeypatch, capsys, verdict, code):
     report = json.loads(capsys.readouterr().out)
     assert report["guide_width_mm"] == 0.38
     assert report["scorecard"]["verdict"] == verdict
+
+
+@pytest.mark.parametrize("independent_miss, code", [(False, 2), (True, 1)])
+def test_mesh_ambiguity_preserves_independent_failures(monkeypatch, capsys, independent_miss, code):
+    card = _Card(verdict="fail")
+    card.payload["diagnostics"] = [
+        {"metric": "realized_not_mesh_converged", "margin_frac": -1},
+        {"metric": "realized_parasitic_not_mesh_converged", "margin_frac": -1},
+        {"metric": "stress", "margin_frac": -0.1 if independent_miss else 0.1},
+    ]
+    monkeypatch.setattr(verify_width, "bounded_evaluate", lambda *a, **k: card)
+    monkeypatch.setattr(sys, "argv", ["reducer_width_verify", "2.381"])
+    assert verify_width.main() == code
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == ("fail" if independent_miss else "inconclusive")
+    assert report["scorecard"] == card.payload
