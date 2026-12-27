@@ -18,6 +18,11 @@ Inspect `missed` for diagnostics with negative margins. A missing frequency
 is null. An empty list of misses cannot establish a pass. Inspect the verdict,
 notes and diagnostics for unavailable checks.
 
+Read the signed `ratio_in_over_out` and `ratio_in_band` separately. The fast
+model records the ratio as information, so a value outside the inclusive
+70 to 130 band can coexist with an empty `missed` list. A missing ratio gives
+null for both fields. The single-mesh estimate does not establish convergence.
+
 ## Example simulation
 
 | Plate depth | In-plane payload mode | Out-of-plane payload mode |

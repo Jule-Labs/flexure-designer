@@ -24,9 +24,13 @@ def screen(depths):
         comp = s6_reference_two_lever_guided(depth)
         card = evaluate(comp, req, tier="fast").to_dict()
         inputs = card["gate_inputs"]
+        ratio = inputs.get("G2.realized_ratio_in_over_out", {}).get("value")
+        lower, upper = req.resolved_ratio_band
         rows.append(
             {
                 "depth_mm": depth,
+                "ratio_in_over_out": ratio,
+                "ratio_in_band": lower <= ratio <= upper if ratio is not None else None,
                 "in_plane_hz": inputs.get("G5.payload_f1_hz", {}).get("value"),
                 "out_of_plane_hz": inputs.get("G5.oop_f1_hz", {}).get("value"),
                 "missed": [
@@ -62,9 +66,15 @@ def main():
         parser.error(str(exc))
     print(result["scope"])
     for row in result["trials"]:
+        ratio = row["ratio_in_over_out"]
+        label = "ratio unavailable"
+        if ratio is not None:
+            band = "inside band" if row["ratio_in_band"] else "outside band"
+            label = f"ratio {ratio:.6g} ({band})"
         print(
             f"{row['depth_mm']:g} mm",
             row["scorecard"]["verdict"],
+            label,
             "negative margins:",
             ", ".join(row["missed"]) or "none recorded",
         )
