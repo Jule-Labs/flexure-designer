@@ -88,3 +88,58 @@ def test_duplicate_ids_raise_value_error(kind):
         bad = replace(ref, anchors=anchors)
     with pytest.raises(ValueError):
         same_family(ref, bad)
+
+
+def test_swapping_second_lever_base_and_output_changes_family():
+    ref = s6_reference_two_lever_guided()
+    # Put the base anchor on the second lever's output and shift the downstream
+    # chain so its coupler now meets the lever base.
+    shifted_ids = {"coupler", "in_bA", "in_bB", "in_stage1", "in_in_cA", "in_in_cB", "in_in_stage2"}
+    swapped = replace(
+        ref,
+        modules=tuple(
+            replace(m, x_mm=m.x_mm - 4.2, y_mm=m.y_mm - 5.0) if m.instance_id in shifted_ids else m
+            for m in ref.modules
+        ),
+        anchors=tuple(
+            replace(a, x_mm=100.4, y_mm=31.0)
+            if a.id == "in_base"
+            else replace(a, x_mm=a.x_mm - 4.2, y_mm=a.y_mm - 5.0)
+            if a.id in {"in_mA", "in_mB", "in_in_readout"}
+            else a
+            for a in ref.anchors
+        ),
+    )
+    assert not same_family(ref, swapped)
+
+
+def test_cli_reports_connectivity_issues_without_splitting_valid_tolerance(
+    tmp_path, monkeypatch, capsys
+):
+    ref = s6_reference_two_lever_guided()
+    within_tolerance = replace(
+        ref,
+        modules=tuple(
+            replace(m, x_mm=m.x_mm + 0.04) if m.instance_id == "coupler" else m for m in ref.modules
+        ),
+    )
+    outside_tolerance = replace(
+        ref,
+        modules=tuple(
+            replace(m, x_mm=m.x_mm + 0.06) if m.instance_id == "coupler" else m for m in ref.modules
+        ),
+    )
+    within_path = tmp_path / "within-tolerance.json"
+    outside_path = tmp_path / "broken-connectivity.json"
+    within_path.write_text(composition_to_json(within_tolerance))
+    outside_path.write_text(composition_to_json(outside_tolerance))
+
+    monkeypatch.setattr(sys, "argv", ["reducer_families", str(within_path), str(outside_path)])
+    main()
+    result = json.loads(capsys.readouterr().out)
+
+    assert ["platform drive", str(within_path)] in result["families"]
+    assert [str(outside_path)] in result["families"]
+    assert ["intermediate drive"] in result["families"]
+    assert result["connectivity_issues"][str(within_path)] == []
+    assert result["connectivity_issues"][str(outside_path)]

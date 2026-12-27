@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from .composition import Composition, composition_from_json
-from .connectivity import build_connectivity_graph
+from .connectivity import build_connectivity_graph, check_port_connectivity
 from .design_bench.pilot_baselines import (
     s6_floating_stage_negative_example,
     s6_reference_two_lever_guided,
@@ -16,7 +16,7 @@ from .registry import MODULE_REGISTRY
 _Graph = tuple[dict[str, str], dict[str, set[str]]]
 
 
-def _graph(comp: Composition) -> _Graph:
+def _graph(comp: Composition, issues: list[str] | None = None) -> _Graph:
     """Collapse port contacts to undirected links between distinct owners."""
     labels = {m.instance_id: "module:" + m.module_id for m in comp.modules}
     labels.update({a.id: "anchor:" + a.role for a in comp.anchors})
@@ -29,14 +29,27 @@ def _graph(comp: Composition) -> _Graph:
     graph = build_connectivity_graph(comp)
     if graph.connection_warnings:
         raise ValueError("; ".join(graph.connection_warnings))
+    if issues is not None:
+        issues.extend(check_port_connectivity(comp, graph)[0])
     for module in comp.modules:
         entry = MODULE_REGISTRY[module.module_id]
         if any(f"{module.instance_id}.{port.id}" not in graph.nodes for port in entry.ports):
             raise ValueError(f"Unresolved module or port on {module.instance_id}.")
     neighbors: dict[str, set[str]] = {key: set() for key in labels}
+
+    def endpoint(owner: str, ref: str) -> str:
+        # Attach external links to a named lever port. Other ends are interchangeable.
+        if labels[owner] != "module:lever":
+            return owner
+        labels[ref] = "lever-port:" + ref.partition(".")[2]
+        neighbors.setdefault(ref, set()).add(owner)
+        neighbors[owner].add(ref)
+        return ref
+
     for left, right in graph.edges:
         a, b = left.partition(".")[0], right.partition(".")[0]
         if a != b:
+            a, b = endpoint(a, left), endpoint(b, right)
             neighbors[a].add(b)
             neighbors[b].add(a)
     return labels, neighbors
@@ -88,6 +101,7 @@ def main() -> None:
     args = parser.parse_args()
     groups: list[list[str]] = []
     representatives: list[_Graph] = []
+    connectivity_issues = {}
     try:
         cases = [
             ("platform drive", s6_reference_two_lever_guided()),
@@ -96,7 +110,9 @@ def main() -> None:
         for path in args.candidates:
             cases.append((str(path), composition_from_json(path.read_text(encoding="utf-8"))))
         for name, comp in cases:
-            graph = _graph(comp)
+            issues: list[str] = []
+            graph = _graph(comp, issues)
+            connectivity_issues[name] = issues
             for index, base in enumerate(representatives):
                 if _match(base, graph):
                     groups[index].append(name)
@@ -106,7 +122,7 @@ def main() -> None:
                 groups.append([name])
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         parser.error(str(exc))
-    print(json.dumps({"families": groups}, indent=2))
+    print(json.dumps({"families": groups, "connectivity_issues": connectivity_issues}, indent=2))
 
 
 if __name__ == "__main__":

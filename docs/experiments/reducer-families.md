@@ -24,16 +24,20 @@ compositions directly.
 
 1. Use Builder's connectivity graph with its 0.05 mm contact tolerance.
    Keep one node per module and anchor, labelled by module type or anchor role.
-2. Count each pair of touching owners once. Ignore contacts within an owner,
-   port names and repeated links between the same two owners.
+2. Preserve the port on a lever. Grounding its output and using the pivot
+   to drive a coupler changes the family. For other modules, including
+   blade ends, ignore port names. Collapse repeated links and ignore
+   contacts inside a module.
 3. Require a one-to-one match preserving labels and every link. Renaming
    instances, reordering them and changing dimensions all preserve the
    family if connectivity stays the same.
 
 For example, widening the four guide blades from 0.35 to 0.38 mm preserves
 the platform-drive family. Widening the platform without moving its readout
-can break contact and change the group. Check disconnected candidates before
-counting successful families. Grouping alone says nothing about validity,
+can break contact and change the group. The CLI keeps all candidates in the groups
+and lists Builder connectivity issues by name in `connectivity_issues`.
+For example, shifting the second coupler by 0.06 mm in x leaves it
+unreachable from the input. Exclude broken layouts from success counts. Grouping alone says nothing about validity,
 motion direction, payload performance or manufacturing yield.
 
 This comparison is intended for small reducer candidates. Exact matching
