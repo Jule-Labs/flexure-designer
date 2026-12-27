@@ -28,6 +28,8 @@ For the seed 17 run above, pin **Dimensions** generation 0, #0 and compare **Pro
 
 To repeat this interaction with Playwright and Chrome, run `python scripts/ui_smoke/evolve_pin_smoke.py guide-17/index.html`.
 
+For the separate 100:1 challenge, see the [reducer depth screen](evolve-reducer.md).
+
 ## What changes between strategies
 
 The direct guide has two blades connected to a crossbar. The compound guide has four blades and a folded return. Each family starts with nominal widths and a second design with 0.2 mm added to each unlocked blade. All strategies use the same four starts, mounts, input and output, stock, positive 1 mm drive and 1:1 target. Each subsequent generation adds four distinct children to the surviving parents.
