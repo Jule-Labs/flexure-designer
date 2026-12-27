@@ -77,6 +77,29 @@ def _control(data):
     )
 
 
+def _verified_force(row):
+    return next(c["value"] for c in row["verification"]["checks"] if c["key"] == "force")
+
+
+def _family_summary(results):
+    """Use the nominal Studio ranking, including its trial ID tie-break."""
+    families = {}
+    for family in guides.FAMILIES:
+        members = [row for row in results if row["family"] == family]
+        passing = [row for row in members if row["verified_position"] is not None]
+        best = min(passing, key=lambda row: row["verified_position"], default=None)
+        families[family] = {
+            "finalists": len(members),
+            "verified": len(passing),
+            "best_id": best["id"] if best else None,
+            "best_force_n": _verified_force(best) if best else None,
+        }
+    return {
+        "passing_family_count": sum(group["verified"] > 0 for group in families.values()),
+        "families": families,
+    }
+
+
 def _replay(req, trial):
     base = guides.build(req.selection, trial.family)
     nominal = guides.widths(base)
@@ -153,8 +176,7 @@ def recheck(record, mode):
         )
 
     def order(row):
-        checks = row["verification"]["checks"]
-        return next(c["value"] for c in checks if c["key"] == "force"), row["id"]
+        return _verified_force(row), row["id"]
 
     passing = [r for r in results if r["verification"]["status"] == "verified"]
     for position, row in enumerate(sorted(passing, key=order), 1):
@@ -164,6 +186,7 @@ def recheck(record, mode):
         "seed": data.seed,
         "locked": data.locked,
         "mode": mode,
+        **_family_summary(results),
         "generation": len(run.survivors) - 1,
         "control_selection": req.selection.model_dump(),
         "brief": req.brief.model_dump(),

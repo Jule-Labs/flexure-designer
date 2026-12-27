@@ -18,6 +18,22 @@ You can also supply the original Evolve `run.json`. Choose one strategy with
 can take several minutes. The command keeps the source file intact and refuses
 to overwrite the report.
 
+## Compare families
+
+In the JSON report, `passing_family_count` counts distinct guide layouts with
+at least one full nominal Studio pass. Under `families`, compare `compound`
+and `direct`. Each entry gives the number of `finalists`, how many were
+`verified`, and the lowest verified input force (`best_force_n`) with its
+trial ID (`best_id`). Equal forces favor the lower ID.
+
+A family with zero finalists was absent from the final pool. A family with
+finalists but zero passes has no verified result. Both have null best fields.
+Inspect individual checks and notes to distinguish failures from incomplete
+solves. Earlier generations and width variations do not count toward this summary.
+
+For the seed 17 example below, three passing finalists represent two families.
+Trial 0 leads the compound guides and trial 2 leads the direct guides.
+
 ## Reading the report
 
 The control uses a 3 mm 6061-T6 laser-cut plate, same-direction 1 mm travel and
