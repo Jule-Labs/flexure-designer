@@ -354,6 +354,9 @@ with sync_playwright() as p:
         fail_breakdown: {min_feature: 62, stress: 96}})""")
     assert "63 of 200" in mixed and "stress 96, minimum feature size 62" in mixed
     assert "more than one check" in mixed
+    stock = page.evaluate("""requirementsScope({ok: true, n_samples: 200, yield_frac: 0.9,
+        fail_breakdown: {stock: 20}})""")
+    assert "outside the plywood stock range 20" in stock
     print("[requirements] report exports with scorecard + fidelity caveat")
     rep.close()
     base_verdict = page.text_content("#rq-result .rq-verdict")

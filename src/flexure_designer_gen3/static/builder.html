@@ -7782,6 +7782,7 @@ function requirementsScope(tolerance) {
     notes.push("Batch yield: " + passed + " of " + n + " simulated samples passed.");
     const labels = {
       solve: "unsolved", ratio: "ratio", parasitic: "parasitic motion",
+      stock: "outside the plywood stock range",
       stress: "stress", min_feature: "minimum feature size", gate: "other manufacturing checks",
     };
     const failures = Object.entries(tolerance.fail_breakdown || {})
