@@ -59,6 +59,29 @@ def test_stopped_search_counts_only_generated_trials(monkeypatch):
     assert result["attempts"][0]["trial"]["reason"] == "unresolved screen"
 
 
+def test_children_only_skips_generation_zero(monkeypatch):
+    monkeypatch.setattr(guide_finalists, "_verify", lambda *_: {"status": "verified"})
+    result = guide_first_pass.benchmark(control(17, True), "protected", 2, children_only=True)
+
+    assert result["screens_completed"] == 8
+    assert result["first_verified_at"] == 1
+    assert [attempt["trial"]["id"] for attempt in result["attempts"]] == [4]
+
+
+def test_missing_output_parent_errors_before_benchmark(tmp_path, monkeypatch):
+    output = tmp_path / "missing" / "report.json"
+    monkeypatch.setattr(sys, "argv", ["benchmark", str(output), "--mode", "protected"])
+    monkeypatch.setattr(
+        guide_first_pass, "benchmark", lambda *_args, **_kwargs: pytest.fail("benchmark ran")
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        guide_first_pass.main()
+
+    assert exc.value.code == 2
+    assert not output.parent.exists()
+
+
 def test_existing_report_is_preserved(tmp_path, monkeypatch):
     output = tmp_path / "report.json"
     output.write_text("keep")

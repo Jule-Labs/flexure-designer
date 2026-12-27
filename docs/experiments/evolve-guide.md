@@ -25,8 +25,14 @@ first pass, so this report cannot identify the best design.
 
 In the example, 12 screens completed and trial 0 passed on the first Studio
 attempt. The `dimensions`, `structural` and `protected` strategies share this
-starting design. A pass there cannot distinguish the strategies. These are
-simulation results only.
+nominal compound guide with four 0.6 mm blades for every seed and lock setting.
+While it passes Studio, the default first-pass count is always one.
+
+Add `--children-only` to skip generation zero during verification. The search
+still screens all starts. The first child has trial ID 4 and Studio position 1.
+Use at least two generations. If no children are generated, the attempts list
+is empty. Compare runs with the same seed, generation budget and lock setting.
+Choose an existing output directory and a fresh filename for each simulation.
 
 ## Run and inspect
 
