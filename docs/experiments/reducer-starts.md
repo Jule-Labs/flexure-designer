@@ -36,6 +36,11 @@ Inspect the verdict and diagnostics before using measurements.
 
 Fast evaluations use a single plate mesh and cannot verify a pass.
 A completed screen can carry an `unjudgeable` verdict. Run full verification
-on finalists. Rigid lever arms can overstate out-of-plane frequencies, and
-the model assumes the interior mount is grounded. Physical behavior remains
-unverified.
+on finalists. Rigid lever arms can overstate out-of-plane frequencies.
+
+Only the platform-drive starts report a blocked tab at the interior mount
+`in_mB`. The automatic frame cannot reach it. The model assumes a separate
+attachment to the base, such as a bolted mount. The value 1 under
+`G1.cheap_geometry_failures` counts this warning even though it does
+not fail the check. Both intermediate-drive rows report 0. Physical
+behavior remains unverified.
