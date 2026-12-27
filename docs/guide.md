@@ -214,8 +214,8 @@ point mass at the output. A pass leaves out-of-plane payload modes unchecked.
 
 Batch yield counts simulated samples that pass under manufacturing variation.
 A nominal blade at the process minimum can fall below it when sampled.
-The note under the results shows the passing count and flags samples below
-the minimum feature size. **Export report** includes the same explanation.
+The note under the results shows the passing count and counts by failed check.
+One sample can fail multiple checks. Unsolved samples count against yield. **Export report** includes the same explanation.
 
 ## Compare grounded supports
 

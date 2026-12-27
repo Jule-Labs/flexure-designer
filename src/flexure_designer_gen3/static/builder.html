@@ -7780,8 +7780,16 @@ function requirementsScope(tolerance) {
     const n = tolerance.n_samples;
     const passed = Math.round(tolerance.yield_frac * n);
     notes.push("Batch yield: " + passed + " of " + n + " simulated samples passed.");
-    const thin = tolerance.fail_breakdown?.min_feature;
-    if (thin > 0) notes.push(thin + " fell below the minimum feature size.");
+    const labels = {
+      solve: "unsolved", ratio: "ratio", parasitic: "parasitic motion",
+      stress: "stress", min_feature: "minimum feature size", gate: "other manufacturing checks",
+    };
+    const failures = Object.entries(tolerance.fail_breakdown || {})
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([key, count]) => (labels[key] || key) + " " + count);
+    if (failures.length) notes.push("Failed checks: " + failures.join(", ") + ".");
+    if (failures.length > 1) notes.push("A sample can fail more than one check.");
   }
   return notes.join(" ");
 }

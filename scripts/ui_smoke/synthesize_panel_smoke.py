@@ -350,6 +350,10 @@ with sync_playwright() as p:
     rep_content = rep.content()
     assert "Scorecard" in rep_content and "Fidelity" in rep_content, "report missing scorecard/fidelity"
     assert scope in rep_content
+    mixed = page.evaluate("""requirementsScope({ok: true, n_samples: 200, yield_frac: 0.315,
+        fail_breakdown: {min_feature: 62, stress: 96}})""")
+    assert "63 of 200" in mixed and "stress 96, minimum feature size 62" in mixed
+    assert "more than one check" in mixed
     print("[requirements] report exports with scorecard + fidelity caveat")
     rep.close()
     base_verdict = page.text_content("#rq-result .rq-verdict")
