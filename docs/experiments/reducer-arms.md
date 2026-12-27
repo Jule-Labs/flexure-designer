@@ -1,0 +1,28 @@
+# Output-arm study for the S6 reducer
+
+This dimension study for [Evolve](https://github.com/Jule-Labs/flexure-designer/issues/88)
+rebuilds both lever stages with a shared output-arm length. The two input
+arms stay at 40 mm. The compound platform, couplers, plate depth and frozen
+S6 brief stay fixed across the comparison.
+
+From the repository root, choose a new JSON filename in an existing directory.
+Supply one depth from 3 to 20 mm and distinct positive arm lengths in mm.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.reducer_arms arms.json --depth-mm 8 --arm-mm 3.6 4.2 6
+```
+
+The example produced these simulated results with a 0.32 kg payload.
+
+| Output arm on both stages | Signed input/output ratio | Inside 70–130 | Out-of-plane mode |
+|---|---:|---|---:|
+| 3.6 mm | 136.81 | No | 161.9 Hz |
+| 4.2 mm (reference) | 99.45 | Yes | 161.6 Hz |
+| 6.0 mm | 47.83 | No | 159.3 Hz |
+
+The ratio comes from one plate mesh. The payload frequencies are beam estimates.
+Inspect each trial’s scorecard, including diagnostics and notes. A missing ratio
+leaves both the ratio and band comparison null. An in-band estimate alone
+cannot establish mesh convergence, acceptable stress or a verified design.
+The reference layout assumes grounding at the interior mount. Its physical
+attachment remains unresolved. No physical validation is implied.
