@@ -14,9 +14,15 @@ edited geometry. Only the depth varies. The worker has a five-minute timeout.
 
 Read `status` in the JSON file. A successful command means the report was
 written. Only a full S6 scorecard with a passing verdict gives `verified`.
-A measured failure gives `failed`. A timeout, worker error or unjudgeable
-result gives `inconclusive`. Inspect `scorecard.diagnostics`, `scorecard.notes`
-and `scorecard.gate_inputs` with the recorded requirements and spec checksum.
+The report maps a full scorecard verdict of `fail` to `failed`. Check the
+diagnostics before interpreting this as a missed design limit. For example,
+`realized_not_mesh_converged` and `realized_parasitic_not_mesh_converged`
+mean the mesh spread leaves the ratio or drift decision unresolved.
+
+A timeout, solver error or unjudgeable verdict gives `inconclusive`, even
+when another check already measured a miss. Inspect `scorecard.diagnostics`,
+`scorecard.notes` and `scorecard.gate_inputs` alongside the requirements
+and spec checksum.
 
 ## Example at 8 mm
 
@@ -24,6 +30,11 @@ For the 1 mm drive and 0.32 kg payload, the two plate meshes gave signed
 input/output ratios of 99.447 and 99.405. The corrected stress estimate was
 436.3 MPa against a 750 MPa limit. The out-of-plane payload estimate was
 161.6 Hz against a 150 Hz minimum. The full simulation passed.
+
+During geometry construction at 8 mm, the frame boundary fell back to the
+mechanism bounding box plus a margin, and the plate builder removed three
+trapped islands. These geometry warnings may be absent from the full worker’s
+terminal output and JSON. Review the resulting outline.
 
 The scorecard also warns that the generated frame cannot route a tab to
 the interior mount `in_mB`. The simulation assumes that mount is grounded.
