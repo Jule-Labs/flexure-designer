@@ -40,3 +40,27 @@ The scorecard also warns that the generated frame cannot route a tab to
 the interior mount `in_mB`. The simulation assumes that mount is grounded.
 Its physical attachment remains unresolved. This result gives no physical
 validation or fabrication approval.
+
+## Inspect the outline
+
+The verification JSON contains no drawing. From the repository root, run
+this example after choosing an unused PNG filename.
+Set the same depth as the report. The code applies the rated 1 mm drive
+stroke before constructing the wire EDM plate.
+
+```sh
+uv run python - <<'PY'
+from dataclasses import replace
+from flexure_designer_gen3.builder.design_bench.pilot_baselines import s6_reference_two_lever_guided
+from flexure_designer_gen3.design_agent.render import render_composition_png
+
+comp = s6_reference_two_lever_guided(8)
+anchors = tuple(replace(a, max_stroke_mm=1.0) if a.role == "input" else a for a in comp.anchors)
+render_composition_png(replace(comp, anchors=anchors), "s6-outline.png",
+                       process="wire_edm", view="plate", deformed=False)
+PY
+```
+
+Open `s6-outline.png` and check for fallback banners. If the plate is unavailable,
+the renderer may show the member layout instead. This preview is for inspection
+only and carries no manufacturing clearance.
