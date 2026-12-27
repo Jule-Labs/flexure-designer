@@ -205,7 +205,7 @@ def main():
         if not result["finalists"]:
             print("No finalists to verify.")
         elif result["fewest_misses"]:
-            print("No full passes. Fewest missed checks among fully scored failures:")
+            print("No full passes. Fewest missed Studio checks (see scorecard for other failures):")
             for entry in result["fewest_misses"]:
                 print(f"  #{entry['id']} missed {', '.join(entry['missed'])}")
         elif not any(row["verified_position"] for row in result["finalists"]):

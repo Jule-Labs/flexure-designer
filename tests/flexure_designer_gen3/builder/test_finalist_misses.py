@@ -1,6 +1,7 @@
 """Fewest-miss summaries use only explicit nominal verification failures."""
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -81,3 +82,26 @@ def test_fewest_misses_is_empty_without_explicit_failed_checks(record, monkeypat
 
     assert report["fewest_misses"] == []
     assert report["finalists"][0]["verified_position"] is None
+
+
+@pytest.mark.parametrize(
+    "ids, status, message",
+    [
+        ([], None, "No finalists to verify."),
+        ([6], "failed", "#6 missed stress"),
+        ([6], "inconclusive", "No comparable failures. Inspect verification notes."),
+    ],
+)
+def test_no_pass_messages(record, monkeypatch, tmp_path, capsys, ids, status, message):
+    record["runs"][0]["survivors"][-1] = ids
+    source = tmp_path / "run.json"
+    source.write_text(json.dumps(record))
+    target = tmp_path / "results.json"
+    monkeypatch.setattr(sys, "argv", ["verify", str(source), str(target), "--mode", "protected"])
+    checked = {"status": status, "checks": [{"key": "stress", "ok": False}], "notes": []}
+    monkeypatch.setattr(finalists, "_verify", lambda *_: checked)
+    finalists.main()
+    output = capsys.readouterr().out
+    assert message in output
+    if status == "failed":
+        assert "see scorecard for other failures" in output
