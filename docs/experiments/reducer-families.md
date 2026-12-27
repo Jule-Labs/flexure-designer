@@ -37,7 +37,12 @@ the platform-drive family. Widening the platform without moving its readout
 can break contact and change the group. The CLI keeps all candidates in the groups
 and lists Builder connectivity issues by name in `connectivity_issues`.
 For example, shifting the second coupler by 0.06 mm in x leaves it
-unreachable from the input. Exclude broken layouts from success counts. Grouping alone says nothing about validity,
+unreachable from the input. A detached mount also appears here even if other mounts remain connected.
+An explicit connection across a gap still contributes a graph edge, but
+the CLI records the gap against that candidate and continues the batch.
+The Python helper `same_family` raises on explicit connection warnings
+because it has no separate diagnostics output. Exclude broken layouts
+from success counts. Grouping alone says nothing about validity,
 motion direction, payload performance or manufacturing yield.
 
 This comparison is intended for small reducer candidates. Exact matching

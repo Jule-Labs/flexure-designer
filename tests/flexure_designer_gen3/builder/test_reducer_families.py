@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from flexure_designer_gen3.builder.composition import composition_to_json
+from flexure_designer_gen3.builder.composition import Connection, composition_to_json
 from flexure_designer_gen3.builder.design_bench.pilot_baselines import (
     s6_floating_stage_negative_example,
     s6_reference_two_lever_guided,
@@ -143,3 +143,57 @@ def test_cli_reports_connectivity_issues_without_splitting_valid_tolerance(
     assert ["intermediate drive"] in result["families"]
     assert result["connectivity_issues"][str(within_path)] == []
     assert result["connectivity_issues"][str(outside_path)]
+
+
+@pytest.mark.parametrize("anchor_id", ["base", "in_base", "in_mA"])
+def test_cli_reports_unattached_mount_after_anchor_moves_outside_tolerance(
+    anchor_id, tmp_path, monkeypatch, capsys
+):
+    ref = s6_reference_two_lever_guided()
+    within = replace(
+        ref,
+        anchors=tuple(
+            replace(a, x_mm=a.x_mm + 0.04) if a.id == anchor_id else a for a in ref.anchors
+        ),
+    )
+    outside = replace(
+        ref,
+        anchors=tuple(
+            replace(a, x_mm=a.x_mm + 0.06) if a.id == anchor_id else a for a in ref.anchors
+        ),
+    )
+    within_path, outside_path = tmp_path / "within.json", tmp_path / "outside.json"
+    within_path.write_text(composition_to_json(within))
+    outside_path.write_text(composition_to_json(outside))
+
+    monkeypatch.setattr(sys, "argv", ["reducer_families", str(within_path), str(outside_path)])
+    main()
+    result = json.loads(capsys.readouterr().out)
+
+    assert result["connectivity_issues"][str(within_path)] == []
+    assert any(
+        repr(anchor_id) in issue for issue in result["connectivity_issues"][str(outside_path)]
+    )
+
+
+def test_cli_keeps_explicit_gap_candidate_and_reports_its_warning(tmp_path, monkeypatch, capsys):
+    ref = s6_reference_two_lever_guided()
+    gapped = replace(
+        ref,
+        modules=tuple(
+            replace(m, x_mm=m.x_mm + 0.06) if m.instance_id == "coupler" else m for m in ref.modules
+        ),
+        connections=(Connection("in_s.output", "coupler.fixed_end"),),
+    )
+    clean = tmp_path / "clean.json"
+    clean.write_text(composition_to_json(ref))
+    path = tmp_path / "gapped.json"
+    path.write_text(composition_to_json(gapped))
+
+    monkeypatch.setattr(sys, "argv", ["reducer_families", str(clean), str(path)])
+    main()
+    result = json.loads(capsys.readouterr().out)
+
+    assert any(str(path) in family for family in result["families"])
+    assert result["connectivity_issues"][str(clean)] == []
+    assert any("not coincident" in issue for issue in result["connectivity_issues"][str(path)])

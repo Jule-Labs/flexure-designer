@@ -27,10 +27,15 @@ def _graph(comp: Composition, issues: list[str] | None = None) -> _Graph:
     if any(m.module_id not in MODULE_REGISTRY for m in comp.modules):
         raise ValueError("Unknown module type.")
     graph = build_connectivity_graph(comp)
-    if graph.connection_warnings:
+    if issues is None and graph.connection_warnings:
         raise ValueError("; ".join(graph.connection_warnings))
     if issues is not None:
-        issues.extend(check_port_connectivity(comp, graph)[0])
+        problems, warnings = check_port_connectivity(comp, graph)
+        issues.extend(problems)
+        issues.extend(warnings)
+        for anchor in comp.anchors:
+            if anchor.role == "mount" and not any("." in ref for ref in graph.neighbors(anchor.id)):
+                issues.append(f"Mount {anchor.id!r} has no connection to a module port.")
     for module in comp.modules:
         entry = MODULE_REGISTRY[module.module_id]
         if any(f"{module.instance_id}.{port.id}" not in graph.nodes for port in entry.ports):
