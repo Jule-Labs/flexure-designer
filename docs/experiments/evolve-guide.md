@@ -2,6 +2,32 @@
 
 Does preserving a second family change which guide wins? This first [Evolve experiment](https://github.com/Jule-Labs/flexure-designer/issues/88) starts from the bundled 3 mm 6061-T6 laser guide. It uses the two existing guide recipes and runs locally.
 
+## Measure the first verified pass
+
+Run one strategy with a new JSON output path. Each full Studio check can take
+several minutes. In the worst case every generated design needs a check.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_first_pass first-17.json \
+  --mode protected --seed 17 --generations 3 --lock-ba
+```
+
+The seeded search finishes before verification starts. `screen_budget` allows
+four trials per generation. `screens_completed` can be smaller if no parents
+survive. Studio then checks the exact blade widths in creation order, including
+discarded trials and those with failed or inconclusive screens. Each entry in
+`attempts` pairs the original trial with its independent Studio result.
+
+`first_verified_at` counts Studio attempts from one, including any earlier
+inconclusive solves. A null value means no observed pass. Check the notes for
+unresolved evidence before drawing conclusions. Verification stops at the
+first pass, so this report cannot identify the best design.
+
+In the example, 12 screens completed and trial 0 passed on the first Studio
+attempt. The `dimensions`, `structural` and `protected` strategies share this
+starting design. A pass there cannot distinguish the strategies. These are
+simulation results only.
+
 ## Run and inspect
 
 From the repository root, choose a new output directory per run.
