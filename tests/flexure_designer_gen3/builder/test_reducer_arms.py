@@ -1,3 +1,5 @@
+import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -77,3 +79,23 @@ def test_invalid_inputs_are_rejected_before_solving(monkeypatch, depth, arms):
     with pytest.raises((ValueError, TypeError)):
         reducer_arms.study(depth, arms)
     assert calls == []
+
+
+def test_terminal_shows_payload_miss_even_inside_ratio_band(tmp_path, monkeypatch, capsys):
+    card = {
+        "verdict": "unjudgeable",
+        "gate_inputs": {"G2.realized_ratio_in_over_out": {"value": 99.45}},
+        "diagnostics": [
+            {"metric": "oop_f1_hz", "margin_frac": -0.68},
+            {"metric": "info", "margin_frac": 0.0},
+        ],
+    }
+    monkeypatch.setattr(
+        reducer_arms, "bounded_evaluate", lambda *a, **k: SimpleNamespace(to_dict=lambda: card)
+    )
+    output = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", ["arms", str(output), "--depth-mm", "3", "--arm-mm", "4.2"])
+    reducer_arms.main()
+    assert json.loads(output.read_text())["trials"][0]["missed"] == ["oop_f1_hz"]
+    text = capsys.readouterr().out
+    assert "inside band" in text and "negative margins: oop_f1_hz" in text

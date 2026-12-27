@@ -37,6 +37,11 @@ def study(depth_mm, arms_mm):
                 "ratio_in_band": lower <= ratio <= upper if ratio is not None else None,
                 "in_plane_hz": inputs.get("G5.payload_f1_hz", {}).get("value"),
                 "out_of_plane_hz": inputs.get("G5.oop_f1_hz", {}).get("value"),
+                "missed": [
+                    d["metric"]
+                    for d in card["diagnostics"]
+                    if d["margin_frac"] is not None and d["margin_frac"] < 0
+                ],
                 "scorecard": card,
             }
         )
@@ -72,7 +77,13 @@ def main():
         if ratio is not None:
             band = "inside band" if row["ratio_in_band"] else "outside band"
             label = f"ratio {ratio:.6g} ({band})"
-        print(f"{row['output_arm_mm']:g} mm", label, row["scorecard"]["verdict"])
+        print(
+            f"{row['output_arm_mm']:g} mm",
+            label,
+            row["scorecard"]["verdict"],
+            "negative margins:",
+            ", ".join(row["missed"]) or "none recorded",
+        )
 
 
 if __name__ == "__main__":
