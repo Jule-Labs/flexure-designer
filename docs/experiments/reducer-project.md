@@ -26,3 +26,16 @@ This opens the fixed reference at the requested depth. It does not import
 a search result or any previous verification. Freeform checks do not reproduce
 the full S6 payload model, mesh convergence gates or platform requirements.
 Recheck edited geometry independently before relying on its performance.
+
+### Reading the Requirements check
+
+Freeform estimates in-plane resonance with a free input and a point mass at
+the output. S6 holds the drive fixed and also checks out-of-plane motion.
+At 3 mm, Freeform shows 525 Hz, yet the S6 out-of-plane mode is only
+47.9 Hz, below the 150 Hz floor. At 8 mm the corresponding estimates are
+846 Hz and 161.6 Hz.
+
+Batch yield tests manufacturing variation. The 0.35 mm guide blades sit
+at the wire EDM process minimum. At both depths, 190 of 200 simulated
+samples had a feature below that minimum. This explains the 5% yield
+even though the nominal 8 mm geometry passes the S6 simulation.
