@@ -206,6 +206,17 @@ A plywood design is never **verified**. The status stays **unchecked**, also whe
 
 For another plywood, choose **Define…** and enter the ply count that the values belong to and the ply count of your sheet. Poisson's ratio is refused for plywood.
 
+## Read the Freeform Requirements check
+
+Choose **Requirements → Check** to compare the design with your targets.
+The resonance estimate covers in-plane motion with a free input and a
+point mass at the output. A pass leaves out-of-plane payload modes unchecked.
+
+Batch yield counts simulated samples that pass under manufacturing variation.
+A nominal blade at the process minimum can fall below it when sampled.
+The note under the results shows the passing count and flags samples below
+the minimum feature size. **Export report** includes the same explanation.
+
 ## Compare grounded supports
 
 Use the [grounded joint study](grounded-joints.md) in Python to compare pins, clamps and axis-aligned sliders on a Freeform frame. It reports motion and support reactions under a signed input force.
