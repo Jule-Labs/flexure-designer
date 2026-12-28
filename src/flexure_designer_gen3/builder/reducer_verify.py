@@ -8,8 +8,7 @@ from pathlib import Path
 from ..design_agent.bounded import bounded_evaluate
 from .design_bench.pilot_baselines import S6_REFERENCE_NAME, s6_reference_two_lever_guided
 from .design_bench.pilot_specs import load_pilot_spec, spec_sha256
-
-SPEC = "S6_reducer_100x_edm"
+from .reducer_status import SPEC, simulation_status
 
 
 def verify(depth_mm):
@@ -19,15 +18,13 @@ def verify(depth_mm):
         raise ValueError(f"Choose a plate depth from {low:g} to {high:g} mm.")
     comp = s6_reference_two_lever_guided(depth_mm)
     card = bounded_evaluate(comp, req, tier="full", timeout_s=300).to_dict()
-    status = "inconclusive"
-    if card["tier"] == "full" and card["spec_id"] == SPEC:
-        status = {"pass": "verified", "fail": "failed"}.get(card["verdict"], status)
+    status = simulation_status(card)
     return {
         "reference": S6_REFERENCE_NAME,
         "depth_mm": depth_mm,
         "requirements": req.to_dict(),
         "spec_sha256": spec_sha256(SPEC),
-        "status": status,
+        "status": {"pass": "verified", "fail": "failed"}.get(status, status),
         "scorecard": card,
         "scope": "S6 reference simulation only. No physical validation or fabrication approval.",
     }

@@ -79,6 +79,37 @@ def test_unrelated_pass_is_inconclusive(monkeypatch, tier, spec):
     assert reducer_verify.verify(8)["status"] == "inconclusive"
 
 
+@pytest.mark.parametrize(
+    "mesh_metrics",
+    [
+        ["realized_not_mesh_converged"],
+        ["realized_parasitic_not_mesh_converged"],
+        ["realized_not_mesh_converged", "realized_parasitic_not_mesh_converged"],
+    ],
+)
+@pytest.mark.parametrize("independent_failure", [False, True])
+def test_full_fail_with_mesh_diagnostics_maps_status_and_preserves_scorecard(
+    monkeypatch, mesh_metrics, independent_failure
+):
+    diagnostics = [{"metric": metric, "margin_frac": -1.0} for metric in mesh_metrics]
+    diagnostics.append({"metric": "stress", "margin_frac": -0.1 if independent_failure else 0.2})
+    card = {
+        "tier": "full",
+        "spec_id": reducer_verify.SPEC,
+        "verdict": "fail",
+        "diagnostics": diagnostics,
+    }
+    monkeypatch.setattr(
+        reducer_verify, "bounded_evaluate", lambda *a, **k: SimpleNamespace(to_dict=lambda: card)
+    )
+
+    result = reducer_verify.verify(8)
+
+    assert result["status"] == ("failed" if independent_failure else "inconclusive")
+    assert result["scorecard"]["verdict"] == "fail"
+    assert result["scorecard"]["diagnostics"] == diagnostics
+
+
 def test_output_guard_before_solving(tmp_path, monkeypatch):
     output = tmp_path / "report.json"
     output.write_text("keep")

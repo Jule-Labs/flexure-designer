@@ -9,8 +9,8 @@ from typing import Any
 from ..design_agent.bounded import bounded_evaluate
 from .design_bench.pilot_baselines import s6_reference_two_lever_guided
 from .design_bench.pilot_specs import load_pilot_spec, spec_sha256
+from .reducer_status import SPEC, simulation_status
 
-SPEC = "S6_reducer_100x_edm"
 GUIDES = {"in_bA", "in_bB", "in_in_cA", "in_in_cB"}
 
 
@@ -30,21 +30,11 @@ def verify(width_mm: float) -> dict[str, Any]:
     )
     comp = replace(base, modules=modules)
     card = bounded_evaluate(comp, req, tier="full", timeout_s=300).to_dict()
-    status = "inconclusive"
-    if card["tier"] == "full" and card["spec_id"] == SPEC and card["verdict"] in ("pass", "fail"):
-        status = card["verdict"]
-        misses = [
-            d["metric"]
-            for d in card.get("diagnostics", [])
-            if d["margin_frac"] is not None and d["margin_frac"] < 0
-        ]
-        if status == "fail" and misses and all(m.endswith("_not_mesh_converged") for m in misses):
-            status = "inconclusive"
     return {
         "guide_width_mm": width_mm,
         "depth_mm": 8.0,
         "spec_sha256": spec_sha256(SPEC),
-        "status": status,
+        "status": simulation_status(card),
         "scorecard": card,
         "scope": "Nominal simulation only. Manufacturing yield and physical behavior unverified.",
     }
