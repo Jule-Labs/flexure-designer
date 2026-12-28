@@ -83,6 +83,31 @@ def test_example_command(monkeypatch, capsys):
     assert report["achieved"]["output_mm"] == pytest.approx(0.03515625)
 
 
+def test_free_stroke_example_command(monkeypatch, capsys):
+    import sys
+
+    from flexure_designer_gen3.builder.paired_force_limit import main
+
+    path = Path(__file__).resolve().parents[3] / "examples/paired-actuator.json"
+    args = [
+        "paired_force_limit",
+        str(path),
+        "--free-stroke-mm",
+        "0.1",
+        "--actuator-stiffness-n-mm",
+        "2",
+        "--max-force-n",
+        "0.05",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["required_force_n"] == pytest.approx(0.083117, abs=1e-6)
+    assert report["achieved"]["free_stroke_mm"] == pytest.approx(0.06015625)
+    assert report["achieved"]["relative_stroke_mm"] == pytest.approx(0.03515625)
+    assert report["achieved"]["output_mm"] == pytest.approx(0.017578125)
+
+
 @pytest.mark.parametrize("sign", [1, -1])
 def test_free_stroke_is_reduced_proportionally_at_force_limit(pair, sign):
     result = limited_response(
