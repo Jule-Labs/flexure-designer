@@ -445,7 +445,7 @@
     z-index: 60;
   }
   .menu[hidden] { display: none; }
-  #export-menu { overflow-y: auto; }
+  #export-menu { max-height: 80vh; overflow-y: auto; }
   .menu .menu-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary); font-weight: 600; padding: 4px var(--space-2) 6px; }
   .menu-item {
     display: block; width: 100%; text-align: left;
@@ -2119,7 +2119,6 @@
   .gen-back-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
 
   /* hint line under technique selector */
-  #export-menu { max-height: 80vh; overflow-y: auto; }
   #laser-hint { display: none; }
   #export-menu:has(option[value="slot_plate_laser"]:checked) #laser-hint { display: block; }
   #export-menu:has(option[value="slot_plate_laser"]:checked) :is(#fab-hint, #fab-note) { display: none; }

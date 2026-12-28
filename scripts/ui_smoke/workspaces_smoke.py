@@ -59,7 +59,10 @@ def main():
         builder.go_forward()
         expect(project_name).to_have_value("Workspace switch smoke")
 
-        sizes = ((1440, 900), (1280, 720), (1111, 720), (1024, 768), (390, 844), (320, 740))
+        sizes = (
+            (1500, 900), (1440, 900), (1280, 720), (1111, 720),
+            (1024, 768), (390, 844), (320, 740),
+        )
         for width, height in sizes:
             builder.set_viewport_size({"width": width, "height": height})
             for route, number in zip(WORKSPACES, (1, 2, 0), strict=True):
@@ -76,6 +79,9 @@ def main():
                     expect(link).to_be_in_viewport(ratio=1)
                 if number == 0:
                     expect(builder.locator(".theme-seg")).to_be_in_viewport(ratio=1)
+                    if width == 1500:
+                        tools = builder.locator(".freeform-project-tools")
+                        expect(tools).to_have_js_property("offsetHeight", 44)
                     builder.locator("#export-menu-btn").click()
                     expect(builder.locator("#export-menu")).to_be_in_viewport(ratio=1)
                     builder.keyboard.press("Escape")

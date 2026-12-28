@@ -152,7 +152,7 @@
   flex-wrap: wrap;
   padding-block: 5px;
 }
-@media (min-width: 1111px) and (max-width: 1450px) {
+@media (min-width: 1111px) and (max-width: 1535px) {
   .freeform-workspace .freeform-project-tools { gap: 4px; padding-inline: 18px; }
   .freeform-workspace .docname-input { flex: 1 1 110px; max-width: 220px; }
   .freeform-workspace .tbr-btn { padding-inline: 7px; }
