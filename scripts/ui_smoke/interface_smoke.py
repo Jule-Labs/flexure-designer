@@ -18,7 +18,7 @@ def main():
         page = context.new_page()
         page.goto(base + "/studio?example=folded10")
         page.locator("#absolute-details summary").click()
-        page.locator("[name=max_rotation_deg]").fill("1")
+        page.locator("#constraints [name=max_rotation_deg]").fill("1")
         page.locator("#point-interfaces").click()
         sketch = workspace_view(page, 1)
         expect(sketch.locator("#interface-editor-ratio")).to_have_value("10")
@@ -30,7 +30,7 @@ def main():
             "Output rotation", timeout=20000
         )
         page.go_back()
-        expect(page.locator("[name=max_rotation_deg]")).to_have_value("1")
+        expect(page.locator("#constraints [name=max_rotation_deg]")).to_have_value("1")
         page.goto(base + "/builder#interfaces")
         editor = page.locator("#interface-editor-dialog")
         expect(editor).to_be_visible()

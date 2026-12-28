@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Freeform builder · Flexure Designer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%232659dd' rx='5'/%3E%3Cpath d='M4 5H20V19H4ZM4 8H10L14 16H20' fill='none' stroke='white'/%3E%3C/svg%3E">
 <style>
 /* ============================================================
    DESIGN TOKENS — light theme (default)
@@ -444,6 +445,7 @@
     z-index: 60;
   }
   .menu[hidden] { display: none; }
+  #export-menu { overflow-y: auto; }
   .menu .menu-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary); font-weight: 600; padding: 4px var(--space-2) 6px; }
   .menu-item {
     display: block; width: 100%; text-align: left;
@@ -10850,6 +10852,18 @@ function closeExportMenu() {
   if (menu) menu.hidden = true;
   if (btn) btn.setAttribute("aria-expanded", "false");
 }
+// Export can wrap onto the left of the next row. Keep its menu in the canvas window.
+function fitExportMenu() {
+  const menu = document.getElementById("export-menu");
+  if (!menu || menu.hidden) return;
+  menu.style.transform = "";
+  menu.style.maxHeight = "";
+  const box = menu.getBoundingClientRect();
+  const dx = Math.max(10 - box.left, Math.min(0, innerWidth - 10 - box.right));
+  menu.style.transform = `translateX(${dx}px)`;
+  menu.style.maxHeight = Math.max(0, innerHeight - box.top - 10) + "px";
+}
+window.addEventListener("resize", fitExportMenu);
 function toggleExportMenu(evt) {
   if (evt) evt.stopPropagation();
   const menu = document.getElementById("export-menu");
@@ -10857,6 +10871,7 @@ function toggleExportMenu(evt) {
   if (!menu) return;
   const willOpen = menu.hidden;
   menu.hidden = !willOpen;
+  if (willOpen) fitExportMenu();
   if (btn) btn.setAttribute("aria-expanded", String(willOpen));
 }
 // Dismiss the export menu on outside click or Escape.
