@@ -73,8 +73,7 @@ def test_guided_end(vertical):
 )
 @pytest.mark.parametrize("force", [-0.1, 0.1])
 def test_pin_slot_tip_is_transverse_cantilever(vertical, slot, axis, force):
-    # The slot runs perpendicular to the beam, so it releases transverse translation and rotation
-    # while retaining the axial reaction at the tip.
+    # With a transverse load and slot, the normal reaction is zero.
     r = joint_response(beam(vertical), supports={"base": "clamp", "end": slot}, force_n=force)
     tip, base = r["supports"]["end"], r["supports"]["base"]
     signed_rotation = (-1 if vertical else 1) * force * 30**2 / (2 * EI)
@@ -122,6 +121,47 @@ def test_parallel_slots_leave_rigid_translation_unconstrained():
         joint_response(
             beam(center=True), supports={"base": "pin_slot_y", "end": "pin_slot_y"}, force_n=0.1
         )
+
+
+def test_perpendicular_slots_still_leave_rigid_rotation_unconstrained():
+    with pytest.raises(ValueError, match="rigid-body"):
+        joint_response(
+            beam(center=True), supports={"base": "pin_slot_x", "end": "pin_slot_y"}, force_n=0.1
+        )
+
+
+def test_angled_pin_slot_has_rotated_axial_and_bending_compliance():
+    length = 30
+    angle = 45
+    c = 2**-0.5
+    params = {
+        "length_mm": length,
+        "n_seg": 5,
+        "thickness_mm": 0.5,
+        "out_of_plane_thickness_mm": 3,
+        "material": "spring_steel",
+    }
+    comp = Composition(
+        envelope=EnvelopeRect(width_mm=100, height_mm=100),
+        modules=(ModuleInstance("angled", "fixed_guided_blade", 0, 0, angle, params),),
+        anchors=(
+            Anchor("base", "mount", 0, 0),
+            Anchor("end", "mount", length * c, length * c),
+            Anchor("drive", "input", length * c, length * c, force_axis="y"),
+            Anchor("read", "output", length * c, length * c, motion_axis="y"),
+        ),
+    )
+
+    result = joint_response(comp, supports={"base": "clamp", "end": "pin_slot_y"}, force_n=0.1)
+
+    ea = 200_000 * 3 * 0.5
+    axial = length / ea
+    bending = length**3 / (3 * EI)
+    # The tip's global X motion is constrained, so the support supplies the balancing
+    # normal force. The Y compliance includes axial and bending contributions.
+    expected_fx = 0.1 * (bending - axial) / (bending + axial)
+    assert result["supports"]["end"]["fx_n"] == pytest.approx(expected_fx)
+    assert result["output_mm"] == pytest.approx(0.1 * 2 * axial * bending / (axial + bending))
 
 
 @pytest.mark.parametrize("force", [True, float("nan"), float("inf")])

@@ -55,9 +55,11 @@ The slider holds the tip level with a −1.5 N·mm moment and travels 0.036 mm.
 Releasing the moment changes the tip displacement from FL³/(12EI) to FL³/(3EI).
 
 The slot constrains motion across the rail in either direction. It has no
-friction, clearance or end stops. Two parallel slots alone leave the frame
-free to translate along them. For a simply supported horizontal beam,
-use a pin at one end and `pin_slot_x` at the other.
+friction, clearance or end stops. Each slot constrains one translation. Two slots
+alone cannot restrain all three rigid-body motions of a planar frame.
+Parallel slots allow translation along them. Perpendicular slots allow
+rotation about the intersection of their reaction lines. For a simply
+supported horizontal beam, use a pin at one end and `pin_slot_x` at the other.
 
 ## Checks and limits
 
