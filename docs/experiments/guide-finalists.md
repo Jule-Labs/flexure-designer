@@ -39,6 +39,20 @@ Stress is a corrected beam estimate. The force check uses the more demanding of
 the beam prediction and its plate stiffness correction. Neither number is a
 physical measurement. The control has no payload requirement.
 
+When no finalist passes Studio, look at `fewest_misses`. The command lists
+each tied trial ID and its missed check keys in screening order. For example,
+a trial missing only stress and another missing only drift tie, regardless of
+the size of either miss. Inspect each trial’s `verification.checks` for values,
+limits and units before deciding what to change.
+
+The count covers only nominal `verification.checks` rows. Additional scorecard
+diagnostics, such as a failure to establish mesh convergence, can break a tie
+in engineering terms without changing this count. Inspect the scorecard and notes.
+The comparison excludes inconclusive results,
+failures with unresolved checks and failures without a named missed check.
+An empty list can mean a design passed or no comparable failures were available.
+Check the individual verdicts and notes. No failed trial receives a rank.
+
 Compare `screen_position` with `verified_position`. Only full passes receive
 a verified position, ordered by increasing input force with ID breaking ties.
 Failed and inconclusive rows remain in screen order with a null verified
