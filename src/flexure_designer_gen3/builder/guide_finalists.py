@@ -117,8 +117,23 @@ def _verify(selection, comp):
     }
 
 
-def recheck(record, mode):
+def _width_case(req, comp, offset):
+    widths = {key: value + offset for key, value in guides.widths(comp).items()}
+    if any(w < req.min_web for w in widths.values()):
+        checked = {
+            "status": "failed",
+            "checks": [],
+            "notes": [f"Blade width below the {req.min_web:g} mm process minimum."],
+        }
+    else:
+        checked = _verify(req.selection, guides.resized(comp, widths))
+    return {"offset_mm": offset, "widths": widths, "verification": checked}
+
+
+def recheck(record, mode, *, variation_mm=0.0):
     """Replay the final pool first, then rank full passes by force, breaking ties by ID."""
+    if not math.isfinite(variation_mm) or variation_mm < 0:
+        raise ValueError("Choose a finite, nonnegative width variation in mm.")
     data = _Experiment.model_validate(record)
     req = _control(data)
     runs = [r for r in data.runs if r.mode == mode]
@@ -151,6 +166,10 @@ def recheck(record, mode):
                 "verified_position": None,
             }
         )
+        if variation_mm:
+            results[-1]["width_cases"] = [
+                _width_case(req, comp, offset) for offset in (-variation_mm, variation_mm)
+            ]
 
     def order(row):
         checks = row["verification"]["checks"]
@@ -186,17 +205,32 @@ def recheck(record, mode):
     }
 
 
+def _case_summary(case):
+    checked = case["verification"]
+    summary = f"{case['offset_mm']:+g} mm: {checked['status']}"
+    missed = [c["key"] for c in checked["checks"] if c.get("ok") is False]
+    if missed:
+        return summary + " — missed " + ", ".join(missed)
+    if checked["status"] != "verified" and checked["notes"]:
+        return summary + " — " + checked["notes"][0]
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("record", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--mode", choices=MODES, required=True)
+    parser.add_argument(
+        "--variation-mm", type=float, default=0.0,
+        help="Recheck every blade together at minus and plus this finished-width change.",
+    )
     args = parser.parse_args()
     try:
         if args.output.exists():
             raise ValueError("Choose a new report path.")
         record = json.loads(args.record.read_text(encoding="utf-8"))
-        result = recheck(record, args.mode)
+        result = recheck(record, args.mode, variation_mm=args.variation_mm)
         text = json.dumps(result, indent=2, allow_nan=False)
         with args.output.open("x", encoding="utf-8") as stream:
             stream.write(text + "\n")
@@ -210,6 +244,8 @@ def main():
         print("Inconclusive trials", ranking["inconclusive_ids"])
     for row in result["finalists"]:
         print(row["id"], row["verification"]["status"], row["verified_position"])
+        for case in row.get("width_cases", []):
+            print("  " + _case_summary(case))
 
 
 if __name__ == "__main__":
