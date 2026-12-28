@@ -2,6 +2,41 @@
 
 Does preserving a second family change which guide wins? This first [Evolve experiment](https://github.com/Jule-Labs/flexure-designer/issues/88) starts from the bundled 3 mm 6061-T6 laser guide. It uses the two existing guide recipes and runs locally.
 
+## Measure the first verified pass
+
+Run one strategy with a new JSON output path. Each full Studio check can take
+several minutes. In the worst case every generated design needs a check.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_first_pass first-17.json \
+  --mode protected --seed 17 --generations 3 --lock-ba
+```
+
+The seeded search finishes before verification starts. `screen_budget` allows
+four trials per generation. `screens_completed` can be smaller if no parents
+survive. Studio then checks the exact blade widths in creation order, including
+discarded trials and those with failed or inconclusive screens. Each entry in
+`attempts` pairs the original trial with its independent Studio result.
+
+`first_verified_at` counts Studio attempts from one, including any earlier
+inconclusive solves. A null value means no observed pass. Check the notes for
+unresolved evidence before drawing conclusions. Verification stops at the
+first pass, so this report cannot identify the best design.
+
+In the example, 12 screens completed and trial 0 passed on the first Studio
+attempt. The `dimensions`, `structural` and `protected` strategies share this
+nominal compound guide with four 0.6 mm blades for every seed and lock setting.
+While it passes Studio, the default first-pass count is always one.
+
+Add `--children-only` to skip generation zero during verification. The search
+still screens all starts. The first child has trial ID 4 and Studio position 1.
+Two generations produce one batch of children. To compare `structural` with
+`protected`, use at least three generations. The first four children (trial
+IDs 4–7) are identical under both strategies for matching seeds and locks.
+If any of them passes, both strategies report the same first-pass position.
+If no children are generated, the attempts list is empty. Compare runs with the same seed, generation budget and lock setting.
+Choose an existing output directory and a fresh filename for each simulation.
+
 ## Run and inspect
 
 From the repository root, choose a new output directory per run.
