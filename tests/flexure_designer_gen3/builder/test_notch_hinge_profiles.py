@@ -1,5 +1,4 @@
-"""notch_hinge ``profile`` parameter (issue #23): the rectangular default is unchanged; ``circular`` uses
-the shared stepped variable-section beam."""
+"""Rectangular and stepped curved profiles for the notch hinge (issue #23)."""
 
 import dataclasses
 
@@ -45,8 +44,8 @@ def test_default_profile_is_the_unchanged_rectangular_neck():
 
 def test_unknown_profile_is_rejected():
     with pytest.raises(ValueError, match="profile"):
-        nh._analysis(dict(BASE, profile="elliptical"))
-    audit = nh._audit(dict(BASE, profile="elliptical"))
+        nh._analysis(dict(BASE, profile="unknown"))
+    audit = nh._audit(dict(BASE, profile="unknown"))
     assert audit["ok"] is False and "profile" in audit["error"]
 
 
@@ -105,8 +104,10 @@ def test_circular_outline_is_the_true_cut():
     assert poly.area == pytest.approx(8.4 * 8.0 - 3.14159265 * 16.0, rel=2e-3)
 
 
-def test_circular_profile_in_a_composition_audits():
-    """Smoke: the flexure-pivot example with a circular notch (r/t = 10) still audits valid; lugs, ports
+@pytest.mark.parametrize("profile", [{"profile": "circular"},
+                                     {"profile": "elliptical", "ellipse_depth_mm": 2.5}])
+def test_curved_profile_in_a_composition_audits(profile):
+    """Smoke: the flexure-pivot example with a curved notch still audits valid; lugs, ports
     and mount pads are those of the rectangular profile."""
     from flexure_designer_gen3.builder.audit import audit_composition
     from flexure_designer_gen3.builder.examples import _flexure_pivot
@@ -114,8 +115,20 @@ def test_circular_profile_in_a_composition_audits():
     comp = _flexure_pivot(notch=10.0)
     m = comp.modules[0]
     params = {k: v for k, v in m.parameters.items() if k != "n_seg"}
-    params["profile"] = "circular"
+    params.update(profile)
     comp = dataclasses.replace(comp, modules=(dataclasses.replace(m, parameters=params),))
     r = audit_composition(comp)
     assert r.coupled_converged is True
     assert r.badge == "audit-valid", list(r.composition_issues)
+
+
+def test_elliptical_audit_reports_ratios_without_claiming_validation():
+    params = dict(BASE, profile="elliptical", ellipse_depth_mm=2.0, rest_angle_deg=30.0)
+    audit = nh._audit(params)
+    assert audit["converged"], audit
+    assert audit["profile"] == "elliptical"
+    assert audit["axial_to_radial_ratio"] == pytest.approx(2)
+    assert audit["depth_to_thickness"] == pytest.approx(5)
+    assert audit["profile_in_validated_range"] is None
+    assert "stress concentration" in audit["profile_note"]
+    assert audit["actual_output_stroke_mm"] == pytest.approx(0.03, rel=1e-3)

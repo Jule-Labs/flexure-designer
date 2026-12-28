@@ -46,13 +46,23 @@ def _compliance(frame: LoweredModel) -> list[list[float]]:
 
 
 def stop_sweep(
-    comp: Composition, *, forces_n: Iterable[float], gap_mm: float, direction: int = 1
+    comp: Composition,
+    *,
+    forces_n: Iterable[float],
+    gap_mm: float,
+    direction: int = 1,
+    stop_stiffness_n_mm: float | None = None,
 ) -> dict:
-    """Apply signed input forces in order. The stop bounds direction * output <= gap.
+    """Apply signed input forces in order against a rigid or linear spring stop.
 
     Reaction is the signed force exerted on the mechanism along the output
     axis. Each point is static and reversible. There is no adhesion or friction.
     """
+    stiffness = stop_stiffness_n_mm
+    if stiffness is not None and (
+        type(stiffness) not in (int, float) or not math.isfinite(stiffness) or stiffness <= 0
+    ):
+        raise ValueError("Stop stiffness must be finite and positive in N/mm.")
     if type(direction) is not int or direction not in (-1, 1):
         raise ValueError("Stop direction must be +1 or -1.")
     if isinstance(gap_mm, bool) or not math.isfinite(gap_mm) or gap_mm < 0:
@@ -67,6 +77,7 @@ def stop_sweep(
             raise ValueError("Input forces must be finite numbers.")
         free = transfer * force
         approach = direction * free
+        compression = 0.0
         # At first touch the stop carries no load. Use only a relative
         # tolerance so small positive gaps do not disappear at zero load.
         # The assembled frame solve accumulates roundoff (about 7e-10
@@ -75,13 +86,23 @@ def stop_sweep(
             state, reaction, output = "touching", 0.0, direction * gap_mm
         elif approach > gap_mm:
             state = "loaded"
-            output = direction * gap_mm
-            reaction = (output - free) / local
+            # Excess free travel is shared by the frame and stop. Solve for
+            # compression first for soft stops to avoid overflowing 1/k.
+            excess = approach - gap_mm
+            if stiffness is None:
+                reaction = -direction * excess / local
+            elif stiffness * local <= 1:
+                compression = excess / (1 + stiffness * local)
+                reaction = -direction * stiffness * compression
+            else:
+                reaction = -direction * excess / (local + 1 / stiffness)
+                compression = abs(reaction) / stiffness
+            output = direction * (gap_mm + compression)
         else:
             state, reaction, output = "open", 0.0, free
         travel = drive * force + feedback * reaction
-        remaining = gap_mm - direction * output
-        if not all(map(math.isfinite, (free, reaction, travel, remaining))):
+        remaining = gap_mm - approach if state == "open" else 0.0
+        if not all(map(math.isfinite, (free, reaction, travel, output, remaining))):
             raise ValueError("Nonfinite response for the requested load.")
         points.append(
             {
@@ -94,9 +115,11 @@ def stop_sweep(
                 "state": state,
             }
         )
+        if stiffness is not None:
+            points[-1]["compression_mm"] = compression
     if not points:
         raise ValueError("Supply at least one input force.")
-    return {
+    report = {
         "model": "linear-in-plane-frictionless-stop",
         "input_id": frame.input_anchor_id,
         "input_axis": "xy"[frame.input_dof[1]],
@@ -106,6 +129,9 @@ def stop_sweep(
         "direction": direction,
         "points": points,
     }
+    if stiffness is not None:
+        report["stop_stiffness_n_mm"] = stiffness
+    return report
 
 
 def main():
@@ -117,6 +143,9 @@ def main():
     )
     parser.add_argument("composition", type=Path, help="Freeform composition JSON")
     parser.add_argument("--gap-mm", required=True, type=float)
+    parser.add_argument(
+        "--stop-stiffness-n-mm", type=float, help="normal spring stiffness in N/mm (default rigid)"
+    )
     parser.add_argument("--direction", choices=(-1, 1), type=int, default=1)
     parser.add_argument("--forces-n", required=True, type=float, nargs="+")
     args = parser.parse_args()
@@ -129,6 +158,7 @@ def main():
             forces_n=args.forces_n,
             gap_mm=args.gap_mm,
             direction=args.direction,
+            stop_stiffness_n_mm=args.stop_stiffness_n_mm,
         )
         print(json.dumps(report, indent=2, allow_nan=False))
     except (OSError, KeyError, TypeError, ValueError) as exc:

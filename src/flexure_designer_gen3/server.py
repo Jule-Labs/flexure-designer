@@ -4201,19 +4201,57 @@ def _builder_fab_geometry(comp, technique: str, limits=None):
     return _outline(comp)
 
 
+def _laser_review(geom, mounting_discs=()):
+    """Describe nominal interior cuts in plate coordinates, before SVG reflection."""
+    from shapely import Polygon, get_parts
+
+    cuts = [
+        Polygon(ring)
+        for part in get_parts(geom)
+        if part.geom_type == "Polygon"
+        for ring in part.interiors
+    ]
+    noun = "contour" if len(cuts) == 1 else "contours"
+    note = f"Laser export has {len(cuts)} internal {noun}. "
+
+    def describe(label, cut):
+        x0, y0, x1, y1 = cut.bounds
+        return (
+            f"{label} encloses {cut.area:.5g} mm^2. Cut bounds in plate XY (mm): "
+            f"({x0:.5g}, {y0:.5g}) to ({x1:.5g}, {y1:.5g}). "
+        )
+
+    # Identical holes at different coordinates can differ by roundoff.
+    ordered = sorted(cuts, key=lambda cut: (round(cut.area, 6), cut.bounds))
+    for index, cut in enumerate(ordered):
+        if not any(cut.equals(disc) for disc in mounting_discs):
+            note += describe("Smallest other cut" if index else "Smallest", cut)
+            break
+        if index == 0:
+            note += describe("Smallest (mounting hole)", cut)
+    else:
+        if cuts:
+            note += "Only mounting holes. "
+    return note + (
+        "No kerf compensation. Review pierces, lead-ins, loose cutouts and heat near thin webs."
+    )
+
+
 def _outline_export(comp, technique, process, min_feature_mm, min_slot_mm):
     """Report laser setup separately from width failures, using the final cut outline."""
     limits, headers = _export_limits(comp, technique, process, min_feature_mm, min_slot_mm)
     geom = _builder_fab_geometry(comp, technique, limits)
     if technique == "slot_plate_laser":
-        from shapely import get_num_interior_rings, get_parts
+        from dataclasses import replace
 
-        count = int(get_num_interior_rings(get_parts(geom)).sum())
-        noun = "contour" if count == 1 else "contours"
-        headers["X-Flexure-Laser-Review"] = (
-            f"Laser export has {count} internal {noun}. No kerf compensation. "
-            "Review pierces, lead-ins, loose cutouts and heat near thin webs."
+        from flexure_designer_gen3.builder.fabrication import (
+            default_mounting_holes,
+            mounting_hole_circles,
         )
+
+        holes = comp.mounting_holes or default_mounting_holes(comp)
+        discs = mounting_hole_circles(replace(comp, mounting_holes=holes))
+        headers["X-Flexure-Laser-Review"] = _laser_review(geom, discs)
     return geom, headers
 
 

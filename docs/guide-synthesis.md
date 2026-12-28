@@ -28,6 +28,21 @@ Only candidates passing the wire EDM gate and the target scorer appear in
 search describes only the widths tried. The locked example reaches about
 4.429 N. The full search selects 0.60 mm and saves its composition in `selected`.
 
+## Diagnose a missed target
+
+When no width qualifies, inspect `closest_miss`. The locked 0.50 mm example
+falls about 3.201 N below the lower limit of 7.63 N at 0.1 mm. The report
+gives the input, signed force, target, local tolerance and distance outside
+the band (`excess_n`). A varying tolerance can put the worst violation
+somewhere other than the largest absolute force error.
+
+Only attempts that miss the tolerance and pass every other search check
+are considered. The smallest worst violation wins this comparison, with
+ties going to the thinner blade. This is a diagnostic only. Selection
+and verification stay empty. If a guide qualifies or no attempt meets
+these conditions, `closest_miss` is null. Each scored violation remains
+available under `score.tolerance_miss` in the corresponding attempt.
+
 ## Read the separate checks
 
 The winner gets one extra trace outside the budget, doubling the continuation
@@ -56,6 +71,24 @@ of 12 EI/L³. The stage covers the last 5 mm of each 20 mm blade, leaving
 The linear estimate gives 7.680 N, outside the example band. Check
 `verification.linear_reference.within_band` separately from search eligibility.
 A null band result means no tolerance was supplied.
+
+### Compare the two models over the requested interval
+
+Read `verification.linear_reference.curve_difference` for the winner or a
+rechecked alternative. For the example winner, the finer beam curve and the
+linear estimate differ by about 0.0190 N RMS and at most 0.0329 N over
+0–0.1 mm. Even when the models agree at the final stroke, they can disagree
+at intermediate inputs.
+
+The comparison uses the selected branch of the finer trace, clips it to the
+target interval and integrates the squared difference over displacement.
+Check `branch`, `covered_mm` and `unmet` before using the numbers. Partial
+coverage leaves both errors null. A step-check warning can accompany a
+numerical result. If the finer trace stops early, see `reference_unavailable`.
+
+The target tolerance applies to each model’s fit to the requested force.
+The difference between models has no pass threshold and leaves the search
+ranking unchanged.
 
 Both models share geometry and material assumptions. Neither establishes
 stress margins, stability, manufacturing readiness or physical performance.

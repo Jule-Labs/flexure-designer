@@ -19,6 +19,7 @@ def test_recover_non_nominal_guide_and_report_disagreement():
     first, best = result["attempts"]
     assert first["width_mm"] == 0.5
     assert "tolerance" in first["score"]["unmet"][0]
+    assert result["closest_miss"] is None
     assert result["ranked_widths_mm"] == [0.6]
     assert gs.widths(composition_from_dict(result["selected"])) == {
         "left_blade": 0.6,
@@ -88,6 +89,11 @@ def test_locked_width_cannot_reach_target():
     assert result["alternatives"] == []
     assert result["bounds_mm"] == [0.5, 0.5]
     assert "1 passed it but missed" in result["failure"]
+    miss = result["closest_miss"]
+    assert miss["width_mm"] == 0.5
+    assert miss["input_mm"] == pytest.approx(0.1)
+    assert miss["force_n"] == pytest.approx(4.429, abs=0.005)
+    assert miss["excess_n"] == pytest.approx(7.63 - miss["force_n"])
 
 
 def test_replay_budget_and_reject_short_interval(monkeypatch):
@@ -104,6 +110,7 @@ def test_replay_budget_and_reject_short_interval(monkeypatch):
     result = gs.search(target(), budget=2, seed=3)
     assert result == gs.search(target(), budget=2, seed=3)
     assert len(result["attempts"]) == 2
+    assert result["closest_miss"] is None
     assert "3 widths remain untried" in result["failure"]
     assert "cover" in result["attempts"][0]["score"]["unmet"][0]
 
@@ -123,6 +130,7 @@ def test_finer_failure_does_not_replace_search_result(monkeypatch):
 
     monkeypatch.setattr(gs, "force_displacement_curve", trace)
     result = gs.search(target(), widths_mm=[0.6])
+    assert result["closest_miss"] is None
     assert result["ranked_widths_mm"] == [0.6]
     check = result["verification"]
     assert check["eligibility_changed"]
@@ -190,3 +198,27 @@ def test_failed_finer_trace_does_not_stop_or_reorder_shortlist(monkeypatch):
     (other,) = result["alternatives"]
     assert other["width_mm"] == 0.55
     assert other["verification"]["linear_reference"] is not None
+
+
+def test_closest_miss_requires_clean_trace_and_gate(monkeypatch):
+    def trace(comp, **kwargs):
+        width = gs.widths(comp)["left_blade"]
+        return {
+            "ok": True,
+            "direction": 1,
+            "ended": "stroke",
+            "step_check": {"status": "inconclusive" if width == 0.5 else "ok"},
+            "points": [
+                {"input_mm": 0, "force_n": 0},
+                {"input_mm": 0.1, "force_n": 7.7 if width <= 0.5 else 8.0},
+            ],
+        }
+
+    monkeypatch.setattr(gs, "force_displacement_curve", trace)
+    result = gs.search(target(), widths_mm=[0.1, 0.5, 0.55, 0.6])
+    attempts = {a["width_mm"]: a for a in result["attempts"]}
+    assert not attempts[0.1]["gate"]["passed"]
+    assert len(attempts[0.5]["score"]["unmet"]) == 2
+    assert result["closest_miss"]["width_mm"] == 0.55
+    assert result["closest_miss"]["excess_n"] == pytest.approx(0.33)
+    assert result["selected"] is result["verification"] is None

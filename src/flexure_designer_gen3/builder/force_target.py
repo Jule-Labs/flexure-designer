@@ -136,7 +136,9 @@ def score_trace(target: ForceTarget, trace: dict) -> dict:
     tx = np.array([p.input_mm for p in target.points])
     knots = np.union1d(x, tx)
     grid = np.r_[lo, knots[(knots > lo) & (knots < hi)], hi]
-    error = np.interp(grid, x, force) - np.interp(grid, tx, [p.force_n for p in target.points])
+    actual = np.interp(grid, x, force)
+    requested = np.interp(grid, tx, [p.force_n for p in target.points])
+    error = actual - requested
     peak = float(np.max(np.abs(error)))
     widths = np.diff(grid)
     if not np.isfinite(peak) or not np.isfinite(hi - lo):
@@ -154,6 +156,13 @@ def score_trace(target: ForceTarget, trace: dict) -> dict:
         excess = np.abs(error) - band
         worst = int(np.argmax(excess))
         if excess[worst] > 1e-12:
+            report["tolerance_miss"] = {
+                "input_mm": float(grid[worst]),
+                "force_n": float(actual[worst]),
+                "target_n": float(requested[worst]),
+                "tolerance_n": float(band[worst]),
+                "excess_n": float(excess[worst]),
+            }
             unmet.append(
                 f"Force tolerance exceeded by {excess[worst]:.6g} N at {grid[worst]:.6g} mm"
             )

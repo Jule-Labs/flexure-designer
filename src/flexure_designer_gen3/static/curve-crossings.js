@@ -33,3 +33,38 @@ function curveCrossings(points, x) {
   }
   return result;
 }
+
+// Navigate in displacement order without reordering either acquisition path.
+function curveStep(currentPoints, pinnedPoints, x, direction) {
+  if (!Number.isFinite(x) || (direction !== 1 && direction !== -1)) return null;
+  const valid = p => Number.isFinite(p?.input_mm) && Number.isFinite(p.force_n);
+  const exact = new Set(), inputs = new Set();
+  for (const points of [currentPoints, pinnedPoints]) {
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      if (!valid(p)) continue;
+      const v = p.input_mm, prev = points[i - 1], next = points[i + 1];
+      inputs.add(v);
+      // A tiny shift at a path end, reversal or hold can lose a crossing.
+      if (!valid(prev) || !valid(next) ||
+          Math.sign(v - prev.input_mm) !== Math.sign(next.input_mm - v) ||
+          v === prev.input_mm) exact.add(v);
+    }
+  }
+  if (!inputs.size) return null;
+  const sorted = [...inputs].sort((a, b) => a - b);
+  const tolerance = (sorted.at(-1) - sorted[0]) * 1e-9;
+  // Build the same stops for both navigation directions. Prefer exact
+  // boundaries over ordinary samples and retain distinct nearby boundaries.
+  const stops = [];
+  for (const v of sorted) {
+    const last = stops.at(-1);
+    if (last !== undefined && v - last <= tolerance) {
+      if (!exact.has(v)) continue;
+      if (!exact.has(last)) stops.pop();
+    }
+    stops.push(v);
+  }
+  if (direction === -1) stops.reverse();
+  return stops.find(v => direction * (v - x) > 0) ?? null;
+}

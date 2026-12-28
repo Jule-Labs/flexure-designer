@@ -4639,7 +4639,7 @@ let _toastTimer = null;
 // P0-A: transient warning toast for edit-time orphan feedback (reuses the
 // export-toast surface + timer). Distinct from showExportError so the copy is
 // the orphan message verbatim, not an "Export failed:" prefix.
-function showEditWarning(msg, informational = false) {
+function showEditWarning(msg, informational = false, durationMs = 5000) {
   const el = document.getElementById("export-toast");
   if (!el) return;
   el.classList.toggle("info", informational);
@@ -4651,7 +4651,7 @@ function showEditWarning(msg, informational = false) {
     el.style.opacity = "0";
     setTimeout(() => el.classList.add("hidden"), 150);
     _toastTimer = null;
-  }, 5000);
+  }, durationMs);
 }
 
 function showExportError(msg) {
@@ -8310,7 +8310,7 @@ function _showExportLimits(response) {
   const warning = response.headers.get("X-Flexure-Limit-Warning");
   const review = response.headers.get("X-Flexure-Laser-Review");
   const messages = [warning && "Exported with a warning. " + warning, review].filter(Boolean);
-  if (messages.length) showEditWarning(messages.join(" "), !warning);
+  if (messages.length) showEditWarning(messages.join(" "), !warning, review ? 15000 : 5000);
 }
 
 async function exportDxf() {
@@ -8795,18 +8795,42 @@ function _fcComparison(r) {
     return _fcurveSvg(r.points) + summary +
       '<div class="vcard-plate-diff pl-warn">Comparison needs the same input anchor, axis and direction.</div>';
   }
-  const xs = [...r.points, ...ref.points].map(p => p.input_mm);
-  const min = Math.min(...xs), max = Math.max(...xs);
-  const x = (min + max) / 2;
+  // A folded path can reach its extreme before the last step. Keep the
+  // controls on the union, but start where both traces have readings.
+  const ranges = [r, ref].map(trace => {
+    const xs = trace.points.map(p => p.input_mm);
+    return {low: Math.min(...xs), high: Math.max(...xs)};
+  });
+  const [current, pinned] = ranges;
+  const min = Math.min(current.low, pinned.low), max = Math.max(current.high, pinned.high);
+  const low = Math.max(current.low, pinned.low), high = Math.min(current.high, pinned.high);
+  const x = low > high ? Number(r.points[0].input_mm) : low / 2 + high / 2;
+  const fmt = v => Number(v.toPrecision(6));
+  const distinct = fmt(low) !== fmt(high);
+  const range = low > high ? "No shared input"
+    : low === high ? "Only shared input · " + fmt(low) + " mm"
+    : "Shared range · " + (distinct ? fmt(low) : low) + " to " + (distinct ? fmt(high) : high) + " mm";
   return summary + '<div class="vcard-plate-hint">Solid · current &nbsp; Dashed · pinned</div>' +
+    '<div class="vcard-plate-diff">' + range + '</div>' +
     '<div id="fc-inspect">' + _fcInspect(r, ref, x) + '</div>' +
     '<label>Shared input (mm) <input id="fc-exact" type="number" style="width:9em" min="' + min +
     '" max="' + max + '" value="' + x + '" step="any" oninput="_fcSlide(this)"></label>' +
     '<input id="fc-range" aria-label="Shared input slider (mm)" type="range" style="width:100%" min="' + min +
     '" max="' + max + '" value="' + x + '" step="any" oninput="_fcSlide(this)">' +
+    '<button type="button" class="vcard-plate-btn" id="fc-prev" onclick="_fcStep(-1)"' +
+    (x <= min ? ' disabled' : '') + '>Previous sample</button> ' +
+    '<button type="button" class="vcard-plate-btn" id="fc-next" onclick="_fcStep(1)"' +
+    (x >= max ? ' disabled' : '') + '>Next sample</button> ' +
     '<button type="button" class="vcard-plate-btn" onclick="_fcEnd(_fcurve.res)">Current end</button> ' +
     '<button type="button" class="vcard-plate-btn" onclick="_fcEnd(_fcPinned)">Pinned end</button>' +
     '<div class="vcard-plate-hint">Interpolated in trace order. A zero crossing alone cannot establish stability.</div>';
+}
+function _fcStep(direction) {
+  const field = document.getElementById("fc-exact");
+  const x = curveStep(_fcurve.res.points, _fcPinned.points, field.valueAsNumber, direction);
+  if (x === null) return;
+  field.value = x;
+  _fcSlide(field);
 }
 function _fcEnd(trace) {
   const field = document.getElementById("fc-exact");
@@ -8816,7 +8840,11 @@ function _fcEnd(trace) {
 function _fcSlide(control) {
   const x = control.valueAsNumber;
   const inspect = document.getElementById("fc-inspect");
-  if (!Number.isFinite(x) || x < Number(control.min) || x > Number(control.max)) {
+  const min = Number(control.min), max = Number(control.max);
+  const valid = Number.isFinite(x) && x >= min && x <= max;
+  document.getElementById("fc-prev").disabled = !valid || x <= min;
+  document.getElementById("fc-next").disabled = !valid || x >= max;
+  if (!valid) {
     inspect.textContent = "Enter an input from " + control.min + " to " + control.max + " mm.";
     return;
   }
@@ -8830,22 +8858,26 @@ function _fcInspect(r, ref, x) {
   let h = _fcurveSvg(r.points, ref.points, x, hits);
   const fmt = v => Number.isFinite(v) ? Number(v.toPrecision(5)) : "—";
   h += '<div class="vcard-plate-diff">Input ' + fmt(x) + ' mm</div>';
-  let difference;
-  if (hits.some(group => !group.length)) {
-    difference = "unavailable outside the shared trace";
-  } else if (hits.some(group => group.length > 1)) {
-    difference = "multiple crossings, no unique pair";
-  } else {
-    const delta = hits[0][0].force_n - hits[1][0].force_n;
-    difference = (delta > 0 ? "+" : "") + fmt(delta) + " N";
+  function difference(key, unit) {
+    if (hits.some(group => !group.length)) return "unavailable outside the shared trace";
+    if (hits.some(group => group.length > 1)) return "multiple crossings, no unique pair";
+    const [current, pinned] = hits.map(group => group[0][key]);
+    if (![current, pinned].every(Number.isFinite)) return "reading unavailable";
+    const delta = current - pinned;
+    return (delta > 0 ? "+" : "") + fmt(delta) + " " + unit;
   }
-  h += '<div class="vcard-plate-diff">Force (current − pinned) · ' + difference + '</div>';
+  const sameOutput = r.output_anchor_id && r.output_anchor_id === ref.output_anchor_id &&
+    ["x", "y"].includes(r.output_axis) && r.output_axis === ref.output_axis;
+  const travel = sameOutput ? difference("output_mm", "mm") : "requires the same output anchor and linear axis";
+  h += '<div class="vcard-plate-diff">Force (current − pinned) · ' + difference("force_n", "N") + '</div>';
+  h += '<div class="vcard-plate-diff">Output (current − pinned) · ' + travel + '</div>';
   const positions = traces.flatMap(t => t.points.map(p => p.output_mm)).filter(Number.isFinite);
   const low = Math.min(0, ...positions), high = Math.max(0, ...positions);
   const pos = v => high === low ? 140 : 8 + 264 * (v - low) / (high - low);
   for (const [i, t] of traces.entries()) {
     const name = i ? "Pinned" : "Current";
-    h += '<div class="vcard-plate-diff">' + name + ' · output ' + _escHtml(t.output_axis);
+    h += '<div class="vcard-plate-diff">' + name + ' · output ' + _escHtml(t.output_axis) +
+      (t.output_anchor_id ? ' · ' + _escHtml(t.output_anchor_id) : '');
     if (!hits[i].length) h += ' · outside trace';
     for (const [j, p] of hits[i].entries()) {
       h += '<br>' + (hits[i].length > 1 ? '#' + (j + 1) + ' · ' : '') +
