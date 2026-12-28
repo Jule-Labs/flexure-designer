@@ -6,12 +6,12 @@ Turns two metrics the tool already had into pass/fail engineering REQUIREMENTS:
   minimum-frequency target (a positioning stage that resonates inside its control bandwidth
   is unusable).
 - **Fatigue LIFE** — estimated cycles-to-failure under a duty cycle (not just the binary
-  endurance-limit ceiling the audit reported), via a Basquin log-linear S-N curve with a
+  endurance-limit ceiling the audit reported), via a Basquin log-log S-N curve with a
   Soderberg mean-stress correction, checked against a required-life target. Flexures fail in
   fatigue; "max stress < yield" is not enough.
 
 FIDELITY (honest): resonance is the linear lumped-mass FE first mode. Fatigue life uses
-STANDARD S-N assumptions (low-cycle anchor at the composition's dominant material's yield
+STANDARD S-N assumptions (low-cycle anchor at the lowest participating yield
 strength @ 1e3 cycles, `fatigue_50pct_mpa` @ 1e6 cycles from the SAME materials registry
 `builder/materials.py` reads everywhere else, Soderberg correction) — an ESTIMATE, NOT
 measured for the actual material/surface finish. Real S-N data would calibrate it (ties to
@@ -28,15 +28,13 @@ from __future__ import annotations
 import math
 from typing import Any
 
-import numpy as np
-
 from flexure_designer_gen3.builder.composition import Composition
 from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.materials import (
     MATERIALS,
     describe_fatigue_unavailable,
-    dominant_material,
     fatigue_unavailable,
+    flexure_materials,
     material_props,
     modal_density,
     uses_user_material,
@@ -50,43 +48,27 @@ from flexure_designer_gen3.modal import first_mode_hz
 from flexure_designer_gen3.nonlinear_linear_solve import solve_linear_frame
 from flexure_designer_gen3.nonlinear_stress_sampling import sample_element_stresses
 
-# Spring-steel S-N anchors (MPa), used only as the last-resort fallback if a
-# composition's dominant material can't be resolved at all (see
-# _resolve_fatigue_material). The real per-material anchors come from the
-# materials registry (builder/materials.py): yield_mpa and fatigue_50pct_mpa.
-# Matches the validation-card material.
-_FALLBACK_MATERIAL_NAME = "spring_steel"
-_YIELD_MPA = 1500.0
-_ENDURANCE_MPA = 750.0          # fatigue_50pct_mpa — endurance limit @ ~1e6 cycles
 _N_LOW = 1.0e3                  # low-cycle anchor: ≈ yield strength holds to ~1e3 cycles
 _N_ENDURANCE = 1.0e6           # endurance limit reached by ~1e6 cycles
-_BLADE_MODULE_IDS = {"fixed_guided_blade", "notch_hinge"}
 
 
-def _resolve_fatigue_material(
-    comp: Composition,
-) -> tuple[str, float | None, float | None]:
-    """Return ``(material_name, yield_mpa, fatigue_50pct_mpa)`` for ``comp``.
-
-    Resolved from the composition's dominant material (materials registry),
-    previously hardcoded to spring-steel's 1500/750 MPa regardless of the
-    composition's actual material (e.g. a PLA coupon was evaluated against
-    steel anchors). Fails soft to spring_steel/1500/750 if the dominant
-    material can't be resolved at all (dominant_material itself never
-    raises — this only guards a genuinely unregistered name).
-
-    With a user-supplied material (issue #45) the endurance value is None, so no
-    life is estimated. An undefined user material raises instead of reading as steel.
-    """
-    if uses_user_material(comp):
-        name = dominant_material(comp)
-        return name, None if stock_problems(comp) else material_props(name).yield_mpa, None
-    try:
-        name = dominant_material(comp)
-        mat = material_props(name)
-        return name, mat.yield_mpa, mat.fatigue_50pct_mpa
-    except Exception:  # noqa: BLE001 -- fail-soft: unresolved material -> spring steel
-        return _FALLBACK_MATERIAL_NAME, _YIELD_MPA, _ENDURANCE_MPA
+def _resolve_fatigue_material(comp: Composition) -> tuple[str, float | None, float | None]:
+    """Pair global peak stress with the minimum of each anchor over all flexures."""
+    names = sorted(flexure_materials(comp))
+    if not names:
+        return "unknown", None, None
+    label = names[0] if len(names) == 1 else "mixed"
+    mats = [material_props(name) for name in names]
+    # A plywood limit outside its specified stock cannot bound the global peak, even in a mix.
+    if stock_problems(comp):
+        return label, None, None
+    strengths = [m.yield_mpa for m in mats if m.yield_mpa is not None]
+    endurance = [m.fatigue_50pct_mpa for m in mats if m.fatigue_50pct_mpa is not None]
+    return (
+        label,
+        min(strengths) if len(strengths) == len(mats) else None,
+        min(endurance) if len(endurance) == len(mats) else None,
+    )
 
 
 class _LinShim:
@@ -121,20 +103,20 @@ def resonance_hz(comp: Composition, *, payload_kg: float = 0.5,
     """First natural frequency (Hz), payload as a point mass at the output. None on failure.
 
     density_kg_m3 controls the material density used for the structure's own lumped mass
-    (default 7850 = spring steel, matching modal.py/first_mode_hz's default) — a lighter
+    (by default the dominant material density) — a lighter
     material (e.g. printed PLA) raises the resonant frequency for the same stiffness.
 
     With a user-supplied material (issue #45) the default is that material's density, and
     the result is None if it has none."""
     try:
         if density_kg_m3 is None:
-            density_kg_m3 = modal_density(comp)
+            density_kg_m3 = modal_density(comp, default=None)
         if density_kg_m3 is None:
             return None
         r = first_mode_hz(comp, payload_kg=payload_kg, density_kg_m3=density_kg_m3,
                           clamp_input=clamp_input)
         f = list(getattr(r, "frequencies_hz", []) or [])
-        return float(f[0]) if f else None
+        return float(f[0]) if f and math.isfinite(f[0]) else None
     except Exception:  # noqa: BLE001
         return None
 
@@ -153,8 +135,8 @@ def fatigue_life_cycles(
       σ_max = σ_peak, σ_min = R·σ_max → σ_a = σ_peak·(1−R)/2, σ_m = σ_peak·(1+R)/2.
       R=0 = released (rest↔full stroke) [default]; R=−1 = fully reversed (±stroke); any
       intermediate value (e.g. −0.5) is handled by the same formula.
-    yield_mpa / endurance_mpa default to None, meaning "infer from comp's dominant
-    material" (materials registry yield_mpa / fatigue_50pct_mpa) rather than hardcoded
+    yield_mpa / endurance_mpa default to None, meaning "use minimum
+    material strengths" (materials registry yield_mpa / fatigue_50pct_mpa) rather than hardcoded
     spring-steel constants — pass an explicit value to override the inferred material.
     Returns {peak_stress_mpa, alt_stress_mpa, mean_stress_mpa, equiv_reversed_mpa,
              cycles, infinite, note, material, yield_mpa, endurance_mpa}.
@@ -181,6 +163,9 @@ def fatigue_life_cycles(
     if material_name in MATERIALS:
         # Issue #22: the registry's status, source and conditions for the fatigue value.
         out["fatigue_basis"] = MATERIALS[material_name].fatigue_basis()
+    else:
+        out["fatigue_bases"] = [MATERIALS[name].fatigue_basis()
+                                for name in sorted(flexure_materials(comp)) if name in MATERIALS]
     no_life = None
     if endurance_mpa is None:
         no_life = ("fatigue life unavailable: no supported endurance value for "
@@ -210,7 +195,7 @@ def fatigue_life_cycles(
     else:
         denom = 1.0 - sm / yield_mpa
         if denom <= 0.0:
-            out["equiv_reversed_mpa"] = float("inf")
+            out["equiv_reversed_mpa"] = None
             out["cycles"] = None if no_life else 0.0
             out["note"] = "; ".join(filter(None, (
                 no_life, "mean stress ≥ yield — static failure regime")))
@@ -223,14 +208,14 @@ def fatigue_life_cycles(
         return out
     if sar <= endurance_mpa:
         out["infinite"] = True
-        out["note"] = "equivalent reversed stress ≤ endurance limit → effectively infinite life"
+        out["note"] = "below or at the screening anchor; infinite life is a model assumption"
         return out
     if sar >= yield_mpa:
         out["cycles"] = _N_LOW
         out["note"] = "equivalent reversed stress ≥ yield → low-cycle (<~1e3)"
         return out
-    # Basquin log-linear S-N between (yield, 1e3) and (endurance, 1e6)
-    frac = (yield_mpa - sar) / (yield_mpa - endurance_mpa)
+    # Basquin log-log S-N between (yield, 1e3) and (endurance, 1e6)
+    frac = math.log(yield_mpa / sar) / math.log(yield_mpa / endurance_mpa)
     log_n = math.log10(_N_LOW) + (math.log10(_N_ENDURANCE) - math.log10(_N_LOW)) * frac
     out["cycles"] = float(10.0 ** log_n)
     out["note"] = "ok"
@@ -263,14 +248,18 @@ def dynamics_fatigue_report(
     fat = fatigue_life_cycles(comp, rated_stroke_mm=rated_stroke_mm, cycle_ratio_R=cycle_ratio_R)
 
     checks = {}
-    if "min_resonance_hz" in spec and f0 is not None:
+    if "min_resonance_hz" in spec:
         checks["resonance"] = {"target_hz": spec["min_resonance_hz"], "value_hz": f0,
-                               "pass": f0 >= spec["min_resonance_hz"]}
-    if "min_fatigue_cycles" in spec and (fat.get("cycles") is not None or fat.get("infinite")):
+                               "pass": None if f0 is None else f0 >= spec["min_resonance_hz"]}
+        if f0 is None:
+            checks["resonance"]["reason"] = "First mode unavailable (density or modal solve)"
+    if "min_fatigue_cycles" in spec:
         life = math.inf if fat.get("infinite") else fat["cycles"]
         checks["fatigue"] = {"target_cycles": spec["min_fatigue_cycles"], "cycles": (None if fat.get("infinite") else fat["cycles"]),
                              "infinite": fat.get("infinite", False),
-                             "pass": life >= spec["min_fatigue_cycles"]}
+                             "pass": None if life is None else life >= spec["min_fatigue_cycles"]}
+        if life is None:
+            checks["fatigue"]["reason"] = fat["note"]
 
     return {
         "ok": True,

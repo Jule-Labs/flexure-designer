@@ -147,11 +147,18 @@ def _material_section(material: str) -> list[str]:
     props = MATERIALS.get(material)
     if props is None:
         return [f"Design material: `{material}`. The app has no data for it."]
+    comparison = []
+    if props.is_print:
+        modulus = props.property_source("E_mpa")
+        strength = props.property_source("yield_mpa")
+        if modulus and strength and modulus.source == strength.source:
+            comparison = [modulus.source, "", modulus.conditions, strength.conditions, ""]
     return [
         f"Design material: `{material}`. The app's results use an elastic modulus of "
         f"{props.E_mpa:g} MPa and a yield strength of {props.yield_mpa:g} MPa.",
         "",
         *([f"Basis: {props.source}.", ""] if props.is_print else []),
+        *comparison,
         "The app treats the material as the same in every direction. It does not model layer "
         "adhesion, creep, heat or ageing. Your filament and settings will differ. Do not leave "
         "the part loaded in a bent position unless you have tested that.",

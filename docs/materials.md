@@ -1,6 +1,6 @@
 # Sheet material data with sources
 
-Published values for common flexure sheet stock, for choosing a material and for checking new entries in `builder/materials.py`. This page does not change the registry, any solver default or any result. A change to a default is a separate step.
+Published values for common flexure sheet stock, for choosing a material and for checking new entries in `builder/materials.py`. The builder registry supplies shared properties for legacy YAML presets too.
 
 Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calculated, not published" marks our own arithmetic. "Not stated" means that the source does not say, so do not assume R = −1.
 
@@ -25,7 +25,7 @@ Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calcu
 ## Reading the table
 
 - **6061-T6.** The registry's 96 MPa is marked as a placeholder. The cited value is 97 MPa at 5 × 10⁸ reversed cycles. It is a fatigue strength at a stated life, not an endurance limit.
-- **`spring_steel`.** The registry uses 1500 MPa yield and 750 MPa fatigue. The 1095 sheet gives 680 MPa in reversed bending at 0.381 mm, and its chart falls to about 600 MPa at 1.0 mm. No value is published at 2.5–3.5 mm, so how the fatigue strength of hardened 1095 depends on thickness is still open.
+- **`spring_steel`.** The registry uses 1500 MPa yield and an estimated 600 MPa fatigue anchor for screening. The 1095 sheet gives 680 MPa in reversed bending at 0.381 mm, and its chart falls to about 600 MPa at 1.0 mm. No value is published at 2.5–3.5 mm, so how the fatigue strength of hardened 1095 depends on thickness is still open.
 - **304 and 316.** The 180 MPa is not a value read from the data sheets. It is our calculation: the data sheets' rule of about 35 % of tensile strength, applied to the 515 MPa minimum. Treat it as an estimate.
 - **Mild steel.** No mill datasheet with a fatigue value was found, so these rows use published test data. Cycles are the source's reversals divided by two.
 - **SAE 1008.** The range covers every test in the archive file that lasted at least 2 × 10⁵ cycles: 24 of 67, six at a strain amplitude of 0.0008 (one listed as 0.00079) and 18 at 0.001. The stresses are the source's whole-MPa values, without further rounding. The 112 MPa test lasted 3.4 × 10⁵ cycles. The longest test lasted 8.2 × 10⁵ cycles, so the data supports no value at 10⁶ cycles and no endurance limit.
@@ -34,6 +34,14 @@ Units are GPa, MPa and kg/m³. Pages are the printed pages of the source. "Calcu
 - **Cut edges.** None of these sources tests a laser-cut edge. Recast, heat-affected zone and dross lower fatigue strength, and the heat softens cold-worked or hardened stock. Test a coupon.
 
 The sources call their data typical or informational, not design limits. Get a mill certificate for a real part.
+
+## Reading screening results
+
+The fatigue model pairs the highest linear bending stress with the lowest yield and fatigue anchors across participating materials. This can be conservative for mixed stock. After the Soderberg mean-stress correction, Basquin interpolation is linear in log stress and log cycles between yield at 10³ cycles and the fatigue anchor at 10⁶ cycles. The `infinite` flag represents the model’s assumed plateau. Check `fatigue_basis` or the mixed-stock `fatigue_bases` for the underlying estimates. Aluminum, Ti-6Al-4V, PEEK and printed polymer anchors are placeholders. If data or a solve is missing, a requested check returns `pass: null` with a reason. The report’s `ok` field indicates successful report generation.
+
+Thermal drift uses a single expansion coefficient for the entire part. The screening estimates in µm/(m·K) are 12 for spring steel, 23.6 for 6061-T6 and 65 for PETG. Use `alpha_per_k` in 1/K to supply stock-specific data. Mixed stock and materials without a coefficient require an override. Missing readouts and ill-conditioned stiffness matrices give null drift with an explanation.
+
+Builder buckling uses the linear force needed to reach the declared translational stroke, or the declared input magnitude when no stroke is set. For a rotational input the anchor magnitude is interpreted in N·mm and the translational stroke field is ignored. Force and moment are reported separately in N and N·mm. The critical factor scales that reference load. Only a verified tension-dominated spectrum qualifies as stable without a positive root. Check `status` for missing loads, failed solves or unavailable analyses.
 
 ## Sources
 

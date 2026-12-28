@@ -483,10 +483,10 @@ def test_fatigue_ceiling_and_margin_present_for_blade_composition():
     )
 
     # For spring_steel (material used in _two_blade_chain_composition),
-    # fatigue = 750 MPa (0.5 × yield of 1500 MPa).
+    # fatigue = 600 MPa (0.4 × yield of 1500 MPa).
     # This should equal the static ceiling (since all blades are same material).
-    assert d["fatigue_ceiling_mpa"] == 750.0, (
-        f"spring_steel fatigue should be 750 MPa, got {d['fatigue_ceiling_mpa']}"
+    assert d["fatigue_ceiling_mpa"] == 600.0, (
+        f"spring_steel fatigue should be 600 MPa, got {d['fatigue_ceiling_mpa']}"
     )
 
     # fatigue_margin_ok must be present.
@@ -525,11 +525,11 @@ def test_fatigue_margin_violation_warning_with_static_pass():
     d = audit_module.audit_to_dict(r)
 
     # For the two-blade composition:
-    # - fatigue_ceiling_mpa should exist (spring_steel: 750 MPa = 0.5 × 1500 yield)
+    # - fatigue_ceiling_mpa should exist (spring_steel: 600 MPa = 0.4 × 1500 yield)
     # - fatigue_margin_ok may be True or False depending on actual stress
     # - if fatigue_margin_ok is False, there must be a warning about fatigue
-    assert d["fatigue_ceiling_mpa"] == 750.0, (
-        f"spring_steel fatigue should be 750 MPa, got {d['fatigue_ceiling_mpa']}"
+    assert d["fatigue_ceiling_mpa"] == 600.0, (
+        f"spring_steel fatigue should be 600 MPa, got {d['fatigue_ceiling_mpa']}"
     )
 
     # Check the fatigue logic: if fatigue margin is violated, warning must exist

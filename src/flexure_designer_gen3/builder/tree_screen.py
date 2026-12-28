@@ -72,7 +72,7 @@ class ScreenSpec:
         Upper limit on |out_theta / out_on_axis| in rad/mm.  Default 1e-3.
     min_buckling_load_factor
         Kills trees whose linearized buckling load factor is below this value.
-        None load_factor (tension-dominated, no positive eigenvalue) always passes
+        Only a verified tension-dominated spectrum passes without a load factor
         per Q-GCS-2.  Default 4.0.
     check_envelope
         If True and envelope_budget is provided, every ModuleInstance position
@@ -186,7 +186,7 @@ class ScreenRecord:
         |out_theta / out_on_axis| in rad/mm.  None if not computable.
     buckling_load_factor
         Smallest positive real eigenvalue λ (structure buckles at λ × load).
-        None = tension-dominated (no compressive buckling root) — passes gate.
+        None means no root or unavailable. See kill reasons.
     solve_ok
         True if expand + lower + linear solve all succeeded.
     footprint_mm2
@@ -727,10 +727,11 @@ def screen_tree(tree: "Leaf | Node", spec: ScreenSpec) -> ScreenRecord:
             lo.fixed_dofs,
             moment_springs=moment_springs,
         )
-        buckling_lf = bk.load_factor  # None = tension-dominated = passes gate
+        buckling_lf = bk.load_factor
+        if buckling_lf is None and bk.status != "tension_dominated":
+            kill_reasons.append(f"buckling_unavailable: {bk.status}")
     except Exception:
-        # If buckling analysis itself fails, treat as unknown — don't kill for this alone.
-        buckling_lf = None
+        kill_reasons.append("buckling_unavailable: solver_failed")
 
     # ------------------------------------------------------------------
     # Step 5: gate checks (ALL evaluated; all failures recorded)
@@ -807,7 +808,7 @@ def screen_tree(tree: "Leaf | Node", spec: ScreenSpec) -> ScreenRecord:
                 f"max={spec.max_tilt_rad_per_mm:.6g}"
             )
 
-    # Gate E: buckling (None = tension-dominated = pass; only kill on a finite low value)
+    # Gate E: check finite roots. Missing evidence was handled above.
     if buckling_lf is not None:
         if buckling_lf < spec.min_buckling_load_factor:
             kill_reasons.append(

@@ -83,7 +83,7 @@ The test compares 55 cases. Each case is allowed the error the source states, or
 | Euler buckling, fixed-guided and fixed-fixed | linearised buckling, 16 segments | +0.3, +1.3 % | 2 % |
 | Lever ratio | `lever` module, linear frame | 0.0 % | 2 % |
 | Leaf axial compliance | legacy `BcmBeam` axial entry, given `EA_n` (fixed in #3) | 0.0 % | 1 % |
-| Fixed-guided stiffness | legacy PRB-3R `prbm_fixed_guided_compliance` | −10 % | 5 %, expected failure, kept for reproducibility, #2 |
+| Fixed-guided stiffness | legacy PRB-3R `legacy_prbm_fixed_guided_compliance` | −10 % | 5 %, expected failure, kept for reproducibility, #2 |
 | Fixed-guided stiffness | fixed-guided PRB-2R `prbm_2r_fixed_guided` | 0.0 % | 0.01 % |
 | PRBM cantilever spring | `PrbModel.prb_1r` | 0.0 % | 0.01 %, same constants |
 
@@ -91,9 +91,12 @@ The circular-notch rows show what the literature reports. The closed forms under
 
 ### Pseudo-rigid-body models of the fixed-guided leaf
 
-`flexure_designer.prbm` has two models for a leaf whose guided end cannot rotate.
+The multi-body pipeline uses `PrbModel.prb_3r` because both attachments can rotate with their bodies. Three pivots divide the full length at the Gauss–Legendre stations (1 − √(3/5))/2, 1/2 and (1 + √(3/5))/2. A spring with stiffness EI/(Lw) represents a quadrature weight w. The weights are 5/18, 4/9 and 5/18. This integrates the linear bending energy density [M + F(L − x)]²/(2EI) exactly for a uniform beam.
 
-- `PrbModel.prb_3r` is the legacy model. Its coefficients are unchanged, so earlier results can be reproduced. The legacy pipeline still uses it.
+The model omits shear and axial stretch. Large rotations change the moment arms. The linear result gives no accuracy guarantee for large motion, axial preload or buckling. In the rotating-tip cantilever tests against the elastica at FL²/EI of 0.01, 0.5 and 1, deflection errors stay below 2% and shortening errors below 10%.
+
+- `PrbModel.legacy_prb_3r` and `legacy_prbm_fixed_guided_compliance` retain the historical coefficients, including the 1.01 L rest length, for reproducing prior results.
+- `prbm_fixed_guided_compliance` uses the two-pivot model for a guided end with zero rotation. It returns displacement divided by the specified load. Use small loads when comparing with the linear limit.
 - `PrbModel.prb_2r_fixed_guided` has two pivots 5L/6 apart, each with a spring of 25/6 · EI/L. These are the zero-load values of Eqs. 12, 15 and 23 in P. Liu, P. Yan, Mech. Sci. 8:359–368, 2017, [doi:10.5194/ms-8-359-2017](https://doi.org/10.5194/ms-8-359-2017). `prbm_2r_fixed_guided` solves it with exact link kinematics and an optional axial force.
 
 Error of the guided-end deflection and shortening against the elastica (inextensible beam, numerical solution), with no axial force:
@@ -117,3 +120,8 @@ Limits of PRB-2R: the guided end must not rotate, because an end moment turns th
 `PrbModel.prb_1r` is for a cantilever with a transverse end force. Its constants are fitted over a large deflection range. The force for a given deflection is 4.7 % above the elastica at small deflection and 1.5 % above it at 0.49 L.
 
 Eleven entries have no matching Flexure Designer case and are checked by their worked example only. They are the circular-notch deflection, axial compliance and stress, the small-length pivot, yield and fatigue deflection, the two double-parallelogram results, parallelogram axial stiffness, and the bridge and Scott-Russell ratios. The test integrates the circular-notch deflection and axial compliances numerically. The PRBM cantilever spring is compared only with `PrbModel.prb_1r`. The builder families `bridge_amplifier` and `scott_russell` are experimental, and their geometry does not map one-to-one onto the rigid-link formulas, so they are not compared.
+
+
+### Width effects in builder beam audits
+
+The builder uses Young’s modulus E for beam bending. Each compliant primitive reports its stock depth divided by the in-plane bending thickness in `beam_width_band`, with E and the fully constrained isotropic limit E/(1 − ν²). Without a Poisson ratio the constrained value is unavailable. At a ratio of 10 or higher the audit warns about the possible change in local bending stress and stiffness at fixed deflection. The threshold is a screening heuristic. Edge restraint and geometry determine the actual effect. The reported band leaves the solver and verdict unchanged and does not bound the error of a complete mechanism.

@@ -152,6 +152,7 @@ class Material:
     thickness_mm: tuple[float, float] | None = None
     provenance: Mapping[str, PropertySource] = field(default_factory=dict)
     fatigue_reference: FatigueReference | None = None
+    alpha_per_k: float | None = None
 
     def __post_init__(self):
         unknown = set(self.provenance) - set(PROPERTY_NAMES)
@@ -193,6 +194,7 @@ class Material:
     def to_dict(self) -> dict:
         """JSON-ready entry with its per-property sources."""
         return {
+            "alpha_per_k": self.alpha_per_k,
             "name": self.name, "grade": self.grade, "condition": self.condition,
             "thickness_mm": list(self.thickness_mm) if self.thickness_mm else None,
             "is_print": self.is_print, "note": self.source,
@@ -240,25 +242,63 @@ _PRINT_FATIGUE = PropertySource(
 )
 
 
-# The material registry. fatigue_50pct_mpa values for steels are conservative
-# textbook endurance limits (R=-1, polished surface); for non-ferrous metals
-# and polymers they are placeholders pending real S-N test data (aluminum and
-# most polymers have no true endurance limit). Print materials (PLA, PETG) use
-# nominal isotropic 100%-infill coupon values; FDM anisotropy is NOT modeled.
+def _print_sources(grade: str, path: str, modulus: tuple[float, float],
+                   strength: tuple[float, float]) -> dict[str, PropertySource]:
+    """Keep the generic inputs separate from grade-specific comparison data."""
+    source = (
+        "Generic isotropic estimate with no recorded test orientation. "
+        f"For comparison only, Polymaker PolyLite {grade} (ISO 527, GB/T 1040) "
+        "https://wiki.polymaker.com/polymaker-products/more-about-our-products/"
+        f"documents/technical-data-sheets/{path}"
+    )
+    return {
+        "E_mpa": PropertySource(
+            "estimated", source,
+            f"Young’s modulus was {modulus[0]} MPa in X-Y and {modulus[1]} MPa in Z.",
+        ),
+        "yield_mpa": PropertySource(
+            "estimated", source,
+            f"Tensile strength was {strength[0]} MPa in X-Y and {strength[1]} MPa in Z. "
+            "These measurements do not establish yield strength.",
+        ),
+        "fatigue_50pct_mpa": _PRINT_FATIGUE,
+    }
+
+
+# Screening anchors. The cycle count and endurance plateau are model assumptions.
 MATERIALS: dict[str, Material] = {
-    "spring_steel": Material("spring_steel", 200000.0, 0.30, 1500.0, 750.0, 7850.0, False,
-                             "textbook R=-1 polished endurance limit"),
+    "spring_steel": Material("spring_steel", 200000.0, 0.30, 1500.0, 600.0, 7850.0, False,
+                             "Estimated reversed-bending strength", alpha_per_k=12e-6,
+                             provenance={"fatigue_50pct_mpa": PropertySource(
+                                 "estimated",
+                                 "Approximate 1095 chart reading in docs/materials.md [13,14]",
+                                 "1 mm strip, reversed bending. Cycle count unspecified. "
+                                 "No published value at 2.5–3.5 mm.")}),
     "Al6061T6": Material("Al6061T6", 69000.0, 0.33, 276.0, 96.0, 2700.0, False,
-                         "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit"),
+                         "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit",
+                         alpha_per_k=23.6e-6,
+        provenance={"fatigue_50pct_mpa": PropertySource(
+            "estimated", "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit",
+            "No true endurance limit. 97 MPa at 5 × 10⁸ cycles in docs/materials.md [9].")}),
     "Ti6Al4V": Material("Ti6Al4V", 113800.0, 0.34, 880.0, 510.0, 4430.0, False,
-                        "PLACEHOLDER fatigue 0.58×yield"),
-    "PEEK": Material("PEEK", 3600.0, 0.38, 97.0, 35.0, 1320.0, False, "PLACEHOLDER fatigue ~0.36×yield"),
+                        "PLACEHOLDER fatigue 0.58×yield",
+        provenance={"fatigue_50pct_mpa": PropertySource(
+            "estimated", "PLACEHOLDER fatigue 0.58×yield",
+            "No cited S-N data or surface condition.")}),
+    "PEEK": Material("PEEK", 3600.0, 0.38, 97.0, 35.0, 1320.0, False,
+                     "PLACEHOLDER fatigue ~0.36×yield",
+        provenance={"fatigue_50pct_mpa": PropertySource(
+            "estimated", "PLACEHOLDER fatigue ~0.36×yield",
+            "No cited S-N data or specimen condition.")}),
     "pla": Material("pla", 3500.0, 0.36, 50.0, 15.0, 1240.0, True,
                     "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled",
-                    provenance={"fatigue_50pct_mpa": _PRINT_FATIGUE}),
+                    provenance=_print_sources("PLA", "pla/polylite-tm-pla",
+                                              (3426.9, 3064.9), (52.3, 40.5))),
     "petg": Material("petg", 2100.0, 0.40, 47.0, 14.0, 1270.0, True,
                      "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled",
-                     provenance={"fatigue_50pct_mpa": _PRINT_FATIGUE}),
+                     alpha_per_k=65e-6,
+                     provenance=_print_sources("PETG", "petg-pet/polylite-tm-petg",
+                                               (2116.8, 1898.7), (50.8, 42.8))),
     # Issue #22. Every property records its status, source and conditions.
     "ss304_annealed": Material(
         "ss304_annealed", 200000.0, 0.28, 205.0, None, 7900.0, False,

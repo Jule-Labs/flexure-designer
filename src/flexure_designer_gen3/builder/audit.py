@@ -36,7 +36,11 @@ from flexure_designer_gen3.builder.connectivity import (
     check_port_connectivity,
 )
 from flexure_designer_gen3.builder.manufacturability_gate import PROCESS_LIMIT_CHECKS
-from flexure_designer_gen3.builder.materials import print_warnings
+from flexure_designer_gen3.builder.materials import (
+    COMPLIANT_MODULE_IDS,
+    find_material,
+    print_warnings,
+)
 from flexure_designer_gen3.builder.plywood import (
     material_reports,
     plywood_materials,
@@ -132,6 +136,30 @@ class CompositionAuditResult:
 # Per-module audit (cached seed evidence).
 # ---------------------------------------------------------------------------
 
+def _beam_width_band(mi: ModuleInstance) -> dict[str, Any] | None:
+    """Isotropic free and laterally constrained bending limits, without changing the solve."""
+    params = mi.parameters or {}
+    material = find_material(str(params.get("material", "spring_steel")))
+    if material is None:
+        return None
+    dimensions = {p.name: params.get(p.name, p.default)
+                  for p in MODULE_REGISTRY[mi.module_id].parameters}
+    bending_keys = {"thickness_mm", "hinge_thickness_mm", "notch_thickness_mm", "blade_width_mm"}
+    key, = bending_keys.intersection(dimensions)
+    t = float(dimensions[key])
+    w = float(dimensions["out_of_plane_thickness_mm"])
+    if t <= 0 or w <= 0:
+        return None
+    nu = material.nu
+    factor = 1 / (1 - nu**2) if nu is not None else None
+    return {
+        "width_over_thickness": w / t,
+        "beam_E_mpa": material.E_mpa,
+        "constrained_E_mpa": material.E_mpa * factor if factor is not None else None,
+        "constrained_factor": factor,
+    }
+
+
 def _audit_module(mi: ModuleInstance) -> PerModuleAuditResult:
     if mi.module_id not in MODULE_REGISTRY:
         return PerModuleAuditResult(
@@ -154,6 +182,8 @@ def _audit_module(mi: ModuleInstance) -> PerModuleAuditResult:
 
     try:
         evidence = audit_fn(mi.parameters or {})
+        if mi.module_id in COMPLIANT_MODULE_IDS and isinstance(evidence, dict):
+            evidence = {**evidence, "beam_width_band": _beam_width_band(mi)}
     except Exception as e:
         return PerModuleAuditResult(
             instance_id=mi.instance_id,
@@ -721,6 +751,20 @@ def audit_composition(comp: Composition, *, match_stroke: bool = True, process: 
     # Hard issues (unknown module, connectivity failure, PRBM chain error, etc.)
     # are the only things that belong in `issues` and block the coupled solve.
     for r in per_module:
+        band = r.evidence.get("beam_width_band")
+        # A decade of separation is a screening heuristic, not a physical transition.
+        if band and band["width_over_thickness"] >= 10:
+            factor = band["constrained_factor"]
+            limit = (
+                f"At fixed stroke, full lateral restraint can raise local bending stiffness "
+                f"and stress by {(factor - 1):.1%} in the isotropic limit."
+                if factor is not None else
+                "The constrained limit is unavailable without Poisson's ratio."
+            )
+            warnings.append(
+                f"{r.instance_id}: wide flexure (width/thickness "
+                f"{band['width_over_thickness']:.1f}). The beam uses uncorrected E. {limit}"
+            )
         if r.status == "out_of_band":
             for msg in r.issues:
                 warnings.append(f"{r.instance_id}: {msg} (outside validated band — warning only)")
