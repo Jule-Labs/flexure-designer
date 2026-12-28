@@ -765,8 +765,9 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
                     else "realized_parasitic_not_mesh_converged"
                 acc.fail("G2", metric, spread, 0.0, -1.0, (), fid,
                          f"realized {name} {a_val:.6g} at elements_across={n_coarse} vs {b_val:.6g} at "
-                         f"{n_fine} (spread {spread:.3g}); with that spread the {limit_txt} verdict could go "
-                         "either way. Refine the mesh before judging this quantity. "
+                         f"{n_fine} (spread {spread:.3g}). The reading is still mesh-dependent. "
+                         f"The spread leaves the verdict for {limit_txt} unresolved. "
+                         "Try changing the design to give this quantity more margin. "
                          "Other limits are checked independently.")
     if flagged or "ratio_in_over_out" in unresolved:
         pass  # readout untrusted / not mesh-converged: ratio band not judged (reported above)
