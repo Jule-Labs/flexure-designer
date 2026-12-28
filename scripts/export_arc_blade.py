@@ -1,6 +1,7 @@
 """Write an isolated nominal arc DXF after checking its radial material width."""
 
 import argparse
+import sys
 from pathlib import Path
 
 from flexure_designer_gen3.builder.arc_blade import ArcBlade
@@ -23,12 +24,19 @@ def main() -> None:
         check = f"{args.process} {source} minimum feature {floor} mm"
         if blade.thickness_mm < floor:
             parser.error(f"Blade width {blade.thickness_mm} mm is below {check}")
+        arc_length = blade.length_mm
         data = blade.outline_dxf_bytes()
         with args.output.open("xb") as stream:
             stream.write(data)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(f"Wrote {args.output} (blade width {blade.thickness_mm} mm, {check}).")
+    if arc_length < floor:
+        print(
+            f"Warning: arc length {arc_length:.6g} mm is below the selected minimum feature "
+            f"{floor:g} mm. Check the sweep and confirm the length with the shop.",
+            file=sys.stderr,
+        )
     print("Width only. Slot clearance, kerf and mounting geometry were not checked.")
 
 

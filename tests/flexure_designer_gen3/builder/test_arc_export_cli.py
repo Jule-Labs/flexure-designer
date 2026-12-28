@@ -10,9 +10,9 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "export_arc_blade.py"
 
 
-def export(path, *options):
+def export(path, *options, sweep="-90"):
     return subprocess.run(
-        [sys.executable, str(SCRIPT), str(path), "--radius-mm", "20", "--sweep-deg", "-90",
+        [sys.executable, str(SCRIPT), str(path), "--radius-mm", "20", f"--sweep-deg={sweep}",
          "--process", "laser", *options],
         capture_output=True, text=True, check=False,
     )
@@ -40,6 +40,14 @@ def test_custom_floor_preserves_nominal_geometry(tmp_path):
     arcs = [e for e in outline.virtual_entities() if e.dxftype() == "ARC"]
     assert sorted(e.dxf.radius for e in arcs) == pytest.approx([19.8, 20.2])
     assert all(e.dxf.center.y == pytest.approx(-20) for e in arcs)
+
+
+def test_short_arc_warns_but_exports_and_accepts_negative_scientific_notation(tmp_path):
+    path = tmp_path / "short-arc.dxf"
+    result = export(path, "--thickness-mm", "0.6", sweep="-5e-1")
+    assert result.returncode == 0, result.stderr
+    assert path.exists()
+    assert "arc length 0.174533 mm is below the selected minimum feature 0.6 mm" in result.stderr
 
 
 @pytest.mark.parametrize("floor", ["nan", "0", "0.61"])
