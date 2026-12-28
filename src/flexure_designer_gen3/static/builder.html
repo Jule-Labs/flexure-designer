@@ -2836,7 +2836,7 @@
 
     <h2>Composition</h2>
     <div style="margin-bottom:var(--space-2);">
-      <select id="example-select" onchange="onExampleSelect(this.value); this.value = ''">
+      <select id="example-select" onchange="onExampleSelect(this.value)">
         <option value="" disabled selected>Load example&#x25BE;</option>
       </select>
     </div>
@@ -4086,6 +4086,7 @@ async function _buildExampleGallery() {
 
 async function onExampleSelect(exampleId) {
   if (!exampleId) return;
+  document.getElementById("example-select").value = "";
   try {
     const r = await fetch(`/api/builder/examples/${encodeURIComponent(exampleId)}`);
     if (!r.ok) { console.error("example fetch failed", r.status); return; }
