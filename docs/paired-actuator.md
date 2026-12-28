@@ -90,7 +90,8 @@ before limiting.
 
 This ideal limit assumes the same capacity in tension and compression.
 For a closing stroke, check that the actuator can transmit tension.
-The prescribed-gap case assumes a rigid actuator. Both modes exclude
+The prescribed-gap case uses the loaded gap change. It does not determine
+which free command produces that change. Both modes exclude
 preload and travel stops.
 
 ### Reduce a free-stroke command to stay within the force limit
