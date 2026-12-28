@@ -7772,6 +7772,29 @@ function _rqNum(id, dflt) {
   return isFinite(v) ? v : dflt;
 }
 
+function requirementsScope(tolerance) {
+  const notes = [
+    "Resonance uses an in-plane model with a free input and a point mass at the output. It excludes out-of-plane payload modes.",
+  ];
+  if (tolerance?.ok && Number.isInteger(tolerance.n_samples) && tolerance.n_samples > 0) {
+    const n = tolerance.n_samples;
+    const passed = Math.round(tolerance.yield_frac * n);
+    notes.push("Batch yield: " + passed + " of " + n + " simulated samples passed.");
+    const labels = {
+      solve: "unsolved", ratio: "ratio", parasitic: "parasitic motion",
+      stock: "outside the plywood stock range",
+      stress: "stress", min_feature: "minimum feature size", gate: "other manufacturing checks",
+    };
+    const failures = Object.entries(tolerance.fail_breakdown || {})
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([key, count]) => (labels[key] || key) + " " + count);
+    if (failures.length) notes.push("Failed checks: " + failures.join(", ") + ".");
+    if (failures.length > 1) notes.push("A sample can fail more than one check.");
+  }
+  return notes.join(" ");
+}
+
 async function runRequirements() {
   const out = document.getElementById("rq-result");
   const btn = document.getElementById("rq-check-btn");
@@ -7849,6 +7872,7 @@ async function runRequirements() {
         return '<div class="rq-row"><span class="rq-mark ' + m + '">' + mark + '</span>'
           + '<span class="rq-name">' + _escHtml(r.name) + '</span><span class="rq-val">' + _escHtml(r.val) + "</span></div>";
       }).join("")
+      + '<div class="rb-note rq-scope">' + _escHtml(requirementsScope(tolR)) + '</div>'
       + '<div class="rq-export"><button class="rq-mini" onclick="exportRequirementsReport()">Export report ↗</button></div>'
       + freeformMaterial.plywoodHtml(dynR?.user_materials)
       + (dynR?.user_materials?.length
@@ -7882,6 +7906,7 @@ function exportRequirementsReport() {
     + "<h1>Flexure Requirements Report</h1><div class='muted'>" + esc(R.label) + "</div>"
     + "<div class='verdict'>" + esc(R.verdictText) + "</div>"
     + "<h2>Scorecard</h2><table><tr><th>Requirement</th><th>Value</th><th>Result</th></tr>" + rowHtml + "</table>"
+    + "<p>" + esc(requirementsScope(R.tolerance)) + "</p>"
     + "<h2>Targets</h2><table>"
     + "<tr><td>Process</td><td>" + esc(t.process) + "</td></tr>"
     + "<tr><td>Payload</td><td>" + t.payload_kg + " kg</td></tr>"

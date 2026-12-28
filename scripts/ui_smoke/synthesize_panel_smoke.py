@@ -338,6 +338,9 @@ with sync_playwright() as p:
     assert "Batch yield" in rq_rows and "Resonance" in rq_rows and "Fatigue" in rq_rows, \
         "requirements scorecard missing rows"
     assert "unavailable" not in rq_rows, "yield/dynamics should compute (partial-spec merge)"
+    scope = page.text_content("#rq-result .rq-scope")
+    assert "excludes out-of-plane payload modes" in scope
+    assert "of 200 simulated samples passed" in scope
     # export report opens a printable window with the scorecard + fidelity caveat
     with ctx.expect_page() as pop:
         page.click("#rq-result .rq-export button")
@@ -346,6 +349,14 @@ with sync_playwright() as p:
     rep.wait_for_timeout(400)
     rep_content = rep.content()
     assert "Scorecard" in rep_content and "Fidelity" in rep_content, "report missing scorecard/fidelity"
+    assert scope in rep_content
+    mixed = page.evaluate("""requirementsScope({ok: true, n_samples: 200, yield_frac: 0.315,
+        fail_breakdown: {min_feature: 62, stress: 96}})""")
+    assert "63 of 200" in mixed and "stress 96, minimum feature size 62" in mixed
+    assert "more than one check" in mixed
+    stock = page.evaluate("""requirementsScope({ok: true, n_samples: 200, yield_frac: 0.9,
+        fail_breakdown: {stock: 20}})""")
+    assert "outside the plywood stock range 20" in stock
     print("[requirements] report exports with scorecard + fidelity caveat")
     rep.close()
     base_verdict = page.text_content("#rq-result .rq-verdict")
