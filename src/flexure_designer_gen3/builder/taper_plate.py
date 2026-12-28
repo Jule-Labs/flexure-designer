@@ -6,7 +6,32 @@ from shapely.geometry import Polygon, box
 
 from .export import geometry_to_dxf_bytes
 from .process_limits import resolve_limits
+from .registry import MODULE_REGISTRY
 from .variable_section import LinearTaperProfile
+
+
+def taper_band_warnings(profile: LinearTaperProfile, reference: str) -> tuple[str, ...]:
+    """Compare nominal dimensions with a straight blade, without qualifying a taper.
+
+    A linear taper reaches both extrema at its endpoints. Check them directly
+    so the result is independent of beam mesh and fabrication overrides.
+    """
+    if reference not in ("fixed_guided_blade", "fixed_fixed_blade"):
+        raise ValueError("Choose fixed_guided_blade or fixed_fixed_blade as the reference.")
+    bands = {p.name: p.validated_band for p in MODULE_REGISTRY[reference].parameters}
+    warnings = []
+    for field, band in (
+        ("length_mm", "length_mm"),
+        ("thickness_start_mm", "thickness_mm"),
+        ("thickness_end_mm", "thickness_mm"),
+    ):
+        value = getattr(profile, field)
+        low, high = bands[band]
+        if not low <= value <= high:
+            warnings.append(
+                f"{field}={value} outside {reference} catalog range [{low:g}, {high:g}] mm"
+            )
+    return tuple(warnings)
 
 
 def taper_plate_dxf(
