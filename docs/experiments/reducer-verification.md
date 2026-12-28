@@ -16,7 +16,10 @@ Read `status` in the JSON file. A successful command means the report was
 written. Only a full S6 scorecard with a passing verdict gives `verified`.
 When the only negative margins are `realized_not_mesh_converged` or
 `realized_parasitic_not_mesh_converged`, the report shows `inconclusive`.
-The two meshes disagree about whether the ratio or drift meets its limit.
+The mesh spread is too large to decide whether the ratio or drift meets
+its limit. This can happen even when both estimates fall inside the band.
+The evaluator checks each quantity independently. For example, a clearly
+reversed output fails the ratio check even if drift is unresolved.
 The raw `scorecard.verdict` stays `fail` so you can inspect the evidence.
 A separate missed limit, such as a payload frequency below the minimum,
 still gives `failed`. The [guide-width check](reducer-width-verification.md)

@@ -720,7 +720,8 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
     band = req.resolved_ratio_band
     band_declared = band is not None
     r = ratio_val if ratio_present else None
-    not_converged = False
+    # An unresolved ratio must not suppress a clear drift miss, or vice versa.
+    unresolved: set[str] = set()
     if not flagged:
         okc, reasonc = getattr(v_coarse, "ok", None), getattr(v_coarse, "reason", None)
         cfid = _mesh_fid(n_coarse)
@@ -759,16 +760,15 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
                 limit_txt = f"limit {req.parasitic_max:.6g}"
             acc.put(f"{key}_spread", spread, name, fid)
             if not stable:
-                not_converged = True
+                unresolved.add(name)
                 metric = "realized_not_mesh_converged" if name == "ratio_in_over_out" \
                     else "realized_parasitic_not_mesh_converged"
                 acc.fail("G2", metric, spread, 0.0, -1.0, (), fid,
                          f"realized {name} {a_val:.6g} at elements_across={n_coarse} vs {b_val:.6g} at "
                          f"{n_fine} (spread {spread:.3g}); with that spread the {limit_txt} verdict could go "
-                         "either way, so the reading is still mesh-dependent, not a property of the design. "
-                         "This is NOT a wrong-value verdict; the design cannot be judged until the realized "
-                         "value is mesh-converged or the spread is smaller.")
-    if flagged or not_converged:
+                         "either way. Refine the mesh before judging this quantity. "
+                         "Other limits are checked independently.")
+    if flagged or "ratio_in_over_out" in unresolved:
         pass  # readout untrusted / not mesh-converged: ratio band not judged (reported above)
     elif band is not None and r is not None:
         lo, hi = band
@@ -789,9 +789,7 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
         # Articulation is not gated for reducers, so an undeclared parasitic limit leaves output
         # quality unjudged — say so instead of letting a pass look complete.
         acc.not_checked.append("G2:parasitic_max not declared (realized parasitic reported, not gated)")
-    if req.parasitic_max is not None and not_converged:
-        pass  # parasitic not judged on a non-converged reading (reported above)
-    elif req.parasitic_max is not None:
+    if req.parasitic_max is not None and "parasitic_ratio" not in unresolved:
         if p is None:
             acc.error("G2.realized_parasitic_ratio", "parasitic_max declared but not measured", fid=fid)
         elif p > req.parasitic_max:
