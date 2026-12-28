@@ -15,11 +15,26 @@ from .fabrication import default_mounting_holes
 from .guide_dxf import read_plate
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject ambiguous fields before a JSON decoder can discard an earlier value."""
+    fields: dict[str, object] = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate JSON field {key!r} in guide handoff.")
+        fields[key] = value
+    return fields
+
+
+def _read_json(path: Path) -> object:
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
+
+
 def load_guide(path: Path) -> studio.Selection:
-    project = json.loads(path.read_text(encoding="utf-8"))
+    project = _read_json(path)
     if (
         not isinstance(project, dict)
         or project.get("format") != "flexure-designer-studio"
+        or isinstance(project.get("version"), bool)
         or project.get("version") != 1
     ):
         raise ValueError("Expected a version 1 Studio project.")
@@ -84,7 +99,7 @@ def handoff(selection: studio.Selection, directory: Path, *, check: bool = False
     drawing = directory / "guide.dxf"
     metadata = _metadata(selection)
     if check:
-        saved = json.loads(manifest.read_text(encoding="utf-8"))
+        saved = _read_json(manifest)
         if not isinstance(saved, dict) or saved.get("units") != "mm":
             raise ValueError("Expected explicit mm units in manifest.")
         if saved.get("revision") != metadata["revision"]:

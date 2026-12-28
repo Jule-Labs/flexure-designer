@@ -23,6 +23,9 @@ def read_plate(data: bytes) -> Polygon:
         raise ValueError("Invalid DXF data") from exc
     if doc.header.get("$INSUNITS") != ezdxf.units.MM:
         raise ValueError("DXF units must be millimetres")
+    # Insertion can shift a drawing even when all model-space vertices match.
+    if doc.header.get("$INSBASE", (0, 0, 0)) != (0, 0, 0):
+        raise ValueError("DXF insertion base must be at the origin")
     contours = []
     entities = list(doc.modelspace())
     if not entities:
@@ -50,6 +53,11 @@ def read_plate(data: bytes) -> Polygon:
             pts.append((x, y))
         if len(pts) < 3:
             raise ValueError("Contours need at least three vertices")
+        # Polygon equality ignores repeated vertices. Include the implicit
+        # closing segment from the last vertex to the first.
+        for index, point in enumerate(pts):
+            if point == pts[index - 1]:
+                raise ValueError(f"CUT contour {len(contours) + 1} has a zero-length segment")
         contours.append(pts)
     polygon = Polygon(contours[0], contours[1:])
     if not polygon.is_valid or polygon.is_empty or polygon.area <= 0:

@@ -1,12 +1,15 @@
 """Review one width coupon without inferring process limits or changing its CSV."""
 
 import csv
+import io
 import json
 import math
 import sys
 from decimal import Decimal
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
+
+from .width_coupon_check import check_pair
 
 _READINGS = ("width_1_mm", "width_2_mm", "width_3_mm")
 _COLUMNS = {
@@ -82,6 +85,24 @@ def _specimen(row, nominal):
     }
 
 
+def _repeat_errors(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compare signed specimen means without pooling individual readings."""
+    complete = [row for row in rows if row["mean_error_mm"] is not None]
+    errors = [row["mean_error_mm"] for row in complete]
+    bounds = [min(errors), max(errors)] if len(errors) >= 2 else None
+
+    def ids_at(value: float) -> list[str]:
+        return [row["specimen_id"] for row in complete if row["mean_error_mm"] == value]
+
+    return {
+        "count": len(complete),
+        "range_mm": bounds,
+        "minimum_ids": ids_at(bounds[0]) if bounds else [],
+        "maximum_ids": ids_at(bounds[1]) if bounds else [],
+        "damaged_ids": [row["specimen_id"] for row in complete if row["damage"]],
+    }
+
+
 def review_widths(stream: TextIO) -> dict:
     """Group repeats by stock, setup, profile and nominal width. Never pool readings."""
     reader = csv.DictReader(stream, strict=True)
@@ -130,6 +151,7 @@ def review_widths(stream: TextIO) -> dict:
                 "survived": sum(r["survived"] is True for r in rows),
                 "failed": sum(r["survived"] is False for r in rows),
                 "unrecorded": sum(r["survived"] is None for r in rows),
+                "repeat_errors": _repeat_errors(rows),
                 "specimens": rows,
             }
         )
@@ -137,6 +159,9 @@ def review_widths(stream: TextIO) -> dict:
 
 
 def _text(report):
+    if "drawing_check" in report:
+        check = report["drawing_check"]
+        print(f"Matched {check['matched_specimens']} specimens to nominal SVG. {check['scope']}")
     for group in report["groups"]:
         print(
             f"{group['process']} | {group['material'] or '?'} "
@@ -147,6 +172,16 @@ def _text(report):
             f"  {group['survived']} survived, {group['failed']} failed, "
             f"{group['unrecorded']} unrecorded"
         )
+        repeats = group["repeat_errors"]
+        if repeats["range_mm"] is not None:
+            low, high = repeats["range_mm"]
+            print(
+                f"  Mean width error across {repeats['count']} specimens: "
+                f"{low:+.6g} mm ({', '.join(repeats['minimum_ids'])}) to "
+                f"{high:+.6g} mm ({', '.join(repeats['maximum_ids'])})"
+            )
+            if repeats["damaged_ids"]:
+                print("  Included with damage notes: " + ", ".join(repeats["damaged_ids"]))
         for r in group["specimens"]:
             status = {True: "survived", False: "failed", None: "unrecorded"}[r["survived"]]
             details = [status]
@@ -171,7 +206,18 @@ def _text(report):
 def _run(args):
     try:
         with args.csv.open(encoding="utf-8-sig", newline="") as stream:
-            report = review_widths(stream)
+            if args.drawing is None:
+                report = review_widths(stream)
+            else:
+                # Check and review the same snapshot, even if the sheet changes on disk.
+                sheet = io.StringIO(stream.read(), newline="")
+                count = check_pair(args.drawing.read_text(encoding="utf-8"), sheet)
+                sheet.seek(0)
+                report = review_widths(sheet)
+                report["drawing_check"] = {
+                    "matched_specimens": count,
+                    "scope": "Nominal layout only. Cut quality and readings are unverified.",
+                }
     except (OSError, ValueError, csv.Error) as exc:
         print(f"review-widths: {exc}", file=sys.stderr)
         return 2
@@ -185,5 +231,8 @@ def _run(args):
 def add_review_parser(sub):
     parser = sub.add_parser("review-widths", help="review as-cut coupon widths and survival")
     parser.add_argument("csv", type=Path, help="measurement CSV for one coupon")
+    parser.add_argument(
+        "--drawing", type=Path, help="require a match with the original width-coupon SVG"
+    )
     parser.add_argument("--json", action="store_true", help="include all individual readings")
     parser.set_defaults(fn=_run)

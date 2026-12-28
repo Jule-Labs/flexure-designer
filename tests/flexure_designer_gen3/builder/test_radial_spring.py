@@ -75,3 +75,23 @@ def test_load_on_attachment_circle_roundoff():
     assert radial_response(**case)["load_z_mm"] > 0
     with pytest.raises(ValueError, match="attachment circle"):
         radial_response(**{**case, "x_mm": 1.980000001})
+
+
+@pytest.mark.parametrize("index", [-1, 4, 1.5, True])
+def test_clamp_index_validation(index):
+    with pytest.raises(ValueError, match="clamp_index"):
+        radial_response(**SPEC, clamp_index=index)
+
+
+@pytest.mark.parametrize("force", [-2, 0, 1])
+def test_clamp_reactions_balance_external_load(force):
+    spec = {**SPEC, "force_n": force}
+    assert "clamp_reaction" not in radial_response(**spec)
+    fz, mx, my = force, spec["y_mm"] * force, -spec["x_mm"] * force
+    for i in range(spec["legs"]):
+        r = radial_response(**spec, clamp_index=i)["clamp_reaction"]
+        assert r["index"] == i
+        fz += r["fz_n"]
+        mx += r["mx_nmm"] + r["y_mm"] * r["fz_n"]
+        my += r["my_nmm"] - r["x_mm"] * r["fz_n"]
+    assert (fz, mx, my) == pytest.approx((0, 0, 0), abs=1e-12)

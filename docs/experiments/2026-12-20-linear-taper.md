@@ -50,7 +50,36 @@ plate effects and physical performance remain unverified.
 
 `LinearTaperProfile(20, 0.8, 0.4)` in `builder.variable_section` works with
 `stepped_segments` and `stepped_chain`. Its `outline_mm` gives the four corners
-in local coordinates. For a future process check, use `min_thickness_mm`.
-A midpoint sample misses the narrowest end of every nonuniform linear taper.
-Freeform controls, validation bands, process checks and slot-plate export
-still need integration before users can build tapered blades in the app.
+in local coordinates.
+
+## Inspect a tapered web in a two-slot plate
+
+Run this from the repository root to write a nominal laser DXF in millimetres.
+
+```sh
+uv run python - <<'PYTHON'
+from pathlib import Path
+from flexure_designer_gen3.builder.taper_plate import taper_plate_dxf
+from flexure_designer_gen3.builder.variable_section import LinearTaperProfile
+
+profile = LinearTaperProfile(20, 1.2, 0.6)
+Path("taper.dxf").write_bytes(taper_plate_dxf(profile))
+PYTHON
+```
+
+The three closed CUT contours describe a 30 × 15.2 mm rectangle and two
+20 mm through slots. Each slot widens from 2 to 2.3 mm as the blade narrows.
+Reverse the endpoints to reverse the taper. The surrounding 5 mm frame
+also carries load, so the isolated beam compliance above does not predict
+the response of this plate.
+
+Choose `process="laser"` or `process="wire_edm"`. The exact thinner endpoint
+and `margin_mm` must meet the material floor. Midpoint sampling would miss
+the thinnest section. Both `slot_mm` and the blade length must meet the slot
+floor. For example, the 0.4 mm end in the earlier example falls below the
+default laser floor of 0.6 mm. Set `min_feature_mm` and `min_slot_mm` to
+match your own process limits.
+
+This standalone drawing leaves kerf compensation, corner radii, wire entry
+and process qualification to the user. Freeform integration and validation
+bands remain open. No physical tests were performed.

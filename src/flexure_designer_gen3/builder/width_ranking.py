@@ -12,6 +12,7 @@ from pydantic import Field
 
 from .process_limits import resolve_limits
 from .studio import Record, Selection
+from .width_scenarios import WidthPlan, scenarios
 from .width_screen import screen
 
 
@@ -72,6 +73,13 @@ def _scenarios(plan, ids, cases):
         elif expected[name] != offsets:
             raise ValueError("Inconsistent bounds or nominal offsets.")
         actual[name] = offsets
+    if uniform and band:
+        # Check the sample count above before generating any draws. Study
+        # files may reorder rows or keys, but each named draw must replay.
+        replay = WidthPlan.model_validate(plan.model_dump())
+        for name, generated in scenarios(replay, sorted(ids)):
+            if actual[name] != generated:
+                raise ValueError(f"{name} offsets do not match seed {plan.seed}.")
     return actual
 
 
@@ -216,6 +224,33 @@ def _sensitivity(studies, nominal, choice):
     }
 
 
+def _recheck_comparison(ranking, fresh):
+    """Compare independent draws without pairing cases or imputing solver failures."""
+
+    def counts(summary):
+        return {
+            "samples": summary["evaluated_variations"],
+            "passed": summary["passed"],
+            "unresolved": summary["unresolved"],
+        }
+
+    original, repeat = counts(ranking), counts(fresh)
+    # Equal rates cancel exactly even when the two sample counts differ.
+    n, m = original["samples"], repeat["samples"]
+    change = repeat["passed"] * n - original["passed"] * m
+    return {
+        "ranking": original,
+        "fresh": repeat,
+        "fresh_nominal_status": fresh["cases"]["nominal"]["status"],
+        "change_percentage_points": 100 * change / (n * m),
+        "possible_change_percentage_points": {
+            "min": 100 * (change - original["unresolved"] * m) / (n * m),
+            "max": 100 * (change + repeat["unresolved"] * n) / (n * m),
+        },
+        "scope": "Fresh minus ranking. Bounds cover unresolved draws only.",
+    }
+
+
 def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
     """Rank nominally eligible designs, retaining all failed or unresolved cases."""
     if len(reports) < 2 or objective not in ("nominal", "robust"):
@@ -224,10 +259,10 @@ def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
     base, plan, _, offsets, _ = next(iter(studies.values()))
     limits = next((s.limits for s in studies.values() if s.limits is not None), None)
     scores = {}
-    for name, (selection, other, floors, scenarios, summary) in studies.items():
+    for name, (selection, other, floors, candidate_offsets, summary) in studies.items():
         if selection.spec != base.spec or selection.depth != base.depth:
             raise ValueError("Candidates require the same brief, locks and stock depth.")
-        if other != plan or scenarios != offsets:
+        if other != plan or candidate_offsets != offsets:
             raise ValueError("Candidates require identical plans and offsets.")
         if floors is not None and floors != limits:
             raise ValueError("Candidates require identical process limits.")
@@ -273,7 +308,12 @@ def compare(reports: dict, *, objective="robust", recheck=None) -> dict:
 
         if draws(fresh) & draws(offsets):
             raise ValueError("Recheck repeats a ranking sample.")
-        result["recheck"] = {"plan": check_plan.model_dump(), "offsets_mm": fresh, **summary}
+        result["recheck"] = {
+            "plan": check_plan.model_dump(),
+            "offsets_mm": fresh,
+            **summary,
+            "comparison": _recheck_comparison(studies[winner].summary, summary),
+        }
     return result
 
 

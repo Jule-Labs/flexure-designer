@@ -80,6 +80,10 @@ def test_unavailable_evidence_and_single_feature_bounds():
     )
     cases = [reference, low, high]
     result = _feature_effects(WidthPlan(variation_mm=0.1), cases)
+    high_metrics = result["combined"]["high"]["metrics"]
+    assert high_metrics["peak_stress_mpa"]["residual"] == 0
+    assert high_metrics["signed_input_output_ratio"]["residual"] is None
+    assert result["combined"]["low"]["metrics"]["force_n"]["sum_of_deltas"] is None
     pair = result["by_feature"]["blade"]
     assert pair["low"]["delta"]["force_n"] is None
     assert pair["low"]["checks"]["motion_clearance"] is None

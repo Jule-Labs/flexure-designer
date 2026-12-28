@@ -1,0 +1,61 @@
+"""DXF export checks for linear taper plates (#51)."""
+
+from io import StringIO
+
+import ezdxf
+import pytest
+from shapely.geometry import Polygon
+
+from flexure_designer_gen3.builder.taper_plate import taper_plate_dxf
+from flexure_designer_gen3.builder.variable_section import LinearTaperProfile
+
+
+@pytest.mark.parametrize("start,end", [(1.2, 0.6), (0.6, 1.2), (0.6, 0.6)])
+def test_cut_contours_preserve_exact_taper(start, end):
+    data = taper_plate_dxf(LinearTaperProfile(20, start, end))
+    doc = ezdxf.read(StringIO(data.decode()))
+    assert doc.units == ezdxf.units.MM
+    entities = list(doc.modelspace())
+    assert len(entities) == 3
+    assert all(e.dxftype() == "LWPOLYLINE" and e.closed and e.dxf.layer == "CUT" for e in entities)
+    rings = [Polygon(e.get_points("xy")) for e in entities]
+    lower, frame, upper = sorted(rings, key=lambda ring: ring.centroid.y)
+    outer = max(start, end) / 2 + 2
+    assert frame.bounds == pytest.approx((-5, -outer - 5, 25, outer + 5))
+    assert lower.distance(upper) == pytest.approx(min(start, end))
+    for sign, slot in ((1, upper), (-1, lower)):
+        assert slot.equals(
+            Polygon(
+                [(0, sign * start / 2), (20, sign * end / 2), (20, sign * outer), (0, sign * outer)]
+            )
+        )
+
+
+@pytest.mark.parametrize("start,end", [(0.599, 1.2), (1.2, 0.599)])
+def test_thin_endpoint_controls_web_limit(start, end):
+    profile = LinearTaperProfile(20, start, end)
+    with pytest.raises(ValueError, match="blade thickness"):
+        taper_plate_dxf(profile)
+    assert taper_plate_dxf(profile, min_feature_mm=0.5)
+    assert taper_plate_dxf(profile, process="wire_edm")
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"slot_mm": 0.5},
+        {"margin_mm": 0.5},
+        {"min_slot_mm": 2.1},
+        {"slot_mm": float("nan")},
+        {"margin_mm": float("inf")},
+        {"process": "fdm"},
+    ],
+)
+def test_rejects_invalid_plate_dimensions_or_process(kwargs):
+    with pytest.raises(ValueError):
+        taper_plate_dxf(LinearTaperProfile(20, 1.0, 1.0), **kwargs)
+
+
+def test_short_slot_must_also_meet_slot_floor():
+    with pytest.raises(ValueError, match="slot length"):
+        taper_plate_dxf(LinearTaperProfile(0.5, 1, 1))
