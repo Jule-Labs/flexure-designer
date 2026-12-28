@@ -7,6 +7,7 @@ import ezdxf
 import pytest
 from shapely.geometry import LineString, Polygon
 
+from flexure_designer_gen3.builder.notch_plate_check import elliptical_specimen_polygon
 from flexure_designer_gen3.builder.notch_specimen_dxf import notch_specimen_dxf
 from flexure_designer_gen3.builder.variable_section import EllipticalNotchProfile
 
@@ -37,6 +38,11 @@ def test_notch_specimen_dxf_readback_matches_analytic_outline(a):
     assert outline[-1] == pytest.approx(outline[0], abs=1e-9)
     blank = Polygon(outline[:-1])
     assert blank.is_valid and not blank.exterior.is_ccw
+    plate_blank = elliptical_specimen_polygon(profile, block_mm=7)
+    # The plate helper facets each circular quadrant into 256 segments. At the
+    # largest axial scale (a=6, b=3), its maximum sagitta is about 2.9e-5 mm;
+    # the DXF readback adds at most the 1e-5 mm ellipse flattening tolerance.
+    assert blank.boundary.hausdorff_distance(plate_blank.boundary) <= 5e-5
     assert blank.area == pytest.approx(7 * (2 * a + 14) - math.pi * a * 3, rel=1e-5)
     assert blank.bounds == pytest.approx((-7, -3.5, 2 * a + 7, 3.5))
     for x in (0, a / 2, a, 2 * a):
