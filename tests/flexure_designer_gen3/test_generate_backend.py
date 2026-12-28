@@ -24,6 +24,12 @@ def test_generate_start_defaults_to_claudecli_no_api_key(monkeypatch, tmp_path):
     class _FakeProc:
         pid = 4321
 
+        def wait(self):
+            return 0
+
+        def poll(self):
+            return 0
+
     def _fake_popen(cmd, **kw):
         captured["cmd"] = cmd
         return _FakeProc()

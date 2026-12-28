@@ -7,7 +7,6 @@ deferred to v1 (post-Gate-3).
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from flexure_designer._json_strict import dumps_strict
 from flexure_designer_next.problem import (
     Material2D,
     Port,
@@ -152,7 +152,7 @@ def save_run_record(record: RunRecord, base_dir: Path) -> Path:
         "seed": record.seed,
         "timestamp_utc": timestamp,
     }
-    (out_dir / "config.json").write_text(json.dumps(config_with_meta, indent=2))
-    (out_dir / "metrics.json").write_text(json.dumps(record.metrics_history, indent=2))
+    (out_dir / "config.json").write_text(dumps_strict(config_with_meta, indent=2))
+    (out_dir / "metrics.json").write_text(dumps_strict(record.metrics_history, indent=2))
     np.save(out_dir / "density.npy", record.density_final)
     return out_dir

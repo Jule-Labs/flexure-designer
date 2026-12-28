@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
+from flexure_designer._json_strict import dumps_strict
 from flexure_designer.exporters.dxf import export_candidate_dxf
 from flexure_designer.exporters.png import export_candidate_png
 from flexure_designer.exporters.stl import export_candidate_stl
@@ -45,7 +45,7 @@ def _write_deformation_json(cand, spec, mesh_size: float, out_path: Path) -> Non
         "target_stroke": float(spec.motion.target_stroke),
         "yield_mpa": float(spec.plate.material.yield_mpa),
     }
-    out_path.write_text(json.dumps(payload))
+    out_path.write_text(dumps_strict(payload))
 # === end drag-to-deform export ===
 
 
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
             "best_score": log["best_score"],
             "n_cuts_in_best": len(cand.cuts),
         }
-        (args.out / "evolution-log.json").write_text(json.dumps(log_to_save, indent=2))
+        (args.out / "evolution-log.json").write_text(dumps_strict(log_to_save, indent=2))
         print(f"OK — best_score={log['best_score']:.3f}; outputs in {args.out}")
         return 0
 

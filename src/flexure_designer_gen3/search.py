@@ -9,6 +9,7 @@ Encoding strategy (v0):
 """
 from __future__ import annotations
 
+import tempfile
 from dataclasses import dataclass
 
 import numpy as np
@@ -358,7 +359,7 @@ class _FamilyProblem(Problem):
         self.spec = spec
         self.family_id = family_id
         self.base_bundle = base_bundle
-        self.run_dir = run_dir or Path("/tmp/gen3_run")
+        self.run_dir = run_dir or Path(tempfile.gettempdir()) / "gen3_run"
         self.use_finite_stroke_in_loop = use_finite_stroke_in_loop
         self.use_finite_stroke_stress_in_loop = use_finite_stroke_stress_in_loop
         self.target_yield_mpa = target_yield_mpa
@@ -766,7 +767,7 @@ def run_search_for_family(
         **_minimize_kwargs,
     )
     return PareteArchive(
-        run_dir=run_dir or Path("/tmp/gen3_run"),
+        run_dir=run_dir or Path(tempfile.gettempdir()) / "gen3_run",
         entries=problem.evaluations,
     )
 
@@ -863,7 +864,9 @@ def run_search_multi_family(
             gen_callback=gen_callback,
         )
         all_entries.extend(sub.entries)
-    return PareteArchive(run_dir=run_dir or Path("/tmp/gen3_run"), entries=all_entries)
+    return PareteArchive(
+        run_dir=run_dir or Path(tempfile.gettempdir()) / "gen3_run", entries=all_entries
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -837,7 +837,7 @@ def composition_to_stl_bytes(comp: Composition) -> bytes:
 
 
 def composition_id(comp: Composition) -> str:
-    payload = json.dumps(composition_to_dict(comp), sort_keys=True).encode("utf-8")
+    payload = json.dumps(composition_to_dict(comp), allow_nan=False, sort_keys=True).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()[:12]
 
 
@@ -845,7 +845,7 @@ def save_composition(comp: Composition, root_dir: Path) -> str:
     root_dir.mkdir(parents=True, exist_ok=True)
     cid = composition_id(comp)
     (root_dir / f"{cid}.json").write_text(
-        json.dumps(composition_to_dict(comp), indent=2),
+        json.dumps(composition_to_dict(comp), allow_nan=False, indent=2),
         encoding="utf-8",
     )
     return cid

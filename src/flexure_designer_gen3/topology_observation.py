@@ -353,7 +353,7 @@ def generate_topology_observation(
 
     return {
         "schema_version": 1,
-        "generated_at": datetime.datetime.utcnow().isoformat() + "Z",
+        "generated_at": datetime.datetime.now(datetime.UTC).isoformat().replace("+00:00", "Z"),
         "spec_summary": spec_summary,
         "top_candidates": top_candidates,
     }
