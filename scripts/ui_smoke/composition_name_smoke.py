@@ -37,6 +37,10 @@ def main():
             select.select_option(label=title)
             check_saved(title)
             expect(select).to_have_value("")
+        # The gallery title should win over an internal recipe label.
+        title = "Serpentine folded-beam spring"
+        select.select_option(label=title)
+        check_saved(title)
         page.locator("#tab-generate").click()
         architecture = page.locator(".arch-card").first
         with page.expect_response("**/api/builder/build_architecture") as response:

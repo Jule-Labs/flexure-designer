@@ -4101,7 +4101,7 @@ async function onExampleSelect(exampleId) {
     state.composition.mounting_holes = comp.mounting_holes || [];
     freeformMaterial.adopt(state.composition, comp);
     const exMeta = state.examples.find(e => e.id === exampleId);
-    state.composition.label = comp.label || exMeta?.name || exampleId;
+    state.composition.label = exMeta?.name || comp.label || exampleId;
     _syncCompNameInput();
     state.composition.snap_tolerance_mm = comp.snap_tolerance_mm != null
       ? comp.snap_tolerance_mm : 0.5;
