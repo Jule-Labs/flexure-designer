@@ -318,6 +318,28 @@ def test_print_warning_checks_each_blade_and_skips_steel():
             assert not warnings
 
 
+@pytest.mark.parametrize("name", ["pla", "petg", "mixed"])
+@pytest.mark.parametrize("stroke", [0.1, 2.0])
+def test_placeholder_fatigue_is_screening_only(name, stroke):
+    comp = (_mixed_guide("petg") if name == "mixed"
+            else materials.with_material(get_example("parallel_guide"), name))
+    report = dynamics_fatigue.dynamics_fatigue_report(
+        comp, rated_stroke_mm=stroke, spec={"min_fatigue_cycles": 1000})
+    check = report["checks"]["fatigue"]
+    assert check["pass"] is None
+    assert "placeholder" in check["reason"]
+    assert "placeholder" in report["fidelity"]
+    assert check["cycles"] == report["fatigue"]["cycles"]
+    assert check["infinite"] or check["cycles"] is not None
+
+
+def test_supported_steel_fatigue_report_still_assesses_pass():
+    comp = materials.with_material(get_example("parallel_guide"), "spring_steel")
+    report = dynamics_fatigue.dynamics_fatigue_report(
+        comp, rated_stroke_mm=0.1, spec={"min_fatigue_cycles": 1000})
+    assert report["checks"]["fatigue"]["pass"] is True
+
+
 def test_mixed_fatigue_uses_weakest_anchors():
     comp = _mixed_guide("petg", "left_blade")
     life = dynamics_fatigue.fatigue_life_cycles(comp, rated_stroke_mm=0.1)
