@@ -85,10 +85,18 @@ def _supports_pass(audit, stroke, tolerance):
     )
 
 
-async def propose(client, max_force: float, budget: int):
+def _validate_plan(widths_mm: tuple[float, ...], budget: int) -> None:
+    if type(budget) is not int or not 1 <= budget <= len(widths_mm):
+        raise ValueError("Choose a budget from 1 to the number of proposed widths.")
+    if any(type(w) not in (int, float) or not math.isfinite(w) or w <= 0 for w in widths_mm):
+        raise ValueError("Choose finite positive widths in mm.")
+    if len(set(widths_mm)) != len(widths_mm):
+        raise ValueError("Choose distinct widths in mm.")
+
+
+async def propose(client, max_force: float, budget: int, widths_mm: tuple[float, ...] = WIDTHS_MM):
     """Compare independent copies. A new brief always starts a new evaluation."""
-    if not 1 <= budget <= len(WIDTHS_MM):
-        raise ValueError("Choose one to three proposals from the example list.")
+    _validate_plan(widths_mm, budget)
     brief = BeamBrief(
         stroke=0.1,
         ratio=1.0,
@@ -106,6 +114,7 @@ async def propose(client, max_force: float, budget: int):
         "brief": brief.model_dump(),
         "locked": LOCKED,
         "budget": budget,
+        "widths_mm": list(widths_mm),
         "model": "Linear beam estimates",
         "trials": [],
         "selected": None,
@@ -114,7 +123,7 @@ async def propose(client, max_force: float, budget: int):
     best_composition = None
     baseline = canonical(composition_to_dict(get_example("parallel_guide")))
     seen_ids = set()
-    for width in WIDTHS_MM[:budget]:
+    for width in widths_mm[:budget]:
         row = {
             "design_id": None,
             "revision": None,
@@ -222,10 +231,10 @@ async def propose(client, max_force: float, budget: int):
     return report, project
 
 
-async def replay(max_force: float, budget: int):
+async def replay(max_force: float, budget: int, widths_mm: tuple[float, ...] = WIDTHS_MM):
     async with Client(build_server()) as client:
         try:
-            return await propose(client, max_force, budget)
+            return await propose(client, max_force, budget, widths_mm)
         except ValueError as exc:
             # Leave the MCP task group normally so it cannot wrap the diagnostic.
             failure = exc
@@ -236,14 +245,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="new directory for this run")
     parser.add_argument("--max-force", type=float, default=5.0, help="input force limit in N")
-    parser.add_argument("--budget", type=int, choices=range(1, 4), default=3)
+    parser.add_argument("--width-mm", type=float, action="append",
+                        help="left blade width, repeat in trial order (default 0.70, 0.45, 0.40)")
+    parser.add_argument("--budget", type=int, help="how many widths to try (default all)")
     args = parser.parse_args()
     if not math.isfinite(args.max_force) or args.max_force <= 0:
         parser.error("Choose a finite positive force limit in N.")
+    widths = tuple(args.width_mm or WIDTHS_MM)
+    budget = len(widths) if args.budget is None else args.budget
+    try:
+        _validate_plan(widths, budget)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.directory.exists():
         parser.error("Choose a new directory for each brief.")
     try:
-        report, project = anyio.run(replay, args.max_force, args.budget)
+        report, project = anyio.run(replay, args.max_force, budget, widths)
     except ValueError as exc:
         parser.exit(1, f"Replay stopped. {exc}\nNo report or project was written.\n")
     args.directory.mkdir(parents=True)
