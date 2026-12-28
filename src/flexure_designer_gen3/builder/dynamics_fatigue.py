@@ -268,7 +268,11 @@ def dynamics_fatigue_report(
                              "pass": None if life is None else life >= spec["min_fatigue_cycles"]}
         if caution:
             checks["fatigue"]["pass"] = None
-            checks["fatigue"]["reason"] = caution
+            # Placeholder data prevents an assessment, but must not hide an
+            # independent static-yield warning found by the stress calculation.
+            mean, strength = fat.get("mean_stress_mpa"), fat.get("yield_mpa")
+            static_note = fat["note"] if mean is not None and strength is not None and mean >= strength else ""
+            checks["fatigue"]["reason"] = "; ".join(filter(None, (caution, static_note)))
         elif life is None:
             checks["fatigue"]["reason"] = fat["note"]
 

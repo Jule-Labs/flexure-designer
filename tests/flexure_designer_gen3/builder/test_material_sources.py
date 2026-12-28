@@ -333,6 +333,18 @@ def test_placeholder_fatigue_is_screening_only(name, stroke):
     assert check["infinite"] or check["cycles"] is not None
 
 
+def test_placeholder_report_preserves_static_yield_warning():
+    comp = materials.with_material(get_example("parallel_guide"), "pla")
+    report = dynamics_fatigue.dynamics_fatigue_report(
+        comp, rated_stroke_mm=20.0, cycle_ratio_R=0.0,
+        spec={"min_fatigue_cycles": 1e5})
+    check = report["checks"]["fatigue"]
+    assert check["pass"] is None
+    assert "PLA fatigue data are placeholders" in check["reason"]
+    assert "mean stress ≥ yield — static failure regime" in check["reason"]
+    assert report["fatigue"]["mean_stress_mpa"] >= report["fatigue"]["yield_mpa"]
+
+
 def test_supported_steel_fatigue_report_still_assesses_pass():
     comp = materials.with_material(get_example("parallel_guide"), "spring_steel")
     report = dynamics_fatigue.dynamics_fatigue_report(
