@@ -2836,7 +2836,7 @@
 
     <h2>Composition</h2>
     <div style="margin-bottom:var(--space-2);">
-      <select id="example-select" onchange="onExampleSelect(this.value)">
+      <select id="example-select" onchange="onExampleSelect(this.value); this.value = ''">
         <option value="" disabled selected>Load example&#x25BE;</option>
       </select>
     </div>
@@ -3679,6 +3679,7 @@ async function loadArchitecture(name) {
     state.composition.mounting_holes = comp.mounting_holes || [];
     freeformMaterial.adopt(state.composition, comp);
     state.composition.label = comp.label || name;
+    _syncCompNameInput();
     state.composition.snap_tolerance_mm = comp.snap_tolerance_mm != null ? comp.snap_tolerance_mm : 0.5;
     state.composition.input_stroke_tolerance_frac = comp.input_stroke_tolerance_frac != null
       ? comp.input_stroke_tolerance_frac : 0.05;
@@ -4098,7 +4099,9 @@ async function onExampleSelect(exampleId) {
     state.composition.groups = comp.groups || [];
     state.composition.mounting_holes = comp.mounting_holes || [];
     freeformMaterial.adopt(state.composition, comp);
-    state.composition.label = comp.label || "";
+    const exMeta = state.examples.find(e => e.id === exampleId);
+    state.composition.label = comp.label || exMeta?.name || exampleId;
+    _syncCompNameInput();
     state.composition.snap_tolerance_mm = comp.snap_tolerance_mm != null
       ? comp.snap_tolerance_mm : 0.5;
     state.composition.input_stroke_tolerance_frac = comp.input_stroke_tolerance_frac != null
@@ -4127,7 +4130,6 @@ async function onExampleSelect(exampleId) {
     if (typeof _resetForceFeel === "function") _resetForceFeel();
 
     // Show the example's description + verification string.
-    const exMeta = state.examples.find(e => e.id === exampleId);
     const descEl = document.getElementById("example-description");
     if (descEl && exMeta && exMeta.description) {
       // Surface the verification string: "cr" → "Coupled FE verified", "precision" → "Precision (linear) verified".
