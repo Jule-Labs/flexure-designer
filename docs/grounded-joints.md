@@ -28,6 +28,8 @@ input and one output on free translation axes. They can share a port.
 | `pin` | Rotation | X and Y forces |
 | `slider_x` | X translation | Y force and moment |
 | `slider_y` | Y translation | X force and moment |
+| `pin_slot_x` | X translation and rotation | Y force |
+| `pin_slot_y` | Y translation and rotation | X force |
 | `clamp` | None | Both forces and moment |
 
 The load acts along the input axis. All axes are global. Each support reports
@@ -35,6 +37,27 @@ displacements `x_mm`, `y_mm`, and `rotation_rad` and reactions `fx_n`, `fy_n`,
 and `moment_n_mm`. Positive rotation and moment are counterclockwise.
 A single pin leaves the frame free to rotate. Add a second support to restrain it.
 Separate mounts need distinct ports. Additional grounded pivots are unsupported.
+
+## When the guide can rotate
+
+Use a pin in a slot when the tip can turn as it travels. Keep the same
+cantilever and load from the example above and change the rail support.
+
+```python
+slotted = joint_response(
+    study, supports={"base": "clamp", "rail": "pin_slot_y"}, force_n=0.1
+)
+print(slotted["output_mm"], slotted["supports"]["rail"]["rotation_rad"])
+```
+
+The linear model predicts 0.144 mm of travel and 0.0072 rad of tip rotation.
+The slider holds the tip level with a −1.5 N·mm moment and travels 0.036 mm.
+Releasing the moment changes the tip displacement from FL³/(12EI) to FL³/(3EI).
+
+The slot constrains motion across the rail in either direction. It has no
+friction, clearance or end stops. Two parallel slots alone leave the frame
+free to translate along them. For a simply supported horizontal beam,
+use a pin at one end and `pin_slot_x` at the other.
 
 ## Checks and limits
 
