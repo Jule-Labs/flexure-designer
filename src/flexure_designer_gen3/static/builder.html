@@ -3678,7 +3678,7 @@ async function loadArchitecture(name) {
     state.composition.groups = comp.groups || [];
     state.composition.mounting_holes = comp.mounting_holes || [];
     freeformMaterial.adopt(state.composition, comp);
-    state.composition.label = comp.label || name;
+    state.composition.label = name;
     _syncCompNameInput();
     state.composition.snap_tolerance_mm = comp.snap_tolerance_mm != null ? comp.snap_tolerance_mm : 0.5;
     state.composition.input_stroke_tolerance_frac = comp.input_stroke_tolerance_frac != null

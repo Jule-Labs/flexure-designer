@@ -42,11 +42,10 @@ def main():
         select.select_option(label=title)
         check_saved(title)
         page.locator("#tab-generate").click()
-        architecture = page.locator(".arch-card").first
-        with page.expect_response("**/api/builder/build_architecture") as response:
-            fallback = architecture.locator(".arch-name").inner_text()
-            architecture.click()
-        check_saved(response.value.json().get("label") or fallback)
+        architecture = page.locator(".arch-card").filter(has_text="precision_xy")
+        title = architecture.locator(".arch-name").inner_text()
+        architecture.click()
+        check_saved(title)
         browser.close()
 
 
