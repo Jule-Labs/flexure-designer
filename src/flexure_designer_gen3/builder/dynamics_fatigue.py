@@ -235,7 +235,7 @@ def dynamics_fatigue_report(
 
     spec keys (all optional): ``min_resonance_hz``, ``min_fatigue_cycles``, ``payload_kg``,
     ``rated_input_stroke_mm``, ``cycle_ratio_R``. Returns the metrics + per-requirement
-    pass/fail + a ``fidelity`` label. Missing metrics and placeholder endurance
+    pass/fail + a ``fidelity`` label. Missing metrics and PLA or PETG placeholder endurance
     data leave the corresponding target unassessed. Raw screening values are retained.
     """
     spec = spec or {}

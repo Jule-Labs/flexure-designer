@@ -7856,9 +7856,9 @@ async function runRequirements() {
 
     // verdict: MEETS only if every TARGETED requirement was assessed AND passed.
     const required = rows.filter(r => r.required);
-    const anyUnavailable = required.some(r => r.pass === null);
+    const anyFailed = required.some(r => r.pass === false);
     const allReqPass = required.length > 0 && required.every(r => r.pass === true);
-    const status = anyUnavailable ? "incomplete" : (allReqPass ? "meets" : "fails");
+    const status = anyFailed ? "fails" : (allReqPass ? "meets" : "incomplete");
     const verdictText = status === "meets" ? "✓ MEETS REQUIREMENTS"
       : status === "incomplete" ? "⚠ INCOMPLETE — a requirement could not be assessed"
       : "✗ DOES NOT MEET REQUIREMENTS";

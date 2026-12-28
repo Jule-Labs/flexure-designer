@@ -3041,7 +3041,7 @@ def builder_dynamics_fatigue(body: dict) -> dict:
     Body: {"composition": <Composition>, "payload_kg": float?, "cycle_ratio_R": float?,
     "spec": {"min_resonance_hz"?, "min_fatigue_cycles"?, ...}?}. Returns the first natural
     frequency, an estimated cycles-to-failure under the duty cycle, and per-requirement
-    pass/fail. Placeholder fatigue data leave the life check unassessed (HTTP 200)."""
+    pass/fail. PLA and PETG placeholders leave the life check unassessed (HTTP 200)."""
     from flexure_designer_gen3.builder.dynamics_fatigue import dynamics_fatigue_report
     comp_dict = body.get("composition", body)
     try:
