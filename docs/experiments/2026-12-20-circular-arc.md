@@ -81,3 +81,24 @@ sweep to +90° to mirror the outline above the X axis.
 The polyline stores each arc using its DXF bulge, so solver chord count
 does not affect the drawing. This is nominal geometry for an isolated blade.
 It includes no mounts, slot plate, kerf compensation or process checks.
+
+### Check the blade width before writing
+
+From the repository root, choose the intended process and a new filename.
+
+```sh
+uv run python scripts/export_arc_blade.py arc-laser.dxf --process laser \
+  --radius-mm 20 --sweep-deg -90 --thickness-mm 0.6
+```
+
+The radial width is constant along the arc. The command accepts a width
+equal to the selected minimum feature. For example, the 0.4 mm blade above
+falls below the default laser floor of 0.6 mm, so the command stops before
+writing. Use `--min-feature-mm` to supply your own process limit. The
+other available processes are `wire_edm` and `fdm`. Existing files are
+never overwritten.
+
+This screen compares nominal material width only. It leaves the two radii
+unchanged and makes no claim about tool access, slot clearance, kerf,
+mounting geometry or physical performance. The Python method above still
+exports nominal geometry without a process check.
