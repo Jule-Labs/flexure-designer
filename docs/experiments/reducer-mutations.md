@@ -4,7 +4,7 @@ Generate the first proposed children for the three [Evolve strategies](https://g
 Run from the repository root and keep each file for replay.
 
 ```sh
-for seed in 17 42 73; do
+for seed in 4 17 42 73; do
   uv run python -m flexure_designer_gen3.builder.reducer_mutations --seed "$seed" > "children-$seed.json"
 done
 ```
@@ -17,8 +17,10 @@ It needs no saved solver results.
 For each parent, change both blades in either the inner or outer pair.
 The seed selects the pair and draws four distinct widths from 0.36 through
 0.50 mm in 0.01 mm steps, excluding the starting width of 0.38 mm.
-This experiment explores extra wire EDM margin and keeps paired blades
-symmetric. These choices define the experiment only.
+The sampled widths increase the 0.35 mm blades and can move the 0.38 mm
+blades either way. For example, seed 4 gives child c1 an outer-pair width of
+0.37 mm from 0.38 mm. Each pair stays symmetric. These choices define the
+experiment only.
 
 Read the child IDs under `strategies` in parent order. Each list has four
 entries. The file stores five children because one parent has two alternatives.
@@ -32,6 +34,7 @@ entries. The file stores five children because one parent has two alternatives.
 
 | Seed | Parent | Switched drive | Edited pair | New width (mm) |
 |---:|---|---|---|---:|
+| 4 | p1 | Intermediate | Outer | 0.37 |
 | 17 | p3 | Platform | Outer | 0.50 |
 | 42 | p0 | Intermediate | Outer | 0.36 |
 | 73 | p2 | Platform | Inner | 0.44 |
