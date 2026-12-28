@@ -77,6 +77,42 @@ def _control(data):
     )
 
 
+def _verified_force(row):
+    return next(c["value"] for c in row["verification"]["checks"] if c["key"] == "force")
+
+
+def _family_summary(results):
+    """Use the nominal Studio ranking, including its trial ID tie-break."""
+    families = {}
+    for family in guides.FAMILIES:
+        members = [row for row in results if row["family"] == family]
+        passing = [row for row in members if row["verified_position"] is not None]
+        best = min(passing, key=lambda row: row["verified_position"], default=None)
+        families[family] = {
+            "finalists": len(members),
+            "verified": len(passing),
+            "failed": sum(r["verification"]["status"] == "failed" for r in members),
+            "inconclusive": sum(r["verification"]["status"] == "inconclusive" for r in members),
+            "best_id": best["id"] if best else None,
+            "best_force_n": _verified_force(best) if best else None,
+        }
+    return {
+        "passing_family_count": sum(group["verified"] > 0 for group in families.values()),
+        "families": families,
+    }
+
+
+def _print_families(families):
+    for name, group in families.items():
+        line = (
+            f"{name}: {group['finalists']} finalists, {group['verified']} verified, "
+            f"{group['failed']} failed, {group['inconclusive']} inconclusive"
+        )
+        if group["best_id"] is not None:
+            line += f", best #{group['best_id']} at {group['best_force_n']:.3f} N"
+        print(line)
+
+
 def _replay(req, trial):
     base = guides.build(req.selection, trial.family)
     nominal = guides.widths(base)
@@ -187,8 +223,7 @@ def recheck(record, mode, *, variation_mm=0.0):
             ]
 
     def order(row):
-        checks = row["verification"]["checks"]
-        return next(c["value"] for c in checks if c["key"] == "force"), row["id"]
+        return _verified_force(row), row["id"]
 
     passing = [r for r in results if r["verification"]["status"] == "verified"]
     passing_screen_order = [row["id"] for row in passing]
@@ -202,6 +237,7 @@ def recheck(record, mode, *, variation_mm=0.0):
         "seed": data.seed,
         "locked": data.locked,
         "mode": mode,
+        **_family_summary(results),
         "generation": len(run.survivors) - 1,
         "control_selection": req.selection.model_dump(),
         "brief": req.brief.model_dump(),
@@ -248,6 +284,7 @@ def main():
         record = json.loads(args.record.read_text(encoding="utf-8"))
         result = recheck(record, args.mode, variation_mm=args.variation_mm)
         text = json.dumps(result, indent=2, allow_nan=False)
+        _print_families(result["families"])
         with args.output.open("x", encoding="utf-8") as stream:
             stream.write(text + "\n")
         if not result["finalists"]:
