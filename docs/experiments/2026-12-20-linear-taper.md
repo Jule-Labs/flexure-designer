@@ -97,4 +97,6 @@ Reversing the taper moves the warning to the start.
 These warnings do not block export. Lowering a machine floor cannot clear a
 catalog warning. Conversely, a 0.4 mm end lies inside both catalog ranges
 but still fails the default laser floor. An empty warning list says only
-that the dimensions fit the selected straight blade ranges.
+that the length and both end widths fit the selected straight blade ranges.
+The profile has no sheet thickness, so this check cannot assess the stock
+depth against the catalog range.
