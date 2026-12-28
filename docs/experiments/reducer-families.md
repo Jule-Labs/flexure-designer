@@ -37,8 +37,10 @@ the platform-drive family. Widening the platform without moving its readout
 can break contact and change the group. The CLI keeps all candidates in the groups
 and lists Builder connectivity issues by name in `connectivity_issues`.
 For example, shifting the second coupler by 0.06 mm in x leaves it
-unreachable from the input. A detached mount also appears here even if other mounts remain connected.
-An explicit connection across a gap still contributes a graph edge, but
+unreachable from the input. A detached mount and an unattached end of a fixed-guided blade also appear
+here even if the rest of the design remains connected. For example, shortening
+`in_in_cB` to 13.94 mm leaves its `guided_end` 0.06 mm from the platform. The
+CLI reports that loose end. An explicit connection across a gap still contributes a graph edge, but
 the CLI records the gap against that candidate and continues the batch.
 The Python helper `same_family` raises on explicit connection warnings
 because it has no separate diagnostics output. Exclude broken layouts

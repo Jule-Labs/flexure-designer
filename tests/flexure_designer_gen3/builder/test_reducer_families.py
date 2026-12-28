@@ -197,3 +197,30 @@ def test_cli_keeps_explicit_gap_candidate_and_reports_its_warning(tmp_path, monk
     assert any(str(path) in family for family in result["families"])
     assert result["connectivity_issues"][str(clean)] == []
     assert any("not coincident" in issue for issue in result["connectivity_issues"][str(path)])
+
+
+@pytest.mark.parametrize(("length", "detached"), [(13.94, True), (13.96, False)])
+def test_cli_reports_fixed_guided_blade_end_outside_contact_tolerance(
+    tmp_path, monkeypatch, capsys, length, detached
+):
+    ref = s6_reference_two_lever_guided()
+    loose = replace(
+        ref,
+        modules=tuple(
+            replace(m, parameters={**m.parameters, "length_mm": length})
+            if m.instance_id == "in_in_cB"
+            else m
+            for m in ref.modules
+        ),
+    )
+    path = tmp_path / "loose-guide-end.json"
+    path.write_text(composition_to_json(loose))
+
+    monkeypatch.setattr(sys, "argv", ["reducer_families", str(path)])
+    main()
+    result = json.loads(capsys.readouterr().out)
+
+    assert any(
+        "in_in_cB.guided_end" in issue and "another module or anchor" in issue
+        for issue in result["connectivity_issues"][str(path)]
+    ) is detached

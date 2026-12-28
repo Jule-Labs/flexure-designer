@@ -40,6 +40,18 @@ def _graph(comp: Composition, issues: list[str] | None = None) -> _Graph:
         entry = MODULE_REGISTRY[module.module_id]
         if any(f"{module.instance_id}.{port.id}" not in graph.nodes for port in entry.ports):
             raise ValueError(f"Unresolved module or port on {module.instance_id}.")
+        if issues is not None and module.module_id == "fixed_guided_blade":
+            for port in entry.ports:
+                ref = f"{module.instance_id}.{port.id}"
+                has_external_contact = any(
+                    neighbor.partition(".")[0] != module.instance_id
+                    for neighbor in graph.neighbors(ref)
+                )
+                if not has_external_contact:
+                    issues.append(
+                        f"Port {ref!r} on fixed_guided_blade has no connection "
+                        "to another module or anchor."
+                    )
     neighbors: dict[str, set[str]] = {key: set() for key in labels}
 
     def endpoint(owner: str, ref: str) -> str:
