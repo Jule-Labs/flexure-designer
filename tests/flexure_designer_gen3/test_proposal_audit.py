@@ -57,3 +57,29 @@ def test_bad_audit_spends_one_slot_without_scoring(monkeypatch, field, value):
     assert "force_n" not in rejected
     assert report["selected"] == valid["design_id"]
     assert project is not None
+
+
+def test_current_rejections_explain_limits_and_leave_boundary_eligible():
+    report, project = anyio.run(loop.replay, 5.0, 3, (0.30, 30.0, 0.35))
+    thin, wide, valid = report["trials"]
+    assert "wire_edm minimum feature (0.35 mm)" in thin["failed"][0]
+    assert "outside envelope" in wide["failed"][0]
+    assert "force_n" not in thin and "force_n" not in wide
+    assert valid["force_n"] > 0 and valid["failed"] == []
+    assert project and report["selected"] == valid["design_id"]
+
+
+@pytest.mark.parametrize("width", [0.30, 30.0])
+def test_stale_readback_cannot_supply_rejection_reason(monkeypatch, width):
+    call = loop._call
+
+    async def altered(client, tool, **args):
+        data = await call(client, tool, **args)
+        if tool == "freeform_get":
+            data["revision"] += 1
+        return data
+
+    monkeypatch.setattr(loop, "_call", altered)
+    report, project = anyio.run(loop.replay, 5.0, 1, (width,))
+    assert report["trials"][0]["failed"] == ["stale or incomplete builder validation"]
+    assert project is None

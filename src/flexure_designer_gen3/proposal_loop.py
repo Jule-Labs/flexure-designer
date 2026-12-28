@@ -32,24 +32,32 @@ async def _call(client, tool, **args):
     return response.structured_content
 
 
-def _current(result, design_id, revision):
+def _current(result, design_id, revision, *, precision=False):
     """Both the validation response and the read-back must confirm this edit."""
     match result:
         case {
             "design_id": actual_id,
             "revision": actual_revision,
-            "validation": {"status": "pass", "label": "Verified", "tier": "Coupled beam audit"},
+            "validation": {"status": status, "label": label, "tier": tier},
             "builder_validation": {
                 "state": "Current geometry",
                 "current": True,
-                "verified": True,
+                "verified": verified,
                 "last": {
-                    "revision": last, "process": "wire_edm", "status": "pass", "label": "Verified"
+                    "revision": last, "process": "wire_edm",
+                    "status": saved_status, "label": saved_label,
                 },
             },
         }:
-            return actual_id == design_id and all(
-                type(value) is int and value == revision for value in (actual_revision, last)
+            expected = ("info", "Precision", "Linear precision") if precision else (
+                "pass", "Verified", "Coupled beam audit"
+            )
+            return (
+                actual_id == design_id
+                and all(type(v) is int and v == revision for v in (actual_revision, last))
+                and verified is (not precision)
+                and (status, label, tier) == expected
+                and (saved_status, saved_label) == (status, label)
             )
         case _:
             return False
@@ -183,17 +191,42 @@ async def propose(client, max_force: float, budget: int, widths_mm: tuple[float,
         revision = row["revision"] = edited["revision"]
         checked = await _call(client, "validate_freeform", design_id=design_id, process="wire_edm")
         design = await _call(client, "freeform_get", design_id=design_id)
+        audit = checked.get("audit") if isinstance(checked, dict) else None
+        precision = isinstance(audit, dict) and audit.get("badge") == "failed"
         if (
-            not _current(checked, design_id, revision)
+            not isinstance(audit, dict)
             or checked.get("process") != "wire_edm"
-            or not isinstance(checked.get("audit"), dict)
-            or checked["audit"].get("badge") != "audit-valid"
-            or not _current(design, design_id, revision)
-            or not isinstance(design.get("composition"), dict)
-            or design["composition"] != edited.get("composition")
-            or not _supports_pass(
-                checked["audit"], brief.stroke, baseline["input_stroke_tolerance_frac"]
-            )
+            or not _current(checked, design_id, revision, precision=precision)
+            or not _current(design, design_id, revision, precision=precision)
+            or design.get("composition") != expected
+        ):
+            row["failed"] = ["stale or incomplete builder validation"]
+            continue
+        if precision:
+            issues = audit.get("composition_issues")
+            if isinstance(issues, list) and issues and all(
+                isinstance(issue, str) and issue.strip() for issue in issues
+            ):
+                row["failed"] = issues
+                continue
+        gate = audit.get("manufacturability_gate")
+        if (
+            audit.get("badge") == "audit-valid"
+            and isinstance(gate, dict)
+            and gate.get("process") == "wire_edm"
+            and gate.get("passed") is False
+            and isinstance(gate.get("failures"), list)
+        ):
+            messages = [
+                failure["message"] for failure in gate["failures"]
+                if isinstance(failure, dict) and isinstance(failure.get("message"), str)
+                and failure["message"].strip()
+            ]
+            if messages:
+                row["failed"] = messages
+                continue
+        if audit.get("badge") != "audit-valid" or not _supports_pass(
+            audit, brief.stroke, baseline["input_stroke_tolerance_frac"]
         ):
             row["failed"] = ["stale or incomplete builder validation"]
             continue
