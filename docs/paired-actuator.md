@@ -90,7 +90,31 @@ before limiting.
 
 This ideal limit assumes the same capacity in tension and compression.
 For a closing stroke, check that the actuator can transmit tension.
-The estimate excludes preload, actuator compliance and travel stops.
+The prescribed-gap case assumes a rigid actuator. Both modes exclude
+preload and travel stops.
+
+### Reduce a free-stroke command to stay within the force limit
+
+If the actuator has a known stiffness and you can adjust its command,
+replace the loaded stroke with the free stroke and stiffness together.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.paired_force_limit examples/paired-actuator.json \
+  --free-stroke-mm 0.1 --actuator-stiffness-n-mm 2 --max-force-n 0.05
+```
+
+In Python, call `limited_response(comp, free_stroke_mm=0.1,
+actuator_stiffness_n_mm=2, max_force_n=0.05)`.
+
+The original command needs 0.083117 N. To stay at 0.05 N, reduce the
+command to the 0.06015625 mm shown in `achieved.free_stroke_mm`. Of this,
+0.025 mm goes into spring deflection (0.05 N divided by 2 N/mm), leaving
+0.03515625 mm of gap change. The high tip moves 0.017578125 mm.
+
+The model scales the free command and loaded travel together. It does
+not predict hardware saturation at an unchanged command. Each report
+uses its own stroke values for the gains. Both achieved gains are
+undefined (`null`) at zero available force.
 
 ## Check the result
 
