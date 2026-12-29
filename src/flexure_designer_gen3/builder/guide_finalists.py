@@ -332,9 +332,12 @@ def main():
     for row in result["finalists"]:
         print(row["id"], row["verification"]["status"], row["verified_position"])
         if "width_cases" in row and row["verification"]["status"] != "verified":
-            missed = [c["key"] for c in row["verification"]["checks"] if c.get("ok") is False]
+            checked = row["verification"]
+            missed = [c["key"] for c in checked["checks"] if c.get("ok") is False]
             if missed:
                 print("  Nominal width missed " + ", ".join(missed))
+            elif checked["notes"]:
+                print("  Nominal width — " + checked["notes"][0])
         for case in row.get("width_cases", []):
             print("  " + _case_summary(case))
 

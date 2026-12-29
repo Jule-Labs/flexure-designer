@@ -141,7 +141,8 @@ The terminal and JSON `width_summary` group the trial IDs across all three width
   `failed`. A timeout can leave individual checks marked `ok: false` even
   though the case is inconclusive. Inspect those misses before retrying. The
   terminal names measured nominal misses for both failed and inconclusive
-  finalists, including when another finalist passes.
+  finalists, including when another finalist passes. When a nonverified nominal
+  case has no measured misses, the terminal shows its first note instead.
 
 The last two lists follow screen order. For the seed 17 example above,
 `failed_ids` contains 0, 8, 2 and 6 because of the low-width case. A design
