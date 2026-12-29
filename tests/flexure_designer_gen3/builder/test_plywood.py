@@ -18,6 +18,7 @@ from flexure_designer_gen3.builder.materials import with_material
 from flexure_designer_gen3.builder.plywood import (
     birch_4mm_3ply,
     flexure_directions,
+    material_reports,
     stock_problems,
 )
 from flexure_designer_gen3.builder.user_materials import user_material
@@ -300,6 +301,36 @@ def test_mismatched_face_grain_withholds_strength_and_survives_save_load():
     assert saved["user_materials"][0]["face_grain_angle_deg"] == 0.0
     loaded = composition_from_dict(copy.deepcopy(saved))
     assert audit(loaded)["stress_ceiling_mpa"] is None
+
+
+@pytest.mark.parametrize("grain", [90.0, -90.0, 270.0, 450.0])
+def test_face_grain_report_names_each_misaligned_precision_xy_blade(grain):
+    comp = guide(edited(face_grain_angle_deg=grain), example="precision_xy")
+    text = material_reports(comp)[0]["grain_direction"]
+    for module in ("bTL", "bBL", "bTR", "bBR"):
+        assert text.count(f"{module} (90°)") == 1
+    assert "top_bA" not in text and "top_bB" not in text
+
+
+def test_multiple_beam_directions_report_worst_offset_once(monkeypatch):
+    from flexure_designer_gen3.builder import plywood
+
+    axes = [("pivot", 179.5), ("pivot", 15.0), ("pivot", 150.0), ("pivot", 15.0)]
+    monkeypatch.setattr(plywood, "_blade_angles", lambda *_: axes)
+    comp = guide(edited(face_grain_angle_deg=0.0))
+    text = material_reports(comp)[0]["grain_direction"]
+    assert text.count("pivot") == 1
+    assert "pivot (30°)" in text
+
+
+@pytest.mark.parametrize("grain,offset", [(91.0, None), (91.01, "1.01"), (91.000001, "1.000001")])
+def test_face_grain_report_checks_unrounded_angle_against_parallel_guide(grain, offset):
+    text = material_reports(guide(edited(face_grain_angle_deg=grain)))[0]["grain_direction"]
+    for blade in ("left_blade", "right_blade"):
+        if offset is None:
+            assert blade not in text
+        else:
+            assert f"{blade} ({offset}°)" in text
 
 
 # --- Checks that plywood cannot have -----------------------------------------------------

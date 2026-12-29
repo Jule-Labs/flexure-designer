@@ -13,13 +13,16 @@ Orthotropic behaviour is not modelled.
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from flexure_designer_gen3.builder.user_materials import (
     UserMaterial,
     used_materials,
     user_material,
 )
+
+if TYPE_CHECKING:
+    from flexure_designer_gen3.builder.composition import Composition
 
 _BOOK = "Handbook of Finnish Plywood, Finnish Forest Industries Federation, 2002"
 _CLIMATE = "conditioned at 20 °C and 65 % relative humidity (p. 17)"
@@ -61,12 +64,12 @@ def stocks() -> list[UserMaterial]:
     return [birch_4mm_3ply()]
 
 
-def plywood_materials(comp) -> list[UserMaterial]:
+def plywood_materials(comp: Composition) -> list[UserMaterial]:
     return [m for m in used_materials(comp) if m.is_plywood]
 
 
-def _blade_angles(comp, material_id: str) -> list[float]:
-    """Directions of the flexing beam elements in ``material_id``, in degrees from +X (0 to 180).
+def _blade_angles(comp: Composition, material_id: str) -> list[tuple[str, float]]:
+    """Owner and direction of each flexing element in this material, in degrees from +X.
 
     Read from the lowered model, so a crossed pivot gives two directions. Raises if the
     composition cannot be lowered.
@@ -74,21 +77,27 @@ def _blade_angles(comp, material_id: str) -> list[float]:
     from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 
     members = {m.instance_id for m in comp.modules
-               if (m.parameters or {}).get("material") == material_id}
+               if str((m.parameters or {}).get("material")) == material_id}
     model = lower_composition_to_model(comp, allow_output_fallback=True).model
     at = {n.name: (n.x_mm, n.y_mm) for n in model.nodes}
-    found: list[float] = []
+    found: list[tuple[str, float]] = []
     for e in model.elements:
-        if e.family != "blade" or e.name.split("::")[0] not in members:
+        owner = e.name.partition("::")[0]
+        if e.family != "blade" or owner not in members:
             continue
         (x0, y0), (x1, y1) = at[e.node_a], at[e.node_b]
         angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180.0
-        found.append(angle)
+        found.append((owner, angle))
     return found
 
 
+def _offset(a: float, b: float) -> float:
+    """Smallest angle between undirected axes, in degrees."""
+    return abs((a - b + 90.0) % 180.0 - 90.0)
+
+
 def _aligned(a: float, b: float) -> bool:
-    return abs((a - b + 90.0) % 180.0 - 90.0) <= _SAME_DIRECTION_DEG + 1e-9  # coordinate roundoff
+    return _offset(a, b) <= _SAME_DIRECTION_DEG + 1e-9  # coordinate roundoff
 
 
 def _directions(angles: list[float]) -> list[float]:
@@ -111,17 +120,18 @@ def _directions(angles: list[float]) -> list[float]:
     return sorted(round(a, 1) % 180.0 for a in centers)
 
 
-def flexure_directions(comp, material_id: str) -> list[float]:
+def flexure_directions(comp: Composition, material_id: str) -> list[float]:
     """Centers of blade direction groups, rounded to tenths of a degree."""
-    return _directions(_blade_angles(comp, material_id))
+    return _directions([axis for _, axis in _blade_angles(comp, material_id)])
 
 
-def _check(comp, m: UserMaterial) -> tuple[list[str], str]:
+def _check(comp: Composition, m: UserMaterial) -> tuple[list[str], str]:
     """Where the design leaves the stock's range, and a sentence on the flexure direction."""
     problems = []
+    assert m.thickness_mm is not None  # Required for plywood by UserMaterial.
     low, high = m.thickness_mm
     sheets = sorted({float(x.parameters.get("out_of_plane_thickness_mm", 3.0))
-                     for x in comp.modules if (x.parameters or {}).get("material") == m.id})
+                     for x in comp.modules if str((x.parameters or {}).get("material")) == m.id})
     off = [t for t in sheets if not low - 1e-9 <= t <= high + 1e-9]
     if off:
         problems.append(f"the values are for {m.thickness_text} sheet, but the design uses "
@@ -130,20 +140,28 @@ def _check(comp, m: UserMaterial) -> tuple[list[str], str]:
         problems.append(f"the values are for {m.plies}-ply sheet, but the sheet to be cut has "
                         f"{m.sheet_plies} plies")
     try:
-        axes = _blade_angles(comp, m.id)
+        blades = _blade_angles(comp, m.id)
     except Exception:  # noqa: BLE001 -- an unfinished design cannot be lowered yet
-        axes = []
-    if not axes:
+        blades = []
+    if not blades:
         problems.append("the face grain cannot be checked against the flexures")
         return problems, "The flexure direction could not be read from this design."
-    angles = _directions(axes)
+    angles = _directions([axis for _, axis in blades])
     text = " and ".join(f"{a:g}°" for a in angles)
     if m.face_grain_angle_deg is not None:
         grain = m.face_grain_angle_deg % 180.0
-        if any(not _aligned(axis, grain) for axis in axes):
+        direction = f"Face grain at {grain:.12g}° from +X. Flexures at {text} from +X."
+        # Check each element before grouping. A crossed pivot has more than one axis.
+        outside: dict[str, float] = {}
+        for owner, axis in blades:
+            if not _aligned(axis, grain):
+                outside[owner] = max(outside.get(owner, 0.0), _offset(axis, grain))
+        if outside:
             problems.append("one or more flexures differ from the specified face grain "
                             f"by more than {_SAME_DIRECTION_DEG:g}°")
-        return problems, f"Face grain at {grain:g}° from +X. Flexures at {text} from +X."
+            details = ", ".join(f"{key} ({value:.12g}°)" for key, value in sorted(outside.items()))
+            direction += f" Outside tolerance (largest offset per module) — {details}."
+        return problems, direction
     if len(angles) > 1:
         problems.append(f"the flexures span more than {_SAME_DIRECTION_DEG:g}° "
                         f"(directions near {text} from +X). Enter the sheet angle to check "
@@ -152,12 +170,12 @@ def _check(comp, m: UserMaterial) -> tuple[list[str], str]:
                       else "")
 
 
-def stock_problems(comp) -> list[str]:
+def stock_problems(comp: Composition) -> list[str]:
     """Why the plywood values do not apply to this design. Empty if no reason was found."""
     return [f"{m.name}: {p}." for m in plywood_materials(comp) for p in _check(comp, m)[0]]
 
 
-def material_reports(comp) -> list[dict[str, Any]]:
+def material_reports(comp: Composition) -> list[dict[str, Any]]:
     """``UserMaterial.report()`` for each user material, with the design checks for plywood."""
     out = []
     for m in used_materials(comp):
