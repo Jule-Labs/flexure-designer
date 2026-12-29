@@ -20,8 +20,9 @@ Read `status` alongside `scorecard.diagnostics`, `scorecard.notes` and
 Exit 0 means the full S6 simulation passed. Exit 1 means a failed scorecard.
 Check for mesh convergence diagnostics before attributing a failure to
 the geometry. Exit 2 with a report means the result was inconclusive,
-including a timeout, solver error or a failure caused solely by mesh
-disagreement. At 2.381 mm the ratios of 130.169 and 129.981 straddle the
+including a timeout, solver error or a failure caused solely by
+mesh uncertainty or an untrusted displacement reading.
+At 2.381 mm the ratios of 130.169 and 129.981 straddle the
 130 limit. The raw scorecard retains its fail verdict, while the command
 reports inconclusive. An independent failed check still gives exit 1. Invalid arguments also exit 2 and
 print a usage error to stderr.

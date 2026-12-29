@@ -22,6 +22,11 @@ The evaluator uses fixed meshes with 8 and 16 elements across a flexure.
 Try a different geometry with more margin to the limit and compare both
 readings again. The evaluator checks each quantity independently. For example, a clearly
 reversed output fails the ratio check even if drift is unresolved.
+
+An untrusted displacement reading (`realized_readout_untrusted`) also
+leaves the status inconclusive when there is no independent miss.
+Check the output anchor and the rigidity of its supporting body before
+relying on the reported ratio. This applies to either mesh.
 The raw `scorecard.verdict` stays `fail` so you can inspect the evidence.
 A separate missed limit, such as a payload frequency below the minimum,
 still gives `failed`. The [guide-width check](reducer-width-verification.md)
