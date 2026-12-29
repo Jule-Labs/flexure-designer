@@ -132,7 +132,17 @@ all four low cases fail the width check at 0.59 mm before the plate solve.
 Inspect each case’s signed `offset_mm`, finished `widths` and `verification`.
 Cases at or above the minimum use the same Studio checks as the nominal design.
 An inconclusive solve stays inconclusive. The ranking still uses nominal results.
-Omitting the option or choosing zero runs only the nominal checks.
+The terminal and JSON `width_summary` group the trial IDs across all three widths.
+
+- `passing_ids` lists finalists that passed all three checks, in nominal force order.
+- `failed_ids` lists finalists with at least one known failure, even if another
+  width was inconclusive.
+- `inconclusive_ids` lists the remaining finalists with an unresolved check.
+
+The last two lists follow screen order. For the seed 17 example above,
+`failed_ids` contains 0, 8, 2 and 6 because of the low-width case. A design
+can still appear in the nominal ranking. Omitting the option or choosing
+zero runs only the nominal checks and omits `width_summary`.
 
 These two simulated cases test a shared width shift. They do not cover
 independent blade errors, establish a manufacturing tolerance or predict yield.

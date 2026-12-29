@@ -168,6 +168,26 @@ def _verify(selection, comp):
     }
 
 
+def _width_summary(results):
+    """Filter the nominal ranking to designs that passed all three simulations."""
+    passing, failed, inconclusive = [], [], []
+    for row in results:
+        statuses = [row["verification"]["status"]]
+        statuses.extend(case["verification"]["status"] for case in row["width_cases"])
+        if "failed" in statuses:
+            failed.append(row["id"])
+        elif statuses == ["verified"] * 3:
+            passing.append(row)
+        else:
+            inconclusive.append(row["id"])
+    passing.sort(key=lambda row: row["verified_position"])
+    return {
+        "passing_ids": [row["id"] for row in passing],
+        "failed_ids": failed,
+        "inconclusive_ids": inconclusive,
+    }
+
+
 def _width_case(req, comp, offset):
     widths = {key: value + offset for key, value in guides.widths(comp).items()}
     if any(w < req.min_web for w in widths.values()):
@@ -238,6 +258,7 @@ def recheck(record, mode, *, variation_mm=0.0):
         "locked": data.locked,
         "mode": mode,
         **_family_summary(results),
+        **({"width_summary": _width_summary(results)} if variation_mm else {}),
         "generation": len(run.survivors) - 1,
         "control_selection": req.selection.model_dump(),
         "brief": req.brief.model_dump(),
@@ -303,6 +324,11 @@ def main():
     print("Full passes by verified force", ranking["verified_order"])
     if ranking["inconclusive_ids"]:
         print("Inconclusive trials", ranking["inconclusive_ids"])
+    if "width_summary" in result:
+        summary = result["width_summary"]
+        print("Passed nominal and both width shifts by nominal force", summary["passing_ids"])
+        print("Failed at least one width", summary["failed_ids"])
+        print("Inconclusive with no known width case failure", summary["inconclusive_ids"])
     for row in result["finalists"]:
         print(row["id"], row["verification"]["status"], row["verified_position"])
         for case in row.get("width_cases", []):
