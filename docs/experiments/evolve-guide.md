@@ -133,7 +133,9 @@ list means protection never changed the pool. Generation 0 is the shared start.
 - `displaced_ids` lists the trials ordinary selection would have kept instead,
   in ordinary rank order.
 - `promising_delta` is the protected count of promising survivors minus the
-  ordinary count. A negative value means fewer promising survivors.
+  ordinary count. It cannot be positive because ordinary selection ranks
+  promising trials first. Zero means the count stayed the same even though
+  different trials survived.
 
 Look up each ID in the protected run for the same seed. The next comparison
 uses the actual protected parents again. A parent can appear in several
