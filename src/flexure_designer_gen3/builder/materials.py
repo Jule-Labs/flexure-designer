@@ -405,6 +405,15 @@ def flexure_materials(comp: Composition) -> dict[str, list[str]]:
     return out
 
 
+def print_fatigue_placeholders(comp: Composition) -> list[str]:
+    """Printed flexure materials with screening values only, including mixed designs."""
+    return [
+        name for name in sorted(flexure_materials(comp))
+        if name in MATERIALS
+        and MATERIALS[name].property_source("fatigue_50pct_mpa") == _PRINT_FATIGUE
+    ]
+
+
 def print_warnings(comp: Composition) -> list[str]:
     """Stroke limits alone do not tell us whether a flexure stays deflected."""
 
@@ -417,7 +426,7 @@ def print_warnings(comp: Composition) -> list[str]:
         "Under constant load, creep can increase deflection. At fixed deflection, "
         "stress relaxation can reduce holding force."
     )
-    if any(MATERIALS[n].property_source("fatigue_50pct_mpa") == _PRINT_FATIGUE for n in printed):
+    if print_fatigue_placeholders(comp):
         message += " The fatigue values are placeholders and cannot establish cycle life."
     return [message]
 

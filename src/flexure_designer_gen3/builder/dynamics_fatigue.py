@@ -37,6 +37,7 @@ from flexure_designer_gen3.builder.materials import (
     flexure_materials,
     material_props,
     modal_density,
+    print_fatigue_placeholders,
     uses_user_material,
 )
 from flexure_designer_gen3.builder.plywood import (
@@ -234,7 +235,8 @@ def dynamics_fatigue_report(
 
     spec keys (all optional): ``min_resonance_hz``, ``min_fatigue_cycles``, ``payload_kg``,
     ``rated_input_stroke_mm``, ``cycle_ratio_R``. Returns the metrics + per-requirement
-    pass/fail + a ``fidelity`` label. Fail-closed: missing metrics report None / not-checked.
+    pass/fail + a ``fidelity`` label. Missing metrics and PLA or PETG placeholder endurance
+    data leave the corresponding target unassessed. Raw screening values are retained.
     """
     spec = spec or {}
     payload_kg = float(spec.get("payload_kg", payload_kg))
@@ -247,6 +249,12 @@ def dynamics_fatigue_report(
     f0 = resonance_hz(comp, payload_kg=payload_kg)
     fat = fatigue_life_cycles(comp, rated_stroke_mm=rated_stroke_mm, cycle_ratio_R=cycle_ratio_R)
 
+    placeholders = print_fatigue_placeholders(comp)
+    caution = ""
+    if placeholders and not fat["fatigue_unavailable"]:
+        names = ", ".join(name.upper() for name in placeholders)
+        caution = f"{names} fatigue data are placeholders. Cycle life cannot be assessed."
+
     checks = {}
     if "min_resonance_hz" in spec:
         checks["resonance"] = {"target_hz": spec["min_resonance_hz"], "value_hz": f0,
@@ -258,7 +266,14 @@ def dynamics_fatigue_report(
         checks["fatigue"] = {"target_cycles": spec["min_fatigue_cycles"], "cycles": (None if fat.get("infinite") else fat["cycles"]),
                              "infinite": fat.get("infinite", False),
                              "pass": None if life is None else life >= spec["min_fatigue_cycles"]}
-        if life is None:
+        if caution:
+            checks["fatigue"]["pass"] = None
+            # Placeholder data prevents an assessment, but must not hide an
+            # independent static-yield warning found by the stress calculation.
+            mean, strength = fat.get("mean_stress_mpa"), fat.get("yield_mpa")
+            static_note = fat["note"] if mean is not None and strength is not None and mean >= strength else ""
+            checks["fatigue"]["reason"] = "; ".join(filter(None, (caution, static_note)))
+        elif life is None:
             checks["fatigue"]["reason"] = fat["note"]
 
     return {
@@ -271,7 +286,7 @@ def dynamics_fatigue_report(
         "checks": checks,
         # User-supplied materials with their sources (issue #45).
         "user_materials": material_reports(comp),
-        "fidelity": (
+        "fidelity": caution or (
             ("EXPERIMENTAL isotropic plywood approximation; " if plywood_materials(comp) else "")
             + "linear modal with user-supplied material values; no fatigue-life estimate"
             if uses_user_material(comp) else
