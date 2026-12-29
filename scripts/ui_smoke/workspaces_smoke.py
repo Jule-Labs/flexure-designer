@@ -48,7 +48,7 @@ def main():
             return view
 
         studio = switch(builder, "/studio", 1)
-        studio.locator("[name=ratio]").fill("17")
+        studio.locator("#constraints [name=ratio]").fill("17")
         stage = switch(studio, "/stage", 2)
         expect(stage.locator("#stage-fields")).to_have_js_property("inert", False)
         stage.locator("#stage-form [name=width]").fill("146")
@@ -59,7 +59,11 @@ def main():
         builder.go_forward()
         expect(project_name).to_have_value("Workspace switch smoke")
 
-        for width, height in ((1440, 900), (1024, 768), (390, 844), (320, 740)):
+        sizes = (
+            (1500, 900), (1440, 900), (1280, 720), (1111, 720),
+            (1024, 768), (390, 844), (320, 740),
+        )
+        for width, height in sizes:
             builder.set_viewport_size({"width": width, "height": height})
             for route, number in zip(WORKSPACES, (1, 2, 0), strict=True):
                 opened_builder = switch(opened_builder, route, number)
@@ -73,8 +77,16 @@ def main():
                 for label in WORKSPACES.values():
                     link = nav.get_by_role("link", name=label)
                     expect(link).to_be_in_viewport(ratio=1)
+                if number == 0:
+                    expect(builder.locator(".theme-seg")).to_be_in_viewport(ratio=1)
+                    if width == 1500:
+                        tools = builder.locator(".freeform-project-tools")
+                        expect(tools).to_have_js_property("offsetHeight", 44)
+                    builder.locator("#export-menu-btn").click()
+                    expect(builder.locator("#export-menu")).to_be_in_viewport(ratio=1)
+                    builder.keyboard.press("Escape")
                 if number == 1:
-                    expect(studio.locator("[name=ratio]")).to_have_value("17")
+                    expect(studio.locator("#constraints [name=ratio]")).to_have_value("17")
                 if number == 2:
                     expect(stage.locator("#stage-form [name=width]")).to_have_value("146")
                 if screenshot_dir and width in (1440, 390):
@@ -83,9 +95,6 @@ def main():
         opened_builder.locator("#prims-dd-btn").click()
         expect(opened_builder.locator("#prims-dd-panel")).to_be_in_viewport(ratio=1)
         opened_builder.keyboard.press("Escape")
-        opened_builder.locator("#export-menu-btn").click()
-        expect(opened_builder.locator("#export-menu")).to_be_in_viewport(ratio=1)
-        builder.keyboard.press("Escape")
         builder.set_viewport_size({"width": 1440, "height": 900})
         builder.locator("[data-workspace-example='Slotted stage']").click()
         example = workspace_view(builder, 3)
