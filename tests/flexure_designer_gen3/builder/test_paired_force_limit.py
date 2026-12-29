@@ -81,3 +81,97 @@ def test_example_command(monkeypatch, capsys):
     assert report["required_force_n"] == pytest.approx(0.1422222222)
     assert report["achieved"]["relative_stroke_mm"] == pytest.approx(0.0703125)
     assert report["achieved"]["output_mm"] == pytest.approx(0.03515625)
+
+
+def test_free_stroke_example_command(monkeypatch, capsys):
+    import sys
+
+    from flexure_designer_gen3.builder.paired_force_limit import main
+
+    path = Path(__file__).resolve().parents[3] / "examples/paired-actuator.json"
+    args = [
+        "paired_force_limit",
+        str(path),
+        "--free-stroke-mm",
+        "0.1",
+        "--actuator-stiffness-n-mm",
+        "2",
+        "--max-force-n",
+        "0.05",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["required_force_n"] == pytest.approx(0.083117, abs=1e-6)
+    assert report["achieved"]["free_stroke_mm"] == pytest.approx(0.06015625)
+    assert report["achieved"]["relative_stroke_mm"] == pytest.approx(0.03515625)
+    assert report["achieved"]["output_mm"] == pytest.approx(0.017578125)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_free_stroke_is_reduced_proportionally_at_force_limit(pair, sign):
+    result = limited_response(
+        pair,
+        free_stroke_mm=sign * 0.1,
+        actuator_stiffness_n_mm=2,
+        max_force_n=0.05,
+    )
+    assert result["force_limited"] is True
+    assert result["required_force_n"] == pytest.approx(0.1 / (0.703125 + 1 / 2))
+    achieved = result["achieved"]
+    assert achieved["relative_stroke_mm"] == pytest.approx(sign * 0.703125 * 0.05)
+    assert achieved["output_mm"] == pytest.approx(sign * 0.017578125)
+    assert achieved["free_stroke_mm"] == pytest.approx(
+        achieved["relative_stroke_mm"] + sign * 0.05 / 2
+    )
+    assert achieved["signed_displacement_gain"] == pytest.approx(
+        result["requested"]["signed_displacement_gain"]
+    )
+    assert achieved["signed_free_stroke_gain"] == pytest.approx(
+        result["requested"]["signed_free_stroke_gain"]
+    )
+    assert [end["force_n"] for end in achieved["inputs"]] == pytest.approx(
+        [-sign * 0.05, sign * 0.05]
+    )
+
+
+def test_free_stroke_nonbinding_limit_preserves_response(pair):
+    requested = paired_response(pair, free_stroke_mm=-0.1, actuator_stiffness_n_mm=2)
+    result = limited_response(
+        pair,
+        free_stroke_mm=-0.1,
+        actuator_stiffness_n_mm=2,
+        max_force_n=abs(requested["inputs"][1]["force_n"]),
+    )
+    assert result["force_limited"] is False
+    assert result["requested"] == result["achieved"] == requested
+
+
+def test_zero_free_stroke_force_limit_has_no_motion_or_defined_gains(pair):
+    result = limited_response(
+        pair,
+        free_stroke_mm=0.1,
+        actuator_stiffness_n_mm=2,
+        max_force_n=0,
+    )
+    achieved = result["achieved"]
+    assert achieved["relative_stroke_mm"] == achieved["output_mm"] == 0
+    assert achieved["free_stroke_mm"] == 0
+    assert achieved["signed_displacement_gain"] is None
+    assert achieved["signed_free_stroke_gain"] is None
+    for end in achieved["inputs"]:
+        assert end["force_n"] == end["travel_mm"] == 0
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"stroke_mm": 0.1, "free_stroke_mm": 0.1, "actuator_stiffness_n_mm": 2},
+        {"stroke_mm": 0.1, "actuator_stiffness_n_mm": 2},
+        {"free_stroke_mm": 0.1},
+    ],
+)
+def test_invalid_drive_mode_combinations(pair, kwargs):
+    with pytest.raises(ValueError):
+        limited_response(pair, max_force_n=0.1, **kwargs)
