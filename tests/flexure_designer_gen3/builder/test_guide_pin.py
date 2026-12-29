@@ -100,7 +100,7 @@ def test_pin_payload_expands_z_miss_in_place_and_keeps_unknown_codes():
         "parent": None,
         "widths": {"bA": 0.6},
         "metrics": {
-            "failed": ["stress", "z", "future_check"],
+            "failed": ["stress", "z", "ratio", "future_check"],
             "force": 1.0,
             "stress": 20.0,
         },
@@ -110,4 +110,7 @@ def test_pin_payload_expands_z_miss_in_place_and_keeps_unknown_codes():
     (encoded,) = re.findall(r'data-screen="([^"]+)"', html)
     payload = json.loads(unescape(encoded))
 
-    assert payload["misses"] == "stress, z (out-of-plane stiffness ratio), future_check"
+    assert payload["misses"] == (
+        "stress, z (out-of-plane stiffness ratio), "
+        "ratio (input travel divided by output travel), future_check"
+    )

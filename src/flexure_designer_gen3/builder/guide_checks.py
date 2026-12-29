@@ -1,7 +1,7 @@
 """Display beam check codes without changing saved Evolve results."""
 
 _LABELS = {
-    "ratio": "ratio (output to input travel)",
+    "ratio": "ratio (input travel divided by output travel)",
     "tilt": "tilt (output rotation)",
     "cross": "cross (cross-axis stiffness ratio)",
     "z": "z (out-of-plane stiffness ratio)",
