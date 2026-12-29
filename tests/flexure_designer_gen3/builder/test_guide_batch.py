@@ -17,6 +17,10 @@ def test_batch_is_seed_major_and_summarizes_real_runs():
         (seed, mode) for seed in (17, 18) for mode in MODES
     ]
     for row in rows:
+        if row["mode"] == "protected":
+            assert row["selection_changes"] == []
+        else:
+            assert "selection_changes" not in row
         assert row["evaluated"] == 4
         assert row["promising"] + row["failed"] + row["inconclusive"] == row["evaluated"]
         assert row["promising"] == 1
@@ -60,3 +64,22 @@ def test_all_inconclusive_batch_has_no_promise_evidence(monkeypatch):
         assert row["promising_families"] == row["survivor_families"] == []
         assert row["missed_checks"] == {}
         assert row["inconclusive_reasons"] == {"unresolved displacement": 4}
+
+
+def test_matched_selection_uses_the_protected_pool_and_no_extra_screens(monkeypatch):
+    check = guide_batch.evolution.guides._check
+    calls = 0
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return check(*args, **kwargs)
+
+    monkeypatch.setattr(guide_batch.evolution.guides, "_check", counted)
+    rows = guide_batch.batch([17], generations=3, lock=True)["rows"]
+    assert calls == sum(row["evaluated"] for row in rows) == 36
+    protected = next(row for row in rows if row["mode"] == "protected")
+    assert protected["selection_changes"] == [
+        {"generation": 1, "added_ids": [2, 6], "displaced_ids": [7, 5], "promising_delta": 0},
+        {"generation": 2, "added_ids": [2, 6], "displaced_ids": [4, 9], "promising_delta": -2},
+    ]
