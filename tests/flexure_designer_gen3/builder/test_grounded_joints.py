@@ -39,9 +39,10 @@ def beam(vertical=False, center=False):
 
 
 @pytest.mark.parametrize("force", [-0.1, 0.1])
-def test_simply_supported_midspan(force):
+@pytest.mark.parametrize("end", ["pin", "pin_slot_x"])
+def test_simply_supported_midspan(force, end):
     comp = beam(center=True)
-    r = joint_response(comp, supports={"base": "pin", "end": "pin"}, force_n=force)
+    r = joint_response(comp, supports={"base": "pin", "end": end}, force_n=force)
     assert r["input_mm"] == pytest.approx(force * 60**3 / (48 * EI))
     assert r["output_mm"] == r["input_mm"]
     for key, sign in (("base", 1), ("end", -1)):
@@ -67,6 +68,39 @@ def test_guided_end(vertical):
     assert base["moment_n_mm"] == pytest.approx(expected)
 
 
+@pytest.mark.parametrize(
+    "vertical,slot,axis", [(False, "pin_slot_y", "y"), (True, "pin_slot_x", "x")]
+)
+@pytest.mark.parametrize("force", [-0.1, 0.1])
+def test_pin_slot_tip_is_transverse_cantilever(vertical, slot, axis, force):
+    # With a transverse load and slot, the normal reaction is zero.
+    r = joint_response(beam(vertical), supports={"base": "clamp", "end": slot}, force_n=force)
+    tip, base = r["supports"]["end"], r["supports"]["base"]
+    signed_rotation = (-1 if vertical else 1) * force * 30**2 / (2 * EI)
+    assert r["input_mm"] == pytest.approx(force * 30**3 / (3 * EI))
+    assert tip[axis + "_mm"] == pytest.approx(r["input_mm"])
+    assert tip["rotation_rad"] == pytest.approx(signed_rotation)
+    assert tip["f" + axis + "_n"] == pytest.approx(0)
+    assert tip["moment_n_mm"] == pytest.approx(0)
+    assert base["f" + axis + "_n"] == pytest.approx(-force)
+    assert base["moment_n_mm"] == pytest.approx(force * 30 if vertical else -force * 30)
+
+
+@pytest.mark.parametrize(
+    "vertical,slot,slider", [(False, "pin_slot_y", "slider_y"), (True, "pin_slot_x", "slider_x")]
+)
+def test_pin_slot_matches_slider_forces_but_releases_rotation(vertical, slot, slider):
+    comp = beam(vertical)
+    slotted = joint_response(comp, supports={"base": "clamp", "end": slot}, force_n=0.1)
+    guided = joint_response(comp, supports={"base": "clamp", "end": slider}, force_n=0.1)
+    for key in ("base", "end"):
+        for field in ("fx_n", "fy_n"):
+            assert slotted["supports"][key][field] == pytest.approx(guided["supports"][key][field])
+    assert slotted["input_mm"] == pytest.approx(4 * guided["input_mm"])
+    assert guided["supports"]["end"]["rotation_rad"] == 0
+    assert slotted["supports"]["end"]["rotation_rad"] != pytest.approx(0)
+
+
 def test_support_errors():
     for supports in (
         {"base": "pin"},
@@ -80,6 +114,54 @@ def test_support_errors():
     duplicate = replace(comp, anchors=comp.anchors + (Anchor("extra", "mount", 0, 0),))
     with pytest.raises(ValueError, match="distinct"):
         joint_response(duplicate, supports={"base": "pin", "end": "pin", "extra": "pin"}, force_n=1)
+
+
+def test_parallel_slots_leave_rigid_translation_unconstrained():
+    with pytest.raises(ValueError, match="rigid-body"):
+        joint_response(
+            beam(center=True), supports={"base": "pin_slot_y", "end": "pin_slot_y"}, force_n=0.1
+        )
+
+
+def test_perpendicular_slots_still_leave_rigid_rotation_unconstrained():
+    with pytest.raises(ValueError, match="rigid-body"):
+        joint_response(
+            beam(center=True), supports={"base": "pin_slot_x", "end": "pin_slot_y"}, force_n=0.1
+        )
+
+
+def test_angled_pin_slot_has_rotated_axial_and_bending_compliance():
+    length = 30
+    angle = 45
+    c = 2**-0.5
+    params = {
+        "length_mm": length,
+        "n_seg": 5,
+        "thickness_mm": 0.5,
+        "out_of_plane_thickness_mm": 3,
+        "material": "spring_steel",
+    }
+    comp = Composition(
+        envelope=EnvelopeRect(width_mm=100, height_mm=100),
+        modules=(ModuleInstance("angled", "fixed_guided_blade", 0, 0, angle, params),),
+        anchors=(
+            Anchor("base", "mount", 0, 0),
+            Anchor("end", "mount", length * c, length * c),
+            Anchor("drive", "input", length * c, length * c, force_axis="y"),
+            Anchor("read", "output", length * c, length * c, motion_axis="y"),
+        ),
+    )
+
+    result = joint_response(comp, supports={"base": "clamp", "end": "pin_slot_y"}, force_n=0.1)
+
+    ea = 200_000 * 3 * 0.5
+    axial = length / ea
+    bending = length**3 / (3 * EI)
+    # The tip's global X motion is constrained, so the support supplies the balancing
+    # normal force. The Y compliance includes axial and bending contributions.
+    expected_fx = 0.1 * (bending - axial) / (bending + axial)
+    assert result["supports"]["end"]["fx_n"] == pytest.approx(expected_fx)
+    assert result["output_mm"] == pytest.approx(0.1 * 2 * axial * bending / (axial + bending))
 
 
 @pytest.mark.parametrize("force", [True, float("nan"), float("inf")])

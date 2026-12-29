@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import replace
 from math import hypot, isfinite
+from typing import Any, Literal
 
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
@@ -17,19 +18,24 @@ from .composition import Composition
 from .freeform_seed import validated_frame
 from .lowering import _SNAP_TOL_MM
 
-_AXES = {
+_AXES: dict[str, tuple[Literal["x", "y", "rz"], ...]] = {
     "clamp": ("x", "y", "rz"),
     "pin": ("x", "y"),
     "slider_x": ("y", "rz"),
     "slider_y": ("x", "rz"),
+    "pin_slot_x": ("y",),
+    "pin_slot_y": ("x",),
 }
 
 
-def joint_response(comp: Composition, *, supports: Mapping[str, str], force_n: float) -> dict:
+def joint_response(
+    comp: Composition, *, supports: Mapping[str, str], force_n: float
+) -> dict[str, Any]:
     """Apply one signed input load. Specify every mount by ID, leaving the design intact.
 
     A pin releases rotation. A slider releases only translation along its named
-    world axis. Reactions act on the frame, with positive moments counterclockwise.
+    world axis. A pin in a slot releases both rotation and travel along that axis.
+    Reactions act on the frame, with positive moments counterclockwise.
     """
     if isinstance(force_n, bool) or not isfinite(force_n):
         raise ValueError("Provide a finite force in N.")
@@ -39,7 +45,7 @@ def joint_response(comp: Composition, *, supports: Mapping[str, str], force_n: f
     if set(supports) != set(mounts):
         raise ValueError("Specify exactly one support for each mount ID.")
     if any(kind not in _AXES for kind in supports.values()):
-        raise ValueError("Choose clamp, pin, slider_x or slider_y.")
+        raise ValueError(f"Choose a support from {', '.join(_AXES)}.")
     anchors = tuple(
         replace(a, pin_dofs=_AXES[supports[a.id]]) if a.role == "mount" else a for a in comp.anchors
     )
@@ -51,7 +57,7 @@ def joint_response(comp: Composition, *, supports: Mapping[str, str], force_n: f
     # Only constrained nodes can carry a mount reaction. Do not assign a shared
     # reaction to two mounts or guess between nearby constrained nodes.
     fixed_nodes = {name for name, _ in frame.fixed_dofs}
-    nodes = {}
+    nodes: dict[str, str] = {}
     for key, mount in mounts.items():
         matches = [
             n.name

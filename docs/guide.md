@@ -233,7 +233,7 @@ One sample can fail multiple checks. Unsolved samples count against yield. **Exp
 
 ## Compare grounded supports
 
-Use the [grounded joint study](grounded-joints.md) in Python to compare pins, clamps and axis-aligned sliders on a Freeform frame. It reports motion and support reactions under a signed input force.
+Use the [grounded joint study](grounded-joints.md) in Python to compare pins, clamps, axis-aligned sliders and pins in straight slots on a Freeform frame. It reports motion and support reactions under a signed input force.
 
 ## Tune an edited design
 
