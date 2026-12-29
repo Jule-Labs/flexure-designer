@@ -96,6 +96,15 @@ Choose **Pin** on a survivor, then **Compare** on another survivor in any genera
 
 For the seed 17 run above, pin **Dimensions** generation 0, #0 and compare **Protected** generation 2, #2. The direct guide needs about 3.043 N more drive force in the linear screen and misses the stress check. The two inner blades of the compound guide have no direct counterparts. A dash indicates missing values, never a zero width. Changes use the unrounded screen values. A retained survivor may still have failed checks.
 
+The same comparison shows absolute travel error increasing from 0.115 to
+0.988 µm. The displayed change is 0.872 µm because the gallery subtracts
+before rounding. The error measures how far signed output travel falls
+from the 1 mm target. Output rotation is shown as a magnitude in microradians. Each stiffness
+ratio divides the cross-axis or Z stiffness by travel-axis stiffness.
+A lower ratio means less stiffness in that direction relative to travel.
+These values come from the original beam screen. A dash means a value
+or change is unavailable.
+
 To repeat this interaction with Playwright and Chrome, run `python scripts/ui_smoke/evolve_pin_smoke.py guide-17/index.html`.
 
 For the separate 100:1 challenge, see the [reducer depth screen](evolve-reducer.md).

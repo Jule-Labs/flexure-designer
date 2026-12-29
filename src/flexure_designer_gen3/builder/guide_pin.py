@@ -13,6 +13,10 @@ def pin_button(mode, generation, row):
         "misses": ", ".join(metrics["failed"]) or "None",
         "force": metrics["force"],
         "stress": metrics["stress"],
+        "error": metrics.get("error"),
+        "tilt": metrics.get("tilt"),
+        "cross": metrics.get("cross"),
+        "z": metrics.get("z"),
         "widths": row["widths"],
     }
     encoded = escape(json.dumps(data, allow_nan=False))
@@ -41,7 +45,8 @@ th{font-size:.9rem} th,td{overflow-wrap:anywhere}
 <h2 id="compare-title">Compare survivors</h2>
 <p>Linear screening only. Change is the second value minus the pinned value.</p>
 <table></table>
-<p>Widths in mm. A dash means the blade is absent or the change is unavailable.</p>
+<p>Stiffness ratios use travel-axis stiffness as the denominator.
+Blade widths are in mm. A dash means the value or change is unavailable.</p>
 <form method="dialog"><button>Close</button></form>
 </dialog>
 <script>
@@ -82,6 +87,11 @@ th{font-size:.9rem} th,td{overflow-wrap:anywhere}
     row("Missed checks", a.misses, b.misses);
     row("Force (N)", a.force, b.force, 3);
     row("Stress (MPa)", a.stress, b.stress, 1);
+    const microns = mm => mm == null ? null : mm * 1000;
+    row("Absolute travel error (µm)", microns(a.error), microns(b.error), 3);
+    row("Output rotation (µrad)", a.tilt, b.tilt, 3);
+    row("Cross-axis stiffness ratio", a.cross, b.cross, 2);
+    row("Z stiffness ratio", a.z, b.z, 3);
     const blades = new Set([...Object.keys(a.widths), ...Object.keys(b.widths)]);
     for (const id of blades) row(id, a.widths[id], b.widths[id], 3);
     dialog.showModal();

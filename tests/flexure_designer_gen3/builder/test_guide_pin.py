@@ -2,9 +2,11 @@
 
 import json
 import re
+from copy import deepcopy
 from html import unescape
 
 from flexure_designer_gen3.builder.guide_generation import gallery
+from flexure_designer_gen3.builder.guide_pin import pin_button
 
 
 def test_pin_payload_tracks_retained_survivors_and_local_ids():
@@ -34,3 +36,57 @@ def test_pin_payload_tracks_retained_survivors_and_local_ids():
     assert [s["widths"]["bA"] for s in screens] == [0.6, 0.8, 0.6]
     assert all(s["force"] == 1.23456 and s["misses"] == "stress" for s in screens)
     assert json.dumps(report) == before
+
+
+def test_pin_payload_preserves_optional_motion_metrics_without_mutating_row():
+    row = {
+        "id": 4,
+        "generation": 2,
+        "family": "compound",
+        "parent": 1,
+        "widths": {"bA": 0.6},
+        "metrics": {
+            "failed": [],
+            "force": 0.0,
+            "stress": 0.0,
+            "error": 0.0,
+            "tilt": 125.5,
+            "cross": 0.0,
+            "z": 0.0,
+        },
+        "status": "promising",
+    }
+    before = deepcopy(row)
+    html = pin_button("protected", 2, row)
+    (encoded,) = re.findall(r'data-screen="([^"]+)"', html)
+    payload = json.loads(unescape(encoded))
+
+    assert {key: payload[key] for key in ("error", "tilt", "cross", "z")} == {
+        "error": 0.0,
+        "tilt": 125.5,
+        "cross": 0.0,
+        "z": 0.0,
+    }
+    assert row == before
+
+
+def test_pin_payload_uses_none_for_missing_optional_motion_metrics():
+    row = {
+        "id": 0,
+        "generation": 0,
+        "family": "direct",
+        "parent": None,
+        "widths": {"bA": 0.6},
+        "metrics": {"failed": [], "force": 1.0, "stress": 20.0},
+        "status": "promising",
+    }
+    html = pin_button("dimensions", 0, row)
+    (encoded,) = re.findall(r'data-screen="([^"]+)"', html)
+    payload = json.loads(unescape(encoded))
+
+    assert {key: payload[key] for key in ("error", "tilt", "cross", "z")} == {
+        "error": None,
+        "tilt": None,
+        "cross": None,
+        "z": None,
+    }
