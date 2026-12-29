@@ -155,7 +155,8 @@ details{margin-top:12px;overflow-wrap:anywhere} summary{cursor:pointer;color:#15
 #generations caption{text-align:left;font-weight:bold;padding:12px}
 #generations thead th{position:sticky;top:0;background:#e1edf6}
 #generations td,#generations th{white-space:nowrap}
-h2[id],#generations{scroll-margin-top:5rem}
+h2[id],#generations,li[id]{scroll-margin-top:6rem}
+li:target{background:#edf5ff;outline:2px solid #1555a1;outline-offset:2px}
 </style><main><h1>Evolve · Parallel guide</h1>""",
         f"<p>Seed {report['seed']} · planned up to {report['budget_per_mode']} per strategy · "
         f"Locked widths: {escape(', '.join(report['locked']) or 'none')}</p>",
@@ -190,10 +191,16 @@ h2[id],#generations{scroll-margin-top:5rem}
             for index in ids:
                 row = run["trials"][index]
                 metrics = row["metrics"]
-                parent = "start" if row["parent"] is None else f"from #{row['parent']}"
+                parent = "start"
+                if row["parent"] is not None:
+                    # A retained child can appear long after the selection that produced it.
+                    source = row["generation"] - 1
+                    target = f"survivor-{mode}-{source}-{row['parent']}"
+                    parent = f"<a href='#{target}'>from #{row['parent']} · G{source}</a>"
                 misses = escape(", ".join(metrics["failed"]))
                 parts.append(
-                    f"<li><b>#{index} · {row['family']}</b> · {parent}"
+                    f"<li id='survivor-{mode}-{generation}-{index}' tabindex='-1'>"
+                    f"<b>#{index} · {row['family']}</b> · {parent}"
                     f"<small>{metrics['force']:.3f} N · {metrics['stress']:.1f} MPa</small>"
                     f"<strong class='{row['status']}'>{row['status']}</strong> {misses}"
                     f"{pin_button(mode, generation, row)}</li>"

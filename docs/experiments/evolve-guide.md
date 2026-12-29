@@ -58,6 +58,12 @@ records an empty pool. **Stopped** means the strategy ran no further trials.
 Choose a generation to inspect its designs and new trials. **Back to generation
 index** returns to the table without clearing a pinned survivor.
 
+Follow a survivor’s **from** link to highlight its parent in the same strategy.
+For example, in the seed 17 run, pin Protected #6 in generation 2 and follow
+**from #2 · G0**. Trial 6 first appeared in generation 1, so the link takes
+you to the pool that supplied its parent. Choose **Compare** on the highlighted
+parent to inspect the changes. Browser Back returns to the previous view.
+
 Expand **New trials** under any strategy to see only the candidates first screened in that generation. Starting designs list all blade widths. Children show the parent ID, any family switch and the blades added, removed or resized. **Retained** describes selection for that generation. A failed trial can still be retained. Read the missed requirements or the reason for an inconclusive screen, even if the search stopped without a survivor. Downloads contain only survivors.
 
 1. Choose **Download generation** under **Protected** in generation 1, or use `protected-1.flexure.json` directly.
