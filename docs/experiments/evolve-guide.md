@@ -37,6 +37,22 @@ If any of them passes, both strategies report the same first-pass position.
 If no children are generated, the attempts list is empty. Compare runs with the same seed, generation budget and lock setting.
 Choose an existing output directory and a fresh filename for each simulation.
 
+### Limit Studio checks
+
+Add `--max-attempts 2` to spend at most two Studio checks per run. With
+`--children-only`, this checks trial 4 and then trial 5 if needed and available.
+Inconclusive checks count toward the limit. The seeded search is unchanged.
+Use the same positive limit across strategies, or omit it for no cap.
+
+The report records `max_attempts` (null when unlimited) and `eligible_trials`
+after filtering. Read `stop_reason` alongside `first_verified_at`:
+
+- `verified` means a check passed, even if it used the last allowed attempt.
+- `budget_reached` means no pass was observed and eligible designs remain
+  unchecked. Subtract the length of `attempts` from `eligible_trials` to count them.
+- `exhausted` means no pass was observed and no eligible designs remain.
+  This includes runs with zero eligible designs.
+
 ## Run and inspect
 
 From the repository root, choose a new output directory per run.
