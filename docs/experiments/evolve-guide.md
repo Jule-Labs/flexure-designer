@@ -122,6 +122,24 @@ Each row covers one seed and strategy. Compare `evaluated` with `budget_per_mode
 
 `promising_families` covers the entire search. `survivor_families` includes the final retained designs even when they missed checks. A failed trial can miss multiple checks. Solver errors appear separately under `inconclusive_reasons`.
 
+### Which designs did family protection keep?
+
+Each protected row includes `selection_changes`. For each generation the
+report applies ordinary selection to the same retained parents and new
+trials. It lists only generations where the two selections differ. An empty
+list means protection never changed the pool. Generation 0 is the shared start.
+
+- `added_ids` lists the trials kept only by protection, in protected rank order.
+- `displaced_ids` lists the trials ordinary selection would have kept instead,
+  in ordinary rank order.
+- `promising_delta` is the protected count of promising survivors minus the
+  ordinary count. A negative value means fewer promising survivors.
+
+Look up each ID in the protected run for the same seed. The next comparison
+uses the actual protected parents again. A parent can appear in several
+generations, so adding the counts across generations can count it more
+than once. The comparison does not simulate descendants of displaced trials.
+
 ## Results on the control
 
 Three generations with bA locked gave 12 evaluations per strategy per seed. The table counts promising trials over all generations, including the shared starts.
@@ -133,5 +151,11 @@ Three generations with bA locked gave 12 evaluations per strategy per seed. The 
 | 73 | 4 | 5 | 4 |
 
 Each strategy produced 8 promising children across 24 child evaluations. Only the compound family produced promising trials. In all nine searches the original compound guide ranked first at 1.028 N and 62.9 MPa in the linear beam screen. Its blades were already at the width floor. Ordinary selection lost the direct family by the final generation. Protection retained two direct designs each time, both with missed checks. This easy control gives no reason to enable family protection by default.
+
+For seed 17 at generation 2, protection kept direct guides 2 and 6 instead
+of compound guides 4 and 9. Both direct guides missed checks. Both displaced
+guides were promising, giving `promising_delta` of −2. At generation 1
+the same direct guides took the places of two other failed trials, so the
+count of promising survivors was unchanged.
 
 These are beam estimates and geometry checks. No independent plate verification, payload assessment or physical test was performed. The harder reducer comparison, verification-driven ranking and interactive evolution workspace remain open.
