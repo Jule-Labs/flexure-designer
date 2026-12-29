@@ -26,7 +26,7 @@ def _compare(saved: object, actual: object, location: str) -> None:
         raise ValueError(f"Replay differs at {location}.")
 
 
-def replay(path: Path) -> dict[str, Any]:
+def reproduce(path: Path):
     """Regenerate every trial from the fixed control, never from saved parent geometry."""
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_fields)
     if not isinstance(data, dict):
@@ -44,7 +44,7 @@ def replay(path: Path) -> dict[str, Any]:
     if not isinstance(runs, list) or len(runs) != len(evolution.MODES):
         raise ValueError("Expected all three guide strategies.")
 
-    results = []
+    reproduced = {}
     for mode, saved in zip(evolution.MODES, runs, strict=True):
         if not isinstance(saved, dict) or set(saved) != {"mode", "trials", "survivors"}:
             raise ValueError(f"Invalid record for {mode}.")
@@ -68,18 +68,24 @@ def replay(path: Path) -> dict[str, Any]:
             _compare(trial, fresh["trials"][index], f"{mode} trial {index}")
         for generation, ids in enumerate(history):
             _compare(ids, fresh["survivors"][generation], f"{mode} generation {generation} ranking")
-        results.append(
+        reproduced[mode] = fresh
+    return req, expected, reproduced
+
+
+def replay(path: Path) -> dict[str, Any]:
+    req, header, runs = reproduce(path)
+    return {
+        "seed": req.seed,
+        "recorded_version": header.get("software_version"),
+        "evidence": header["evidence"],
+        "runs": [
             {
                 "mode": mode,
-                "screens": len(trials),
-                "final_survivors": fresh["survivors"][-1],
+                "screens": len(run["trials"]),
+                "final_survivors": run["survivors"][-1],
             }
-        )
-    return {
-        "seed": seed,
-        "recorded_version": data.get("software_version"),
-        "evidence": expected["evidence"],
-        "runs": results,
+            for mode, run in runs.items()
+        ],
     }
 
 
