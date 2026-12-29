@@ -59,10 +59,12 @@ Run this from the repository root to write a nominal laser DXF in millimetres.
 ```sh
 uv run python - <<'PYTHON'
 from pathlib import Path
-from flexure_designer_gen3.builder.taper_plate import taper_plate_dxf
+from flexure_designer_gen3.builder.taper_plate import taper_band_warnings, taper_plate_dxf
 from flexure_designer_gen3.builder.variable_section import LinearTaperProfile
 
 profile = LinearTaperProfile(20, 1.2, 0.6)
+for warning in taper_band_warnings(profile, "fixed_guided_blade"):
+    print(warning)
 Path("taper.dxf").write_bytes(taper_plate_dxf(profile))
 PYTHON
 ```
@@ -81,5 +83,20 @@ default laser floor of 0.6 mm. Set `min_feature_mm` and `min_slot_mm` to
 match your own process limits.
 
 This standalone drawing leaves kerf compensation, corner radii, wire entry
-and process qualification to the user. Freeform integration and validation
-bands remain open. No physical tests were performed.
+and process qualification to the user. Freeform integration and taper-specific validation
+remain open. No physical tests were performed.
+
+### Compare with a straight blade
+
+Choose `fixed_guided_blade` or `fixed_fixed_blade` to match the intended
+end conditions. The helper checks length and both exact endpoints against
+the straight blade catalog. A 20 mm taper from 1.2 to 0.199 mm flags
+`thickness_end_mm` even when every sampled midpoint exceeds 0.2 mm.
+Reversing the taper moves the warning to the start.
+
+These warnings do not block export. Lowering a machine floor cannot clear a
+catalog warning. Conversely, a 0.4 mm end lies inside both catalog ranges
+but still fails the default laser floor. An empty warning list says only
+that the length and both end widths fit the selected straight blade ranges.
+The profile has no sheet thickness, so this check cannot assess the stock
+depth against the catalog range.

@@ -6,7 +6,7 @@ import ezdxf
 import pytest
 from shapely.geometry import Polygon
 
-from flexure_designer_gen3.builder.taper_plate import taper_plate_dxf
+from flexure_designer_gen3.builder.taper_plate import taper_band_warnings, taper_plate_dxf
 from flexure_designer_gen3.builder.variable_section import LinearTaperProfile
 
 
@@ -59,3 +59,27 @@ def test_rejects_invalid_plate_dimensions_or_process(kwargs):
 def test_short_slot_must_also_meet_slot_floor():
     with pytest.raises(ValueError, match="slot length"):
         taper_plate_dxf(LinearTaperProfile(0.5, 1, 1))
+
+
+@pytest.mark.parametrize("start,end,field", [
+    (0.199, 1.2, "thickness_start_mm"),
+    (1.2, 0.199, "thickness_end_mm"),
+    (0.2, 2.001, "thickness_end_mm"),
+])
+def test_exact_endpoint_band_is_independent_of_process_floor(start, end, field):
+    profile = LinearTaperProfile(20, start, end)
+    (warning,) = taper_band_warnings(profile, "fixed_guided_blade")
+    assert warning.startswith(field + "=")
+    assert "[0.2, 2] mm" in warning
+    assert taper_plate_dxf(profile, min_feature_mm=0.15)
+
+
+def test_taper_reference_length_and_inclusive_limits():
+    short = LinearTaperProfile(5, 0.2, 2)
+    assert taper_band_warnings(short, "fixed_guided_blade") == ()
+    (warning,) = taper_band_warnings(short, "fixed_fixed_blade")
+    assert "length_mm=5" in warning and "[10, 160] mm" in warning
+    with pytest.raises(ValueError, match="blade thickness"):
+        taper_plate_dxf(short, process="laser")
+    with pytest.raises(ValueError, match="reference"):
+        taper_band_warnings(short, "lever")
