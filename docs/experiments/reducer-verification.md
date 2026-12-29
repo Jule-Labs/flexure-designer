@@ -26,7 +26,10 @@ reversed output fails the ratio check even if drift is unresolved.
 An untrusted displacement reading (`realized_readout_untrusted`) also
 leaves the status inconclusive when there is no independent miss.
 Check the output anchor and the rigidity of its supporting body before
-relying on the reported ratio. This applies to either mesh.
+relying on the reported ratio. A flag on either mesh prevents the evaluator
+from judging ratio or drift and from correcting beam stress with plate
+stiffness. The report lists the skipped correction under `not_checked`.
+The original beam stress limit still applies.
 The raw `scorecard.verdict` stays `fail` so you can inspect the evidence.
 A separate missed limit, such as a payload frequency below the minimum,
 still gives `failed`. The [guide-width check](reducer-width-verification.md)
