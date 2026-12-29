@@ -492,9 +492,17 @@ uv run --extra mcp python -m flexure_designer_gen3.proposal_loop tighter-run --b
 
 If `freeform_new` returns a tool error, the replay records the error against that width with no design ID, revision or score. It tries the next width only if budget remains. For example, with a budget of two, a rejected start at 0.70 mm leaves one attempt at 0.45 mm.
 
-Each run needs a new directory. The budget counts alternatives from the fixed three-width list. Inspect `comparison.json` for the brief, locks, estimates and failed limits. At 5 N, the 0.70 mm proposal exceeds both force and stress limits. The 0.45 and 0.40 mm alternatives predict 3.83 and 3.35 N respectively. At 3 N all three fail and only the report is written.
+Each run needs a new directory. Repeat `--width-mm` to replace the default list with distinct, finite, positive left-blade widths in trial order. Requesting the original 0.50 mm width counts as a rejected edit and receives no score. The budget defaults to the full list and must be between one and the number of widths. For example, this run records all three widths in `comparison.json` but tries only 0.45 and 0.42 mm.
+
+```sh
+uv run --extra mcp python -m flexure_designer_gen3.proposal_loop custom-run --width-mm 0.45 --width-mm 0.42 --width-mm 0.40 --budget 2
+```
+
+For the default widths, inspect `comparison.json` for the brief, locks, estimates and failed limits. At 5 N, the 0.70 mm proposal exceeds both force and stress limits. The 0.45 and 0.40 mm alternatives predict 3.83 and 3.35 N respectively. At 3 N all three fail and only the report is written.
 
 Each trial starts from a fresh design ID at revision 1. The single left-blade edit must return the same ID at revision 2 with exactly the requested geometry. A missing or malformed starting guide or a reused ID stops the trial before editing. A rejected edit, unchanged revision or skipped revision stops it before validation. Each rejection uses one budget slot, receives no force score and leaves the replay free to try the next width.
+
+The guide’s wire EDM minimum is 0.35 mm. A thinner blade or a blade extending outside the envelope gets a specific rejection in `comparison.json` and no score. Change the width before retrying.
 
 A trial marked **stale or incomplete builder validation** uses one budget slot and receives no force score. The replay checks the design ID, edit revision and wire EDM validation against the builder read-back. The audit must be audit-valid and the validation labels must agree with the current geometry. The replay compares the geometry with a copy of the starting design changed only at the requested left blade width. The loop continues to the next width within budget. If the selected geometry or its validation changes on the final read-back, the replay stops before writing the project. Run the comparison again to obtain fresh evidence.
 
