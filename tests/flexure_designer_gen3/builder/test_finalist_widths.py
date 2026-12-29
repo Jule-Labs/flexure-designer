@@ -129,3 +129,24 @@ def test_cli_shows_low_width_misses_alongside_nominal_passes(tmp_path, monkeypat
     assert report["ranking"]["verified_order"] == [0, 2, 6, 8]
     assert report["width_summary"]["passing_ids"] == []
     assert "Failed at least one width [0, 8, 2, 6]" in capsys.readouterr().out
+
+
+def test_cli_preserves_partial_misses_when_width_checks_time_out(tmp_path, monkeypatch, capsys):
+    output = tmp_path / "widths.json"
+    monkeypatch.setattr(sys, "argv", [
+        "guide_finalists", str(EXAMPLE), str(output),
+        "--mode", "protected", "--variation-mm", "0.01"
+    ])
+    partial = {"status": "inconclusive", "checks": [{"key": "z", "ok": False}], "notes": []}
+    monkeypatch.setattr(guide_finalists, "_verify", lambda *args: partial)
+    monkeypatch.setattr(guide_finalists, "_width_case", lambda req, comp, offset: {
+        "offset_mm": offset, "verification": partial,
+    })
+    guide_finalists.main()
+    summary = json.loads(output.read_text())["width_summary"]
+    assert summary["inconclusive_ids"] == [0, 8, 2, 6]
+    assert not summary["failed_ids"] and not summary["passing_ids"]
+    text = capsys.readouterr().out
+    assert "Inconclusive, no width case marked failed [0, 8, 2, 6]" in text
+    assert "Nominal width missed z" in text
+    assert "+0.01 mm: inconclusive — missed z" in text

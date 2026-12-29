@@ -135,9 +135,11 @@ An inconclusive solve stays inconclusive. The ranking still uses nominal results
 The terminal and JSON `width_summary` group the trial IDs across all three widths.
 
 - `passing_ids` lists finalists that passed all three checks, in nominal force order.
-- `failed_ids` lists finalists with at least one known failure, even if another
-  width was inconclusive.
-- `inconclusive_ids` lists the remaining finalists with an unresolved check.
+- `failed_ids` lists finalists with at least one case marked `failed`, even if
+  another width was inconclusive.
+- `inconclusive_ids` lists finalists with an unresolved case and none marked
+  `failed`. A timeout can leave individual checks marked `ok: false` even
+  though the case is inconclusive. Inspect those misses before retrying.
 
 The last two lists follow screen order. For the seed 17 example above,
 `failed_ids` contains 0, 8, 2 and 6 because of the low-width case. A design

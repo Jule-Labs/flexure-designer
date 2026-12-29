@@ -328,9 +328,13 @@ def main():
         summary = result["width_summary"]
         print("Passed nominal and both width shifts by nominal force", summary["passing_ids"])
         print("Failed at least one width", summary["failed_ids"])
-        print("Inconclusive with no known width case failure", summary["inconclusive_ids"])
+        print("Inconclusive, no width case marked failed", summary["inconclusive_ids"])
     for row in result["finalists"]:
         print(row["id"], row["verification"]["status"], row["verified_position"])
+        if "width_cases" in row and row["verification"]["status"] == "inconclusive":
+            missed = [c["key"] for c in row["verification"]["checks"] if c.get("ok") is False]
+            if missed:
+                print("  Nominal width missed " + ", ".join(missed))
         for case in row.get("width_cases", []):
             print("  " + _case_summary(case))
 
