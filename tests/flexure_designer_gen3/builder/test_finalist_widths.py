@@ -150,3 +150,24 @@ def test_cli_preserves_partial_misses_when_width_checks_time_out(tmp_path, monke
     assert "Inconclusive, no width case marked failed [0, 8, 2, 6]" in text
     assert "Nominal width missed z" in text
     assert "+0.01 mm: inconclusive — missed z" in text
+
+
+def test_cli_shows_nominal_failure_when_another_finalist_passes(tmp_path, monkeypatch, capsys):
+    output = tmp_path / "widths.json"
+    monkeypatch.setattr(sys, "argv", [
+        "guide_finalists", str(EXAMPLE), str(output),
+        "--mode", "protected", "--variation-mm", "0.01"
+    ])
+
+    def verify(selection, comp):
+        if guide_search.widths(comp).get("in_cA") == 0.729:  # Nominal trial 8
+            return {"status": "failed", "checks": [{"key": "z", "ok": False}], "notes": []}
+        return {"status": "verified", "checks": [{"key": "force", "value": 2.0}], "notes": []}
+
+    monkeypatch.setattr(guide_finalists, "_verify", verify)
+    guide_finalists.main()
+
+    text = capsys.readouterr().out
+    assert "8 failed None" in text
+    assert "Nominal width missed z" in text
+    assert "0 verified 1" in text

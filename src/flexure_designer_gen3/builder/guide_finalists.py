@@ -331,7 +331,7 @@ def main():
         print("Inconclusive, no width case marked failed", summary["inconclusive_ids"])
     for row in result["finalists"]:
         print(row["id"], row["verification"]["status"], row["verified_position"])
-        if "width_cases" in row and row["verification"]["status"] == "inconclusive":
+        if "width_cases" in row and row["verification"]["status"] != "verified":
             missed = [c["key"] for c in row["verification"]["checks"] if c.get("ok") is False]
             if missed:
                 print("  Nominal width missed " + ", ".join(missed))
