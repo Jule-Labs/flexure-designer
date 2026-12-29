@@ -92,8 +92,9 @@ screen reproducibility only. Plate verification remains a separate step.
 
 ## Branch from a saved survivor
 
-If you have only `run.json`, you can recover one survivor as an editable
-Freeform project. For the seed 17 run above, select trial 4 from generation 1
+Use the software environment that produced `run.json`. Branching requires
+an [exact replay](#replay-a-saved-search), even if the original gallery and
+project files are gone. For the seed 17 run above, select trial 4 from generation 1
 of the protected strategy and lock the inner blade `in_cA` as well as `bA`.
 
 ```sh
@@ -101,8 +102,13 @@ uv run python -m flexure_designer_gen3.builder.guide_branch guide-17/run.json \
   branch-4.flexure.json --mode protected --generation 1 --trial 4 --lock in_cA
 ```
 
-Choose **Project → Open project** and open the new file. The trial number
-is the ID in the gallery, not its rank. Generation numbers start at zero.
+The terminal reports the reproduced beam screen status and any missed
+checks. For example, trial 2 in protected generation 2 misses the stress
+check. You can still open that survivor to revise it. A successful command
+means the project was written.
+
+Choose **Project → Open project** and open the new file. Use the trial ID
+shown in the gallery. Generation numbers start at zero.
 Repeat `--lock` for additional blades or omit it to keep the original locks.
 The command checks the whole replay before writing a new file. It rejects
 a trial outside the selected survivor pool, an absent blade or an existing

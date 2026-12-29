@@ -140,6 +140,40 @@ def test_branch_rebuilds_earlier_survivor_with_extra_locks(saved_run, tmp_path, 
     assert exc.value.code == 2 and output.read_bytes() == content
 
 
+def test_branch_cli_reports_screen_status_and_misses(saved_run, tmp_path, monkeypatch, capsys):
+    from flexure_designer_gen3.builder import guide_branch
+
+    failed_output = tmp_path / "failed.flexure.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "branch", str(saved_run), str(failed_output), "--mode", "protected",
+            "--generation", "0", "--trial", "2",
+        ],
+    )
+    guide_branch.main()
+    failed_text = capsys.readouterr().out
+    failed_project = json.loads(failed_output.read_text(encoding="utf-8"))
+    assert "beam screen: failed" in failed_text
+    assert "missed: stress" in failed_text
+    assert failed_project["active"] == failed_project["designs"][0]["id"] == 2
+
+    passing_output = tmp_path / "passing.flexure.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "branch", str(saved_run), str(passing_output), "--mode", "protected",
+            "--generation", "0", "--trial", "0",
+        ],
+    )
+    guide_branch.main()
+    passing_text = capsys.readouterr().out
+    assert "beam screen: promising" in passing_text
+    assert "missed:" not in passing_text
+
+
 def test_branch_rejects_missing_blades_and_non_survivors(saved_run, monkeypatch):
     from flexure_designer_gen3.builder import guide_branch
 

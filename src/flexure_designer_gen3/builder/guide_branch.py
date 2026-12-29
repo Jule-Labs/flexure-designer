@@ -10,6 +10,12 @@ from .guide_replay import reproduce
 
 
 def branch(record: Path, mode: str, generation: int, trial: int, locks=()) -> dict:
+    """Build the project without adding screen results to its editable geometry."""
+    project, _ = _branch_with_trial(record, mode, generation, trial, locks)
+    return project
+
+
+def _branch_with_trial(record, mode, generation, trial, locks):
     req, _, runs = reproduce(record)
     if mode not in runs:
         raise ValueError("Choose a recorded strategy.")
@@ -27,7 +33,7 @@ def branch(record: Path, mode: str, generation: int, trial: int, locks=()) -> di
         req.model_copy(update={"locked": locked}), [row], mode=mode, generation=generation
     )
     project["name"] += f" · trial #{trial}"
-    return project
+    return project, row
 
 
 def main():
@@ -44,13 +50,18 @@ def main():
     try:
         if args.output.exists() or not args.output.parent.is_dir():
             raise ValueError("Choose a new project path in an existing directory.")
-        project = branch(args.record, args.mode, args.generation, args.trial, args.lock)
+        project, row = _branch_with_trial(
+            args.record, args.mode, args.generation, args.trial, args.lock
+        )
         text = json.dumps(project, indent=2, allow_nan=False)
         with args.output.open("x", encoding="utf-8") as stream:
             stream.write(text + "\n")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    print(project["name"], "— beam screen only. Validate the design in Freeform.")
+    print(f"{project['name']} — beam screen: {row['status']}")
+    if row["metrics"]["failed"]:
+        print("Checks missed:", ", ".join(row["metrics"]["failed"]))
+    print("Validate the design in Freeform.")
 
 
 if __name__ == "__main__":
