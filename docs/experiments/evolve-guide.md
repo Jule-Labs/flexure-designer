@@ -96,6 +96,33 @@ record the package version. Older records report `recorded_version` as
 identify a particular source commit or dependency set. Replay checks beam
 screen reproducibility only. Plate verification remains a separate step.
 
+## Branch from a saved survivor
+
+Use the software environment that produced `run.json`. Branching requires
+an [exact replay](#replay-a-saved-search), even if the original gallery and
+project files are gone. For the seed 17 run above, select trial 4 from generation 1
+of the protected strategy and lock the inner blade `in_cA` as well as `bA`.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.guide_branch guide-17/run.json \
+  branch-4.flexure.json --mode protected --generation 1 --trial 4 --lock in_cA
+```
+
+The terminal reports the reproduced beam screen status and any missed
+checks. For example, trial 2 in protected generation 2 misses the stress
+check. You can still open that survivor to revise it. A successful command
+means the project was written.
+
+Choose **Project → Open project** and open the new file. Use the trial ID
+shown in the gallery. Generation numbers start at zero.
+Repeat `--lock` for additional blades or omit it to keep the original locks.
+The command checks the whole replay before writing a new file. It rejects
+a trial outside the selected survivor pool, an absent blade or an existing
+output path. The branch carries the original brief and beam screening
+label. Validate the geometry in Freeform before relying on its performance.
+For this example the plate preview reported a fallback frame boundary and
+a removed trapped island. Inspect the outline and grounding before use.
+
 ## Compare two survivors offline
 
 Choose **Pin** on a survivor, then **Compare** on another survivor in any generation or strategy. The first column of results stays pinned when you close the dialog. **Clear pin** or reloading the page removes the selection. The comparison runs in the browser and leaves the saved run and projects unchanged.
