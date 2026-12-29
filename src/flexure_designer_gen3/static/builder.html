@@ -3679,7 +3679,8 @@ async function loadArchitecture(name) {
     state.composition.groups = comp.groups || [];
     state.composition.mounting_holes = comp.mounting_holes || [];
     freeformMaterial.adopt(state.composition, comp);
-    state.composition.label = comp.label || name;
+    state.composition.label = name;
+    _syncCompNameInput();
     state.composition.snap_tolerance_mm = comp.snap_tolerance_mm != null ? comp.snap_tolerance_mm : 0.5;
     state.composition.input_stroke_tolerance_frac = comp.input_stroke_tolerance_frac != null
       ? comp.input_stroke_tolerance_frac : 0.05;
@@ -4086,6 +4087,7 @@ async function _buildExampleGallery() {
 
 async function onExampleSelect(exampleId) {
   if (!exampleId) return;
+  document.getElementById("example-select").value = "";
   try {
     const r = await fetch(`/api/builder/examples/${encodeURIComponent(exampleId)}`);
     if (!r.ok) { console.error("example fetch failed", r.status); return; }
@@ -4099,7 +4101,9 @@ async function onExampleSelect(exampleId) {
     state.composition.groups = comp.groups || [];
     state.composition.mounting_holes = comp.mounting_holes || [];
     freeformMaterial.adopt(state.composition, comp);
-    state.composition.label = comp.label || "";
+    const exMeta = state.examples.find(e => e.id === exampleId);
+    state.composition.label = exMeta?.name || comp.label || exampleId;
+    _syncCompNameInput();
     state.composition.snap_tolerance_mm = comp.snap_tolerance_mm != null
       ? comp.snap_tolerance_mm : 0.5;
     state.composition.input_stroke_tolerance_frac = comp.input_stroke_tolerance_frac != null
@@ -4128,7 +4132,6 @@ async function onExampleSelect(exampleId) {
     if (typeof _resetForceFeel === "function") _resetForceFeel();
 
     // Show the example's description + verification string.
-    const exMeta = state.examples.find(e => e.id === exampleId);
     const descEl = document.getElementById("example-description");
     if (descEl && exMeta && exMeta.description) {
       // Surface the verification string: "cr" → "Coupled FE verified", "precision" → "Precision (linear) verified".
