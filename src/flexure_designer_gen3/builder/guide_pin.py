@@ -3,6 +3,8 @@
 import json
 from html import escape
 
+from .guide_checks import missed_checks
+
 
 def pin_button(mode, generation, row):
     metrics = row["metrics"]
@@ -10,7 +12,7 @@ def pin_button(mode, generation, row):
     data = {
         "label": label,
         "status": row["status"],
-        "misses": ", ".join(metrics["failed"]) or "None",
+        "misses": missed_checks(metrics["failed"]) or "None",
         "force": metrics["force"],
         "stress": metrics["stress"],
         "error": metrics.get("error"),
@@ -21,8 +23,7 @@ def pin_button(mode, generation, row):
     }
     encoded = escape(json.dumps(data, allow_nan=False))
     return (
-        f'<button type="button" hidden data-screen="{encoded}" '
-        f'title="{escape(label)}">Pin</button>'
+        f'<button type="button" hidden data-screen="{encoded}" title="{escape(label)}">Pin</button>'
     )
 
 
