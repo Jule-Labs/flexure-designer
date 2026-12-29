@@ -80,3 +80,51 @@ def test_ratio_is_separate_from_negative_margins(
     assert row["ratio_in_band"] is expected
     assert row["missed"] == []
     assert label in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", ["depth", "arms"])
+@pytest.mark.parametrize("ratio", [99.4, None])
+def test_fast_readout_warning_reaches_terminal_and_report(
+    tmp_path, monkeypatch, capsys, command, ratio
+):
+    from flexure_designer_gen3.builder import realized_fea, reducer_arms
+    from flexure_designer_gen3.builder.design_bench.evaluate import _Acc, _g2_reducer_fast
+
+    def flagged(comp, process, **kwargs):
+        return realized_fea.RealizedVerdict(
+            process=process,
+            ok=False,
+            reason="not_articulating",
+            realized_ratio_in_over_out_signed=ratio,
+            realized_readout_flags=("host_body_not_rigid",),
+        )
+
+    def evaluate(comp, req, **kwargs):
+        acc = _Acc()
+        _g2_reducer_fast(acc, comp, req)
+        return SimpleNamespace(
+            to_dict=lambda: {
+                "verdict": "unjudgeable",
+                "gate_inputs": {k: v.to_dict() for k, v in acc.gate_inputs.items()},
+                "diagnostics": [d.to_dict() for d in acc.diags],
+            }
+        )
+
+    monkeypatch.setattr(realized_fea, "verify_realized", flagged)
+    monkeypatch.setattr(reducer, "evaluate", evaluate)
+    monkeypatch.setattr(reducer_arms, "bounded_evaluate", evaluate)
+    output = tmp_path / "report.json"
+    args = [command, str(output), "--depth-mm", "8"]
+    if command == "arms":
+        args.extend(["--arm-mm", "4.2"])
+    monkeypatch.setattr(sys, "argv", args)
+    (reducer_arms if command == "arms" else reducer).main()
+    text = capsys.readouterr().out
+    assert "readout flagged" in text
+    assert ("ratio unavailable" if ratio is None else "inside band") in text
+    row = json.loads(output.read_text())["trials"][0]
+    assert row["missed"] == []
+    assert any(
+        d["metric"] == "realized_readout_flags" and "host_body_not_rigid" in d["hint"]
+        for d in row["scorecard"]["diagnostics"]
+    )

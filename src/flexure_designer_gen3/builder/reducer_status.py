@@ -1,4 +1,4 @@
-"""Interpret full S6 simulations without changing the evaluator's scorecard."""
+"""Interpret S6 simulations without changing the evaluator's scorecard."""
 
 SPEC = "S6_reducer_100x_edm"
 _UNRESOLVED_READINGS = {
@@ -22,3 +22,15 @@ def simulation_status(card: dict) -> str:
         if d["margin_frac"] is not None and d["margin_frac"] < 0
     }
     return "inconclusive" if misses and misses <= _UNRESOLVED_READINGS else "fail"
+
+
+def screen_ratio_label(row: dict) -> str:
+    """Keep warnings visible even when a fast screen records no negative margins."""
+    ratio = row["ratio_in_over_out"]
+    label = "ratio unavailable"
+    if ratio is not None:
+        band = "inside band" if row["ratio_in_band"] else "outside band"
+        label = f"ratio {ratio:.6g} ({band})"
+    if any(d["metric"] == "realized_readout_flags" for d in row["scorecard"]["diagnostics"]):
+        label += " (readout flagged)"
+    return label

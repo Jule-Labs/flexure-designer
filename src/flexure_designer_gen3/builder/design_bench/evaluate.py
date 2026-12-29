@@ -611,6 +611,9 @@ def _g2_reducer_fast(acc: _Acc, comp_r, req: Requirements) -> None:
         _record_realized_stiffness(acc, v, fid)
     r = _signed_ratio(v)
     flags = tuple(getattr(v, "realized_readout_flags", ()) or ())
+    if flags:
+        acc.info("G2", "realized_readout_flags", 1.0, 0.0, fid,
+                 f"Realized displacement readout flagged: {', '.join(flags)}")
     if r is None:
         acc.notes.append(f"fast tier: realized solve gave no finite ratio (reason {getattr(v, 'reason', None)!r})")
         return

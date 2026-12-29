@@ -8,8 +8,7 @@ from pathlib import Path
 from .design_bench.evaluate import evaluate
 from .design_bench.pilot_baselines import S6_REFERENCE_NAME, s6_reference_two_lever_guided
 from .design_bench.pilot_specs import load_pilot_spec, spec_sha256
-
-SPEC = "S6_reducer_100x_edm"
+from .reducer_status import SPEC, screen_ratio_label
 
 
 def screen(depths):
@@ -66,15 +65,10 @@ def main():
         parser.error(str(exc))
     print(result["scope"])
     for row in result["trials"]:
-        ratio = row["ratio_in_over_out"]
-        label = "ratio unavailable"
-        if ratio is not None:
-            band = "inside band" if row["ratio_in_band"] else "outside band"
-            label = f"ratio {ratio:.6g} ({band})"
         print(
             f"{row['depth_mm']:g} mm",
             row["scorecard"]["verdict"],
-            label,
+            screen_ratio_label(row),
             "negative margins:",
             ", ".join(row["missed"]) or "none recorded",
         )
