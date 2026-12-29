@@ -46,7 +46,7 @@ th{font-size:.9rem} th,td{overflow-wrap:anywhere}
 <p>Linear screening only. Change is the second value minus the pinned value.</p>
 <table></table>
 <p>Stiffness ratios use travel-axis stiffness as the denominator.
-Blade widths are in mm. A dash means the value or change is unavailable.</p>
+Blade widths are in mm. A dash means a blade is absent or the value or change is unavailable.</p>
 <form method="dialog"><button>Close</button></form>
 </dialog>
 <script>
@@ -75,10 +75,14 @@ Blade widths are in mm. A dash means the value or change is unavailable.</p>
       const tr = table.insertRow();
       const numeric = digits !== undefined;
       const delta = numeric && left != null && right != null ? right - left : null;
+      function rounded(value) {
+        const text = value.toFixed(digits);
+        return Number(text) === 0 ? (0).toFixed(digits) : text;
+      }
       const values = [name, left, right, name === "Survivor" ? "Change" : delta];
       values.forEach((value, i) => {
         const cell = document.createElement(i && name !== "Survivor" ? "td" : "th");
-        cell.textContent = value == null ? "—" : numeric && i ? value.toFixed(digits) : value;
+        cell.textContent = value == null ? "—" : numeric && i ? rounded(value) : value;
         tr.append(cell);
       });
     }

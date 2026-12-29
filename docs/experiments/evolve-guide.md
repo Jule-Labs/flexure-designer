@@ -105,6 +105,10 @@ A lower ratio means less stiffness in that direction relative to travel.
 These values come from the original beam screen. A dash means a value
 or change is unavailable.
 
+The model gives nominally rigid links finite stiffness. Small differences
+in travel error or rotation can depend on that assumption. The displayed
+decimal places aid comparison and do not establish physical accuracy.
+
 To repeat this interaction with Playwright and Chrome, run `python scripts/ui_smoke/evolve_pin_smoke.py guide-17/index.html`.
 
 For the separate 100:1 challenge, see the [reducer depth screen](evolve-reducer.md).

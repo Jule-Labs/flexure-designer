@@ -52,6 +52,13 @@ def main():
         page.reload()
         expect(page.locator("#reference")).to_be_hidden()
         expect(page.locator("a[download]")).to_have_count(9)
+
+        dimension_four = page.locator('[title^="Dimensions · G1 · #4 ·"]')
+        dimension_eight = page.locator('[title^="Dimensions · G2 · #8 ·"]')
+        dimension_four.click()
+        dimension_eight.click()
+        stress = page.get_by_role("dialog").locator("tr").filter(has_text="Stress (MPa)")
+        expect(stress.locator("td")).to_have_text(["63.3", "63.3", "0.0"])
         browser.close()
 
 
