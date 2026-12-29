@@ -607,9 +607,13 @@ def _g2_reducer_fast(acc: _Acc, comp_r, req: Requirements) -> None:
         acc.notes.append(f"fast tier: realized ratio not available ({type(e).__name__}: {e}); the beam ratio "
                          "is not a design value for multi-hinge reducers")
         return
-    _record_realized_stiffness(acc, v, fid)
+    if not _untrusted_flags(v):
+        _record_realized_stiffness(acc, v, fid)
     r = _signed_ratio(v)
     flags = tuple(getattr(v, "realized_readout_flags", ()) or ())
+    if flags:
+        acc.info("G2", "realized_readout_flags", 1.0, 0.0, fid,
+                 f"Realized displacement readout flagged: {', '.join(flags)}")
     if r is None:
         acc.notes.append(f"fast tier: realized solve gave no finite ratio (reason {getattr(v, 'reason', None)!r})")
         return
@@ -631,6 +635,11 @@ def _g2_reducer_fast(acc: _Acc, comp_r, req: Requirements) -> None:
              "the full tier re-solves at 16 across and decides.")
 
 
+def _untrusted_flags(verdict):
+    flags = getattr(verdict, "realized_readout_flags", ()) or ()
+    return [flag for flag in flags if flag in _UNTRUSTED_FLAGS]
+
+
 def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
     from flexure_designer_gen3.builder import realized_fea as rf  # noqa: PLC0415
     n_coarse, n_fine = _MESH_LEVELS
@@ -645,7 +654,11 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
     acc.notes.append(f"realized FEA: mesh-converged mode (T6, thickness-graded), solved at elements_across="
                      f"{n_coarse} and {n_fine}; the {n_fine} values are used (spread reported) unless "
                      "the spread straddles a limit")
-    _record_realized_stiffness(acc, v, fid)
+    # The flag does not distinguish an unreliable input fit from an output fit.
+    flagged = _untrusted_flags(v)
+    cflagged = _untrusted_flags(v_coarse)
+    if not flagged and not cflagged:
+        _record_realized_stiffness(acc, v, fid)
     ok, reason = getattr(v, "ok", None), getattr(v, "reason", None)
     if not isinstance(ok, bool):
         acc.error("G2.verify_realized.ok", "verdict lacks boolean ok", fid=fid)
@@ -707,7 +720,6 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
         return
     # Readout trust applies to EVERY class (review 2026-11-10 finding 6): a flagged host body means the
     # ratio is a fit artefact, whatever the kinematic class.
-    flagged = [f for f in (getattr(v, "realized_readout_flags", ()) or ()) if f in _UNTRUSTED_FLAGS]
     if flagged:
         acc.fail("G2", "realized_readout_untrusted", 1.0, 0.0, -1.0, (), fid,
                  f"realized displacement readout flagged {', '.join(flagged)} "
@@ -720,7 +732,8 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
     band = req.resolved_ratio_band
     band_declared = band is not None
     r = ratio_val if ratio_present else None
-    not_converged = False
+    # An unresolved ratio must not suppress a clear drift miss, or vice versa.
+    unresolved: set[str] = set()
     if not flagged:
         okc, reasonc = getattr(v_coarse, "ok", None), getattr(v_coarse, "reason", None)
         cfid = _mesh_fid(n_coarse)
@@ -728,7 +741,6 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
             acc.error(f"G2.verify_realized_n{n_coarse}", f"coarse-level run failed ({reasonc!r}); mesh "
                       "convergence could not be checked", fid=cfid)
             return
-        cflagged = [f for f in (getattr(v_coarse, "realized_readout_flags", ()) or ()) if f in _UNTRUSTED_FLAGS]
         if cflagged:
             acc.fail("G2", "realized_readout_untrusted", 1.0, 0.0, -1.0, (), cfid,
                      f"coarse-level realized displacement readout flagged {', '.join(cflagged)}; the ratio "
@@ -759,16 +771,16 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
                 limit_txt = f"limit {req.parasitic_max:.6g}"
             acc.put(f"{key}_spread", spread, name, fid)
             if not stable:
-                not_converged = True
+                unresolved.add(name)
                 metric = "realized_not_mesh_converged" if name == "ratio_in_over_out" \
                     else "realized_parasitic_not_mesh_converged"
                 acc.fail("G2", metric, spread, 0.0, -1.0, (), fid,
                          f"realized {name} {a_val:.6g} at elements_across={n_coarse} vs {b_val:.6g} at "
-                         f"{n_fine} (spread {spread:.3g}); with that spread the {limit_txt} verdict could go "
-                         "either way, so the reading is still mesh-dependent, not a property of the design. "
-                         "This is NOT a wrong-value verdict; the design cannot be judged until the realized "
-                         "value is mesh-converged or the spread is smaller.")
-    if flagged or not_converged:
+                         f"{n_fine} (spread {spread:.3g}). The reading is still mesh-dependent. "
+                         f"The spread leaves the verdict for {limit_txt} unresolved. "
+                         "Try changing the design to give this quantity more margin. "
+                         "Other limits are checked independently.")
+    if flagged or "ratio_in_over_out" in unresolved:
         pass  # readout untrusted / not mesh-converged: ratio band not judged (reported above)
     elif band is not None and r is not None:
         lo, hi = band
@@ -789,9 +801,7 @@ def _g2_g4_realized(acc: _Acc, comp_r, req: Requirements) -> None:
         # Articulation is not gated for reducers, so an undeclared parasitic limit leaves output
         # quality unjudged — say so instead of letting a pass look complete.
         acc.not_checked.append("G2:parasitic_max not declared (realized parasitic reported, not gated)")
-    if req.parasitic_max is not None and not_converged:
-        pass  # parasitic not judged on a non-converged reading (reported above)
-    elif req.parasitic_max is not None:
+    if not flagged and req.parasitic_max is not None and "parasitic_ratio" not in unresolved:
         if p is None:
             acc.error("G2.realized_parasitic_ratio", "parasitic_max declared but not measured", fid=fid)
         elif p > req.parasitic_max:

@@ -9,8 +9,7 @@ from ..design_agent.bounded import bounded_evaluate
 from .design_bench.oop_payload import with_plate_depth
 from .design_bench.pilot_baselines import _s6_two_lever_into_compound
 from .design_bench.pilot_specs import load_pilot_spec, spec_sha256
-
-SPEC = "S6_reducer_100x_edm"
+from .reducer_status import SPEC, screen_ratio_label
 
 
 def study(depth_mm, arms_mm):
@@ -72,14 +71,9 @@ def main():
         parser.error(str(exc))
     print(result["scope"])
     for row in result["trials"]:
-        ratio = row["ratio_in_over_out"]
-        label = "ratio unavailable"
-        if ratio is not None:
-            band = "inside band" if row["ratio_in_band"] else "outside band"
-            label = f"ratio {ratio:.6g} ({band})"
         print(
             f"{row['output_arm_mm']:g} mm",
-            label,
+            screen_ratio_label(row),
             row["scorecard"]["verdict"],
             "negative margins:",
             ", ".join(row["missed"]) or "none recorded",

@@ -23,6 +23,11 @@ model records the ratio as information, so a value outside the inclusive
 70 to 130 band can coexist with an empty `missed` list. A missing ratio gives
 null for both fields. The single-mesh estimate does not establish convergence.
 
+If the terminal says `readout flagged`, inspect `realized_readout_flags`
+in the scorecard diagnostics before relying on the ratio. The warning can
+appear even when the ratio is inside the band or unavailable. It adds no
+negative margin by itself.
+
 ## Example simulation
 
 | Plate depth | In-plane payload mode | Out-of-plane payload mode |

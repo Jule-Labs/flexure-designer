@@ -12,6 +12,11 @@ Supply one depth from 3 to 20 mm and distinct positive arm lengths in mm.
 uv run python -m flexure_designer_gen3.builder.reducer_arms arms.json --depth-mm 8 --arm-mm 3.6 4.2 6
 ```
 
+If the terminal says `readout flagged`, inspect `realized_readout_flags`
+in the scorecard diagnostics before relying on the ratio. The warning can
+appear even when the ratio is inside the band or unavailable. It adds no
+negative margin by itself.
+
 The example produced these simulated results with a 0.32 kg payload.
 
 | Output arm on both stages | Signed input/output ratio | Inside 70–130 | Out-of-plane mode |

@@ -14,10 +14,26 @@ edited geometry. Only the depth varies. The worker has a five-minute timeout.
 
 Read `status` in the JSON file. A successful command means the report was
 written. Only a full S6 scorecard with a passing verdict gives `verified`.
-The report maps a full scorecard verdict of `fail` to `failed`. Check the
-diagnostics before interpreting this as a missed design limit. For example,
-`realized_not_mesh_converged` and `realized_parasitic_not_mesh_converged`
-mean the mesh spread leaves the ratio or drift decision unresolved.
+When the only negative margins are `realized_not_mesh_converged` or
+`realized_parasitic_not_mesh_converged`, the report shows `inconclusive`.
+The mesh spread is too large to decide whether the ratio or drift meets
+its limit. This can happen even when both estimates fall inside the band.
+The evaluator uses fixed meshes with 8 and 16 elements across a flexure.
+Try a different geometry with more margin to the limit and compare both
+readings again. The evaluator checks each quantity independently. For example, a clearly
+reversed output fails the ratio check even if drift is unresolved.
+
+An untrusted displacement reading (`realized_readout_untrusted`) also
+leaves the status inconclusive when there is no independent miss.
+Check the output anchor and the rigidity of its supporting body before
+relying on the reported ratio. A flag on either mesh prevents the evaluator
+from judging ratio or drift and from correcting beam stress with plate
+stiffness. The report lists the skipped correction under `not_checked`.
+The original beam stress limit still applies.
+The raw `scorecard.verdict` stays `fail` so you can inspect the evidence.
+A separate missed limit, such as a payload frequency below the minimum,
+still gives `failed`. The [guide-width check](reducer-width-verification.md)
+uses the same rule.
 
 A timeout, solver error or unjudgeable verdict gives `inconclusive`, even
 when another check already measured a miss. Inspect `scorecard.diagnostics`,
