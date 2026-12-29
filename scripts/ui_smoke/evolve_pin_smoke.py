@@ -45,6 +45,13 @@ def main():
         expect(rows.nth(1).locator("td")).to_have_text(["promising", "failed", "—"])
         expect(rows.nth(2).locator("td")).to_have_text(["None", "stress", "—"])
         expect(rows.nth(3).locator("td")).to_have_text(["1.028", "4.070", "3.043"])
+        for label, values in [
+            ("Absolute travel error (µm)", ["0.115", "0.988", "0.872"]),
+            ("Output rotation (µrad)", ["2.095", "17.957", "15.862"]),
+            ("Cross-axis stiffness ratio", ["4210.64", "2120.08", "-2090.56"]),
+            ("Z stiffness ratio", ["1.207", "1.024", "-0.182"]),
+        ]:
+            expect(rows.filter(has_text=label).locator("td")).to_have_text(values)
         expect(rows.filter(has_text="in_cA").locator("td")).to_have_text(["0.600", "—", "—"])
         page.keyboard.press("Escape")
         expect(first).to_have_text("Unpin")
@@ -54,6 +61,13 @@ def main():
         page.reload()
         expect(page.locator("#reference")).to_be_hidden()
         expect(page.locator("a[download]")).to_have_count(9)
+
+        dimension_four = page.locator('[title^="Dimensions · G1 · #4 ·"]')
+        dimension_eight = page.locator('[title^="Dimensions · G2 · #8 ·"]')
+        dimension_four.click()
+        dimension_eight.click()
+        stress = page.get_by_role("dialog").locator("tr").filter(has_text="Stress (MPa)")
+        expect(stress.locator("td")).to_have_text(["63.3", "63.3", "0.0"])
         browser.close()
 
 
