@@ -13,7 +13,7 @@ both rotational and transverse compliance.
 
 These are individual simulated cases. The results do not establish an
 interval of validity, peak stress, rotation-centre drift or physical performance.
-The profile is available in Python. Freeform editing and export remain open.
+The profile is available in Python. Freeform editing and assembly export remain open.
 
 ## Geometry and load cases
 
@@ -98,4 +98,30 @@ The hinge uses rigid lugs and 16 neck segments by default. The plate study
 above includes compliant blocks. Even at a matching ratio, the hinge audit
 returns `None` for `profile_in_validated_range`. Convergence alone cannot
 establish peak stress or compliance accuracy. This option is experimental
-and Python-only. Browser editing and manufacturing export remain open.
+and Python-only. Browser editing and assembly export remain open.
+
+## Inspect the study specimen in CAD
+
+The standalone drawing uses the full-height end blocks from the plate
+comparison. It does not use the narrower rigid lugs of the hinge module.
+For the 6 × 3 mm semiaxes and 1 mm waist above, run this from the
+repository root.
+
+```sh
+uv run python - <<'PYTHON'
+from pathlib import Path
+from flexure_designer_gen3.builder.notch_specimen_dxf import notch_specimen_dxf
+from flexure_designer_gen3.builder.variable_section import EllipticalNotchProfile
+
+profile = EllipticalNotchProfile(axial_radius=6, radial_radius=3, min_thickness=1)
+with Path("notch-specimen.dxf").open("xb") as drawing:
+    drawing.write(notch_specimen_dxf(profile, block_mm=7))
+PYTHON
+```
+
+The nominal outline measures 26 × 7 mm. The waist lies at x = 6 mm.
+The CUT layer contains six straight lines and two native half-ellipses
+in clockwise order. Set both radii to 3 mm for the circular case.
+Check that your importer joins the eight entities and supports DXF
+ELLIPSE arcs. The drawing omits kerf compensation, tool access checks
+and mounting features.
