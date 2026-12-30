@@ -85,3 +85,15 @@ for this calculation. It adds no geometry to the drawing or export and
 leaves the builder audit unchanged. It does not evaluate contact stress,
 impact, friction, snap-through or clearance elsewhere. The example is a
 calculation without physical measurements.
+
+## Holding a printed flexure under load
+
+For PLA or PETG flexures, the JSON report includes a `warnings` list.
+If every point stays open but a load moves the output toward the stop,
+creep under sustained load may reduce the reported gap. If any point
+touches or loads the stop, the warning flags possible changes in contact
+force during a hold. This applies to rigid and spring stops.
+
+The list of forces has no time axis. Repeating a force does not specify
+a dwell time. The sweep cannot predict when a gap will close or how much
+holding force will remain. The warnings leave the static results unchanged.
