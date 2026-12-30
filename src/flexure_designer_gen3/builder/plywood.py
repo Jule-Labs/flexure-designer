@@ -81,9 +81,14 @@ def _blade_angles(comp: Composition, material_id: str) -> list[tuple[str, float]
     model = lower_composition_to_model(comp, allow_output_fallback=True).model
     at = {n.name: (n.x_mm, n.y_mm) for n in model.nodes}
     found: list[tuple[str, float]] = []
+    # Resolve the longest namespace across all materials before filtering.
+    # Otherwise a steel module called a::b can appear to belong to plywood module a.
+    owners = sorted((m.instance_id for m in comp.modules), key=len, reverse=True)
     for e in model.elements:
-        owner = e.name.partition("::")[0]
-        if e.family != "blade" or owner not in members:
+        if e.family != "blade":
+            continue
+        owner = next((key for key in owners if e.name.startswith(f"{key}::")), None)
+        if owner is None or owner not in members:
             continue
         (x0, y0), (x1, y1) = at[e.node_a], at[e.node_b]
         angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180.0
@@ -96,8 +101,8 @@ def _offset(a: float, b: float) -> float:
     return abs((a - b + 90.0) % 180.0 - 90.0)
 
 
-def _aligned(a: float, b: float) -> bool:
-    return _offset(a, b) <= _SAME_DIRECTION_DEG + 1e-9  # coordinate roundoff
+def _within_tolerance(offset: float) -> bool:
+    return offset <= _SAME_DIRECTION_DEG + 1e-9  # coordinate roundoff
 
 
 def _directions(angles: list[float]) -> list[float]:
@@ -112,7 +117,7 @@ def _directions(angles: list[float]) -> list[float]:
     low = high = ordered[0]
     centers = []
     for axis in ordered[1:]:
-        if not _aligned(axis, low):
+        if not _within_tolerance(_offset(axis, low)):
             centers.append((low + high) / 2)
             low = axis
         high = axis
@@ -125,8 +130,10 @@ def flexure_directions(comp: Composition, material_id: str) -> list[float]:
     return _directions([axis for _, axis in _blade_angles(comp, material_id)])
 
 
-def _check(comp: Composition, m: UserMaterial) -> tuple[list[str], str]:
-    """Where the design leaves the stock's range, and a sentence on the flexure direction."""
+def _check(
+    comp: Composition, m: UserMaterial
+) -> tuple[list[str], str, dict[str, float] | None]:
+    """Where the design leaves the stock's range, blade directions and offsets."""
     problems = []
     assert m.thickness_mm is not None  # Required for plywood by UserMaterial.
     low, high = m.thickness_mm
@@ -143,31 +150,32 @@ def _check(comp: Composition, m: UserMaterial) -> tuple[list[str], str]:
         blades = _blade_angles(comp, m.id)
     except Exception:  # noqa: BLE001 -- an unfinished design cannot be lowered yet
         blades = []
-    if not blades:
+    if not blades or any(not math.isfinite(axis) for _, axis in blades):
         problems.append("the face grain cannot be checked against the flexures")
-        return problems, "The flexure direction could not be read from this design."
+        return problems, "The flexure direction could not be read from this design.", None
     angles = _directions([axis for _, axis in blades])
     text = " and ".join(f"{a:g}°" for a in angles)
     if m.face_grain_angle_deg is not None:
         grain = m.face_grain_angle_deg % 180.0
         direction = f"Face grain at {grain:.12g}° from +X. Flexures at {text} from +X."
         # Check each element before grouping. A crossed pivot has more than one axis.
-        outside: dict[str, float] = {}
+        offsets: dict[str, float] = {}
         for owner, axis in blades:
-            if not _aligned(axis, grain):
-                outside[owner] = max(outside.get(owner, 0.0), _offset(axis, grain))
+            offsets[owner] = max(offsets.get(owner, 0.0), _offset(axis, grain))
+        offsets = dict(sorted(offsets.items()))
+        outside = {key: value for key, value in offsets.items() if not _within_tolerance(value)}
         if outside:
             problems.append("one or more flexures differ from the specified face grain "
                             f"by more than {_SAME_DIRECTION_DEG:g}°")
-            details = ", ".join(f"{key} ({value:.12g}°)" for key, value in sorted(outside.items()))
+            details = ", ".join(f"{key} ({value:.12g}°)" for key, value in outside.items())
             direction += f" Outside tolerance (largest offset per module) — {details}."
-        return problems, direction
+        return problems, direction, offsets
     if len(angles) > 1:
         problems.append(f"the flexures span more than {_SAME_DIRECTION_DEG:g}° "
                         f"(directions near {text} from +X). Enter the sheet angle to check "
                         "each flexure against the face grain")
     return problems, (f"Cut the sheet with its face grain at {text} from +X." if len(angles) == 1
-                      else "")
+                      else ""), None
 
 
 def stock_problems(comp: Composition) -> list[str]:
@@ -181,7 +189,8 @@ def material_reports(comp: Composition) -> list[dict[str, Any]]:
     for m in used_materials(comp):
         report = m.report()
         if m.is_plywood:
-            problems, direction = _check(comp, m)
+            problems, direction, offsets = _check(comp, m)
+            report["grain_offsets_deg"] = offsets
             report["grain_direction"] = direction
             report["stock_problems"] = [f"Outside the source stock: {p}." for p in problems]
             if problems:
