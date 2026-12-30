@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
+from decimal import Decimal, localcontext
 from math import atan2, hypot, isclose, isfinite, sqrt
 from numbers import Real
 from typing import Any, Literal
@@ -71,6 +72,22 @@ def _merge_uniform_spans(model: NonlinearModel, keep: set[str]) -> NonlinearMode
         elements=tuple(elements),
         nodes=tuple(n for n in model.nodes if n.name not in removed),
     )
+
+
+def _precise_residual(target: np.ndarray, matrix: np.ndarray, vector: np.ndarray) -> np.ndarray:
+    """Compute target - matrix @ vector with extra precision for cancellation."""
+    with localcontext() as context:
+        context.prec = 50
+        residual = []
+        for expected, row in zip(target, matrix, strict=True):
+            value = Decimal.from_float(float(expected))
+            # Only a handful of terms contribute to each beam strain.
+            for index in np.flatnonzero(row):
+                value -= Decimal.from_float(float(row[index])) * Decimal.from_float(
+                    float(vector[index])
+                )
+            residual.append(float(value))
+    return np.asarray(residual)
 
 
 def _strain_matrix(model: NonlinearModel, dofs: dict[str, tuple[int, int, int]]) -> np.ndarray:
@@ -166,8 +183,8 @@ def joint_response(
         # A second correction also resolves the smaller axial motion
         # of symmetric slotted supports on rigid-sided frames.
         for _ in range(2):
-            imbalance = load[free] - strain[:, free].T @ internal
-            mismatch = internal - strain @ u
+            imbalance = _precise_residual(load[free], strain[:, free].T, internal)
+            mismatch = _precise_residual(internal, strain, u)
             correction = solve_triangular(r, imbalance, trans="T")
             projected = q.T @ mismatch
             u[free] += solve_triangular(r, correction + projected)

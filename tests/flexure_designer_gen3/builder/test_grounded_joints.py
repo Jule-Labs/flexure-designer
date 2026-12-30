@@ -458,11 +458,12 @@ def test_distinct_symmetric_rail_limits_keep_first_contact_separate():
     assert result["contacts"] == ["left"]
 
 
+@pytest.mark.parametrize("thickness", [0.15, 0.5, 0.1])
 @pytest.mark.parametrize("reverse", [False, True])
-def test_symmetric_x_slot_contacts_group_measured_frame_roundoff(reverse):
+def test_symmetric_x_slot_contacts_group_solver_roundoff(thickness, reverse):
     comp = _rigid_sides_with_rail_mounts(reverse)
     modules = tuple(
-        replace(module, parameters={**module.parameters, "thickness_mm": 0.5})
+        replace(module, parameters={**module.parameters, "thickness_mm": thickness})
         if module.module_id == "fixed_guided_blade"
         else module
         for module in comp.modules
