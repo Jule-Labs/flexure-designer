@@ -10,6 +10,7 @@ from typing import Any, Literal
 import numpy as np
 from scipy.linalg import qr, solve_triangular
 
+from flexure_designer_gen3.nonlinear import CorotationalBeamElement, NonlinearModel, NonlinearNode
 from flexure_designer_gen3.nonlinear_compiler import (
     get_pivot_grounded_dofs,
     get_pivot_moment_springs,
@@ -34,7 +35,7 @@ _AXES: dict[str, tuple[Literal["x", "y", "rz"], ...]] = {
 }
 
 
-def _merge_uniform_spans(model, keep):
+def _merge_uniform_spans(model: NonlinearModel, keep: set[str]) -> NonlinearModel:
     """Eliminate unloaded subdivisions before assembling the linear system.
 
     A straight uniform Euler-Bernoulli span under end loads has cubic transverse
@@ -42,9 +43,9 @@ def _merge_uniform_spans(model, keep):
     finely spaced interior nodes instead can amplify roundoff in rail travel.
     """
     degree = Counter(n for e in model.elements for n in (e.node_a, e.node_b))
-    nodes = {n.name: n for n in model.nodes}
-    elements = []
-    removed = set()
+    nodes: dict[str, NonlinearNode] = {n.name: n for n in model.nodes}
+    elements: list[CorotationalBeamElement] = []
+    removed: set[str] = set()
     for e in model.elements:
         joint = e.node_a
         if elements and joint not in keep and degree[joint] == 2:
@@ -72,7 +73,9 @@ def _merge_uniform_spans(model, keep):
     )
 
 
-def _strain_matrix(model, dofs):
+def _strain_matrix(
+    model: NonlinearModel, dofs: dict[str, tuple[int, int, int]]
+) -> np.ndarray:
     """Factor beam stiffness as B.T @ B without forming the normal equations."""
     nodes = {n.name: n for n in model.nodes}
     matrix = np.zeros((3 * len(model.elements), 3 * len(nodes)))
