@@ -18,7 +18,7 @@
 
   const nativeFetch = window.fetch.bind(window);
   const ROUTES = /^\/(api\/|healthz$)/;
-  // An aborted request that has already run this long restarts the worker,
+  // An aborted request that is still running after this long restarts the worker,
   // because a running Python call cannot be interrupted.
   const RESTART_AFTER_MS = 5000;
   // A page also aborts a request once it has read the last line. The worker's "end"
@@ -95,12 +95,21 @@
     worker.postMessage({ type: "request", id, method, url, headers, body }, body ? [body] : []);
   }
 
+  // The worker is done with request `id`: start the next one. A late message of an
+  // older request must not release the one that runs now.
+  function release(id) {
+    if (running?.id !== id) return;
+    running = null;
+    status("");
+    pump();
+  }
+
   function onReply({ id, kind, value }) {
     const job = pending.get(id);
     if (kind === "log") { console.warn("[python]", value); return; }
     if (kind === "status") { status(value); return; }
-    if (!job) {
-      if (kind === "end" && running && running.id === id) { running = null; status(""); pump(); }
+    if (!job) { // cancelled by the page, but the worker was still busy with it
+      if (kind === "end" || kind === "error") release(id);
       return;
     }
     if (kind === "start") {
@@ -119,9 +128,7 @@
       } else {
         job.resolve(new Response(null, { status: 204 }));
       }
-      running = null;
-      status("");
-      pump();
+      release(id);
     }
   }
 
@@ -155,8 +162,9 @@
           fail(job, error);
         } else if (pending.has(job.id)) {
           fail(job, error);
-          if (running === job && performance.now() - job.started > RESTART_AFTER_MS) {
-            setTimeout(() => { if (running === job) restart(); }, END_GRACE_MS);
+          if (running === job) {
+            const left = Math.max(0, RESTART_AFTER_MS - (performance.now() - job.started));
+            setTimeout(() => { if (running === job) restart(); }, left + END_GRACE_MS);
           }
         }
       }, { once: true });

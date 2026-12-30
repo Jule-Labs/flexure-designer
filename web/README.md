@@ -66,8 +66,8 @@ Replacements (`patches.py`). Each keeps the replaced function's signature and re
   the indexer plate signature hashes the bytes of `plane_motion.py` and `realized_mesh.py`.
 * **Child processes**: the indexer plate solve, the stage plate check and the studio
   full check (`bounded_evaluate`) run in the worker. There is no hard timeout. When the
-  page cancels a request that has run for more than 5 s, the shim restarts the worker,
-  unless the request ends within half a second.
+  page cancels a running request, the shim restarts the worker if that request has not
+  ended (or failed) half a second after the cancel and 5.5 s after its start.
   Freeform's plate solves, which the server sends to a child process with
   `anyio.to_process`, run in the worker too.
 * **Thread pools**: `anyio.to_thread.run_sync` and `asyncio.to_thread` run inline, so the
