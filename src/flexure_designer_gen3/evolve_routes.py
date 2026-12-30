@@ -82,7 +82,7 @@ def _decorate(req, row: dict, mode: str, generation: int, budget: int) -> dict:
         out["data"] = generation_project(req, [row], mode=mode, generation=generation)["designs"][
             0
         ]["data"]
-        out["data"]["source"]["search"]["budget"] = budget
+        out["data"]["source"]["search"].update(budget=budget, budget_scope="run")
     return out
 
 

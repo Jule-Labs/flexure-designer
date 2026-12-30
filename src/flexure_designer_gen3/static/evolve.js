@@ -39,7 +39,8 @@
         <div id="ev-widths"></div>
         <button id="ev-branch">Evolve from selection</button>
         <button id="ev-verify">Verify in simulation</button>
-        <div id="ev-checks" role="status"></div>
+        <div id="ev-checks" class="ev-verification" role="status"></div>
+        <div id="ev-pinned-checks" class="ev-verification" role="status"></div>
         <button id="ev-copy" class="primary">Open copy in Freeform</button>
         <small>Screening estimates only. Check finalists before fabrication. Your original stays in the project.</small>
       </div>
@@ -190,14 +191,23 @@
     const verify = get("#ev-verify");
     verify.disabled = !!verifying || !row.data;
     verify.textContent = verifying ? "Verifying " + title(verifying) + "…" : "Verify in simulation";
-    const v = row.verification;
-    const result = get("#ev-checks");
-    result.textContent = row.verifyError || "";
+    showVerification(get("#ev-checks"), row, "");
+    showVerification(get("#ev-pinned-checks"), pin !== row ? pin : null, "Pinned ");
+  }
+
+  function showVerification(result, candidate, prefix) {
+    result.replaceChildren();
+    if (!candidate) return;
+    const v = candidate.verification;
+    if (candidate.verifyError) result.textContent = prefix + candidate.verifyError;
+    else if (candidate === verifying) result.textContent = prefix + "Simulation in progress";
+    else if (!v && prefix) result.textContent = "Pinned design has no simulation result.";
+
     if (v) {
       const details = document.createElement("details");
       const summary = document.createElement("summary");
       const load = v.checks.find(c => c.key === "force")?.value;
-      summary.textContent = "Simulation " + v.status + (load == null ? "" : " · " + load.toFixed(3) + " N");
+      summary.textContent = prefix + "Simulation " + v.status + (load == null ? "" : " · " + load.toFixed(3) + " N");
       details.append(summary);
       details.open = v.status !== "verified";
       for (const c of v.checks) {

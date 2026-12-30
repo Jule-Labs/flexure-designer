@@ -125,7 +125,8 @@ def test_stream_matches_benchmark_and_yields_before_next_batch(monkeypatch):
         stream = evolve_routes._stream(_request(mode=mode, locked=["bA"], generations=3))
         first = json.loads(next(stream))
         assert len(calls) == 4
-        assert first["trials"][0]["data"]["source"]["search"]["budget"] == 12
+        search = first["trials"][0]["data"]["source"]["search"]
+        assert search["budget"] == 12 and search["budget_scope"] == "run"
         steps = [first, *map(json.loads, stream)]
         control = guide_evolution.run(guide_evolution.control(17, True), mode, 3)
         assert [step["survivors"] for step in steps] == control["survivors"]

@@ -68,6 +68,14 @@ def main():
         cards.last.click()
         expect(page.locator("#ev-checks")).to_be_empty()
         cards.first.click()
+        for count in (2, 7):
+            page.locator("#ev-count").fill(str(count))
+            page.locator("#ev-run").click()
+            expect(page.locator("#ev-run")).to_be_visible(timeout=30000)
+            expect(page.locator("#ev-history button")).to_have_count(count)
+        expect(page.locator("#ev-pinned-checks")).to_contain_text("failed · 2.400 N")
+        expect(page.locator("#ev-pinned-checks")).to_contain_text("Test result")
+        page.locator("#ev-widths input").last.check()
         page.locator("#ev-copy").click()
         page.wait_for_function(
             """() => {
@@ -81,6 +89,14 @@ def main():
             const project = flexureWorkspace.project.save();
             return project.designs.find(d => d.id === project.active).data.settings.tuning.locked;
         }""") == ["in_cB"]
+        child = page.frame_locator("iframe[data-workspace-active]")
+        child.locator("#project-open").click()
+        child.locator("#project-guides summary").click()
+        expect(child.locator("#project-search [name=budget]")).to_have_value("8")
+        with page.expect_response("**/api/builder/guide-search") as response:
+            child.locator("#project-search button").click()
+        assert response.value.ok
+        child.locator("#project-dialog").evaluate("d => d.close()")
         assert page.evaluate("p => flexureWorkspace.project.openFile(p)", saved)
         page.wait_for_function("""() => {
             const {active, designs} = flexureWorkspace.project.inspect();

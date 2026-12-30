@@ -599,7 +599,11 @@
       const saved = data.source.search;
       fields.objective.value = saved.objective;
       fields.seed.value = saved.seed;
-      fields.budget.value = saved.budget;
+      // Evolve records a total across generations. This form asks for trials per family.
+      const budget = fields.budget;
+      budget.value = saved.budget_scope === "run" || !Number.isInteger(saved.budget) ||
+        saved.budget < Number(budget.min) || saved.budget > Number(budget.max)
+        ? budget.defaultValue : saved.budget;
       fields.paired.checked = saved.paired;
     }
     const gauges = el("gauge");

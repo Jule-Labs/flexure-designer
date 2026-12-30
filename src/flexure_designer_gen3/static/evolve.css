@@ -60,14 +60,14 @@
 .ev-inspect td:first-child { text-align: left; color: var(--workspace-muted); }
 .ev-inspect tr:first-child { font-weight: bold; }
 #ev-widths { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#ev-checks:empty { display: none; }
-#ev-checks, #ev-result { overflow-wrap: anywhere; }
+.ev-verification:empty { display: none; }
+.ev-verification, #ev-result { overflow-wrap: anywhere; }
 #ev-copy { margin-top: auto; }
 @media (max-width: 940px) {
   .ev-main { grid-template-columns: 1fr; }
   .ev-inspect { border-top: 1px solid var(--workspace-line); }
   #evolve-open { padding: 4px; }
 }
-#ev-checks summary { cursor: pointer; font-weight: 650; color: var(--workspace-active); }
-#ev-checks details { max-height: 165px; overflow-y: auto; }
+.ev-verification summary { cursor: pointer; font-weight: 650; color: var(--workspace-active); }
+.ev-verification details { max-height: 165px; overflow-y: auto; }
 #ev-widths { font-size: 12px; }
