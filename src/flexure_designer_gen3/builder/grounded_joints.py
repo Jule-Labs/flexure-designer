@@ -137,11 +137,16 @@ def rail_travel(
 
     response = joint_response(comp, supports=supports, force_n=force_n)
     # Before contact all displacements are proportional to the applied load.
+    # Rotating a frame can leave a residual along a stationary rail. Scale
+    # the noise floor with translations only, so tiny loads remain meaningful.
+    scale = max(abs(response["input_mm"]), abs(response["output_mm"]))
+    for support in response["supports"].values():
+        scale = max(scale, abs(support["x_mm"]), abs(support["y_mm"]))
     fractions = {}
     for key, (negative, positive) in limits_mm.items():
         axis = supports[key][-1]
         travel = response["supports"][key][f"{axis}_mm"]
-        if travel == 0:
+        if abs(travel) <= 1e-12 * scale:
             continue
         allowance = positive if travel > 0 else negative
         if abs(travel) >= allowance:

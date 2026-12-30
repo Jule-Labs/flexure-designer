@@ -25,13 +25,15 @@ def beam(vertical=False, center=False):
     tip = (0, 30) if vertical else (30, 0)
     modules = (ModuleInstance("first", "fixed_guided_blade", 0, 0, 90 if vertical else 0, params),)
     if center:
-        modules += (ModuleInstance("second", "fixed_guided_blade", 30, 0, 0, params),)
+        modules += (
+            ModuleInstance("second", "fixed_guided_blade", *tip, 90 if vertical else 0, params),
+        )
     return Composition(
         envelope=EnvelopeRect(width_mm=100, height_mm=100),
         modules=modules,
         anchors=(
             Anchor("base", "mount", 0, 0),
-            Anchor("end", "mount", *((60, 0) if center else tip)),
+            Anchor("end", "mount", tip[0] * (2 if center else 1), tip[1] * (2 if center else 1)),
             Anchor("drive", "input", *tip, force_axis=direction),
             Anchor("read", "output", *tip, motion_axis=direction),
         ),
@@ -277,3 +279,34 @@ def test_rail_contact_at_analytical_tip_displacement():
     )
     assert result["contacts"] == ["end"]
     assert result["response"]["force_n"] == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_stationary_end_does_not_mask_midspan_contact(vertical):
+    comp = beam(vertical, center=True)
+    mid = (0, 30) if vertical else (30, 0)
+    comp = replace(comp, anchors=(*comp.anchors, Anchor("mid", "mount", *mid)))
+    result = rail_travel(
+        comp,
+        supports={
+            "base": "pin",
+            "mid": "pin_slot_x" if vertical else "pin_slot_y",
+            "end": "pin_slot_y" if vertical else "pin_slot_x",
+        },
+        force_n=0.1,
+        limits_mm={"end": (0, 0), "mid": (0, 0.036)},
+    )
+    assert result["contacts"] == ["mid"]
+    assert result["response"]["force_n"] == pytest.approx(0.05)
+    assert result["response"]["output_mm"] == pytest.approx(0.036)
+
+
+def test_tiny_load_still_reaches_zero_allowance():
+    result = rail_travel(
+        beam(),
+        supports={"base": "clamp", "end": "pin_slot_y"},
+        force_n=1e-16,
+        limits_mm={"end": (1, 0)},
+    )
+    assert result["contacts"] == ["end"]
+    assert result["response"]["force_n"] == 0
