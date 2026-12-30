@@ -21,21 +21,24 @@ def paired_response(
     comp: Composition,
     *,
     stroke_mm: float | None = None,
+    force_n: float | None = None,
     free_stroke_mm: float | None = None,
     actuator_stiffness_n_mm: float | None = None,
 ) -> dict:
     """Open (+) or close (-) the gap between exactly two input anchors.
 
-    Prescribe the loaded gap change or supply a free stroke and axial stiffness.
+    Prescribe force, loaded gap change, or a free stroke with axial stiffness.
     Anchor force and stroke settings belong to the separate single-input analysis.
     """
-    if (stroke_mm is None) == (free_stroke_mm is None):
-        raise ValueError("Specify exactly one of stroke_mm and free_stroke_mm.")
+    commands = [v for v in (stroke_mm, free_stroke_mm, force_n) if v is not None]
+    if len(commands) != 1:
+        raise ValueError("Specify exactly one of stroke_mm, free_stroke_mm or force_n.")
     if (free_stroke_mm is None) != (actuator_stiffness_n_mm is None):
         raise ValueError("Supply actuator stiffness only with a free stroke, and vice versa.")
-    command = stroke_mm if stroke_mm is not None else free_stroke_mm
+    command = commands[0]
     if type(command) not in (int, float) or not math.isfinite(command) or not command:
-        raise ValueError("Specify a finite nonzero stroke in mm.")
+        unit_label = "force in N" if force_n is not None else "stroke in mm"
+        raise ValueError(f"Specify a finite nonzero {unit_label}.")
     stiffness = actuator_stiffness_n_mm
     if stiffness is not None and (
         type(stiffness) not in (int, float) or not math.isfinite(stiffness) or stiffness <= 0
@@ -85,7 +88,7 @@ def paired_response(
     gap = pos[right][idx] - pos[left][idx]
     if gap <= 0 or abs(pos[right][1 - idx] - pos[left][1 - idx]) > 1e-8:
         raise ValueError("Use distinct ports collinear with the force axis.")
-    if gap + command <= 0:
+    if force_n is None and gap + command <= 0:
         raise ValueError("The closing stroke must leave a positive gap.")
 
     fixed = set(lo.fixed_dofs).union(get_pivot_grounded_dofs(lo.model))
@@ -120,12 +123,14 @@ def paired_response(
         raise ValueError("No positive relative compliance.")
     # The free stroke equals frame travel plus elastic deflection of the actuator.
     actuator_compliance = 0.0 if stiffness is None else 1.0 / stiffness
-    force = command / (compliance + actuator_compliance)
-    loaded = command if stiffness is None else compliance * force
+    force = force_n if force_n is not None else command / (compliance + actuator_compliance)
+    loaded = stroke_mm if stroke_mm is not None else compliance * force
+    if gap + loaded <= 0:
+        raise ValueError("The closing load must leave a positive gap.")
     if not loaded or not force:
         raise ValueError("Paired response is below numerical resolution.")
     output = travel(*lo.output_dof) * force
-    if not all(map(math.isfinite, (force, a * force, b * force, output, output / loaded))):
+    if not all(map(math.isfinite, (force, loaded, a * force, b * force, output, output / loaded))):
         raise ValueError("Nonfinite paired response.")
     report = {
         "model": "linear-in-plane",
@@ -155,6 +160,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("composition", type=Path)
     drive = parser.add_mutually_exclusive_group(required=True)
+    drive.add_argument("--force-n", type=float, help="signed force at the high port (+ opens)")
     drive.add_argument("--stroke-mm", type=float, help="prescribed loaded gap change")
     drive.add_argument("--free-stroke-mm", type=float, help="unloaded actuator stroke")
     parser.add_argument("--actuator-stiffness-n-mm", type=float, help="required with free stroke")
@@ -167,6 +173,7 @@ def main():
         report = paired_response(
             comp,
             stroke_mm=args.stroke_mm,
+            force_n=args.force_n,
             free_stroke_mm=args.free_stroke_mm,
             actuator_stiffness_n_mm=args.actuator_stiffness_n_mm,
         )
