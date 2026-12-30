@@ -1,6 +1,7 @@
 """Nominal two-slot plate for inspecting a straight tapered web (#51)."""
 
 import math
+from numbers import Real
 
 from shapely.geometry import Polygon, box
 
@@ -31,7 +32,7 @@ def taper_band_warnings(
     if depth is not None:
         if (
             isinstance(depth, bool)
-            or not isinstance(depth, (int, float))
+            or not isinstance(depth, Real)
             or not math.isfinite(depth)
             or depth <= 0
         ):

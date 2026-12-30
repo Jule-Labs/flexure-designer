@@ -3,6 +3,7 @@
 from io import StringIO
 
 import ezdxf
+import numpy as np
 import pytest
 from shapely.geometry import Polygon
 
@@ -86,7 +87,7 @@ def test_taper_reference_length_and_inclusive_limits():
 
 
 @pytest.mark.parametrize("reference", ["fixed_guided_blade", "fixed_fixed_blade"])
-@pytest.mark.parametrize("depth", [1.0, 20.0])
+@pytest.mark.parametrize("depth", [1.0, 20.0, np.int64(3), np.float32(3)])
 def test_plate_depth_stock_limits_are_inclusive(reference, depth):
     profile = LinearTaperProfile(20, 0.6, 1.2)
     assert taper_band_warnings(
@@ -110,7 +111,7 @@ def test_out_of_stock_plate_depth_warns_after_endpoint_warnings(reference, depth
 
 
 @pytest.mark.parametrize("reference", ["fixed_guided_blade", "fixed_fixed_blade"])
-@pytest.mark.parametrize("depth", [0, -1, float("nan"), float("inf"), True])
+@pytest.mark.parametrize("depth", [0, -1, float("nan"), float("inf"), True, np.bool_(True)])
 def test_invalid_plate_depth_is_rejected(reference, depth):
     with pytest.raises(ValueError):
         taper_band_warnings(
