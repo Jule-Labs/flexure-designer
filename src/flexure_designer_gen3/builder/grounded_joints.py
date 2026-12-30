@@ -2,7 +2,8 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
-from math import hypot, isfinite
+from math import hypot, isclose, isfinite
+from numbers import Real
 from typing import Any, Literal
 
 import numpy as np
@@ -104,4 +105,55 @@ def joint_response(
         "input_mm": float(u[dofs[drive][axis]]),
         "output_mm": float(u[dofs[output][direction]]),
         "supports": results,
+    }
+
+
+def rail_travel(
+    comp: Composition,
+    *,
+    supports: Mapping[str, str],
+    force_n: float,
+    limits_mm: Mapping[str, tuple[float, float]],
+) -> dict[str, Any]:
+    """Ramp from zero to a signed load, stopping at first rail-end contact.
+
+    Each pair gives nonnegative available travel toward negative and positive
+    world coordinates, respectively. Omitted rails have unlimited travel.
+    """
+    if not limits_mm:
+        raise ValueError("Specify travel allowances for at least one rail.")
+    for key, pair in limits_mm.items():
+        if supports.get(key) not in ("slider_x", "slider_y", "pin_slot_x", "pin_slot_y"):
+            raise ValueError(f"{key} must name a slider or pin in a slot.")
+        if (
+            not isinstance(pair, (tuple, list))
+            or len(pair) != 2
+            or any(
+                isinstance(v, bool) or not isinstance(v, Real) or not isfinite(v) or v < 0
+                for v in pair
+            )
+        ):
+            raise ValueError(f"Provide two finite nonnegative travel allowances for {key}.")
+
+    response = joint_response(comp, supports=supports, force_n=force_n)
+    # Before contact all displacements are proportional to the applied load.
+    fractions = {}
+    for key, (negative, positive) in limits_mm.items():
+        axis = supports[key][-1]
+        travel = response["supports"][key][f"{axis}_mm"]
+        if travel == 0:
+            continue
+        allowance = positive if travel > 0 else negative
+        if abs(travel) >= allowance:
+            fractions[key] = float(allowance) / abs(travel)
+        elif isclose(abs(travel), allowance, rel_tol=1e-12):
+            fractions[key] = 1.0
+
+    first = min(fractions.values(), default=1.0)
+    if first < 1:
+        response = joint_response(comp, supports=supports, force_n=force_n * first)
+    return {
+        "requested_force_n": float(force_n),
+        "contacts": [key for key, f in fractions.items() if isclose(f, first, rel_tol=1e-12)],
+        "response": response,
     }

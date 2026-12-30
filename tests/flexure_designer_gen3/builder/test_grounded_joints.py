@@ -8,7 +8,7 @@ from flexure_designer_gen3.builder.composition import (
     EnvelopeRect,
     ModuleInstance,
 )
-from flexure_designer_gen3.builder.grounded_joints import joint_response
+from flexure_designer_gen3.builder.grounded_joints import joint_response, rail_travel
 
 EI = 200_000 * 3 * 0.5**3 / 12
 
@@ -175,3 +175,105 @@ def test_lone_pin_cannot_ground_a_cantilever():
     comp = replace(comp, anchors=tuple(a for a in comp.anchors if a.id != "end"))
     with pytest.raises(ValueError, match="rigid-body"):
         joint_response(comp, supports={"base": "pin"}, force_n=0.1)
+
+
+@pytest.mark.parametrize(
+    "vertical,rail",
+    [(False, "pin_slot_y"), (True, "slider_x")],
+)
+@pytest.mark.parametrize("force", [-0.1, 0.1])
+def test_rail_travel_stops_at_signed_first_contact(vertical, rail, force):
+    comp = beam(vertical)
+    supports = {"base": "clamp", "end": rail}
+    free = joint_response(comp, supports=supports, force_n=force)["input_mm"]
+    negative, positive = (abs(free) * 2, abs(free) / 2)
+    if force < 0:
+        negative, positive = positive, negative
+
+    result = rail_travel(
+        comp,
+        supports=supports,
+        force_n=force,
+        limits_mm={"end": (negative, positive)},
+    )
+
+    assert result["requested_force_n"] == force
+    assert result["contacts"] == ["end"]
+    assert result["response"]["input_mm"] == pytest.approx(free / 2)
+
+
+def test_rail_travel_without_contact_keeps_requested_response():
+    comp = beam()
+    supports = {"base": "clamp", "end": "pin_slot_y"}
+    full = joint_response(comp, supports=supports, force_n=0.1)
+    result = rail_travel(
+        comp,
+        supports=supports,
+        force_n=0.1,
+        limits_mm={"end": (abs(full["input_mm"]) * 2, abs(full["input_mm"]) * 2)},
+    )
+
+    assert result["contacts"] == []
+    assert result["response"] == full
+
+
+def test_rail_travel_zero_allowance_contacts_at_zero_force():
+    supports = {"base": "clamp", "end": "pin_slot_y"}
+    result = rail_travel(beam(), supports=supports, force_n=0.1, limits_mm={"end": (10.0, 0.0)})
+
+    assert result["contacts"] == ["end"]
+    assert result["response"]["input_mm"] == pytest.approx(0.0)
+    assert result["response"]["supports"]["end"]["fy_n"] == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"end": (-0.1, 1.0)},
+        {"end": (1.0, float("nan"))},
+        {"end": (1.0, float("inf"))},
+        {"end": (True, 1.0)},
+        {"unknown": (1.0, 1.0)},
+        {"end": (1.0,)},
+    ],
+)
+def test_rail_travel_rejects_bad_limits(limits):
+    with pytest.raises(ValueError):
+        rail_travel(
+            beam(), supports={"base": "clamp", "end": "pin_slot_y"}, force_n=0.1, limits_mm=limits
+        )
+
+
+def test_rail_travel_rejects_nonrail_support():
+    with pytest.raises(ValueError):
+        rail_travel(
+            beam(),
+            supports={"base": "clamp", "end": "pin"},
+            force_n=0.1,
+            limits_mm={"end": (1.0, 1.0)},
+        )
+
+
+@pytest.mark.parametrize("fraction, contacts", [(0.8, ["mid"]), (0.5, ["end", "mid"])])
+def test_first_of_two_rails_and_simultaneous_contact(fraction, contacts):
+    comp = beam(center=True)
+    comp = replace(comp, anchors=(*comp.anchors, Anchor("mid", "mount", 30, 0)))
+    supports = {"base": "clamp", "mid": "pin_slot_y", "end": "pin_slot_y"}
+    full = joint_response(comp, supports=supports, force_n=0.1)["supports"]
+    limits = {"end": (0, full["end"]["y_mm"] * fraction), "mid": (0, full["mid"]["y_mm"] / 2)}
+    result = rail_travel(comp, supports=supports, force_n=0.1, limits_mm=limits)
+    assert result["contacts"] == contacts
+    assert result["response"]["force_n"] == pytest.approx(0.05)
+    assert result["response"]["supports"]["base"]["fy_n"] == pytest.approx(-0.05)
+
+
+def test_rail_contact_at_analytical_tip_displacement():
+    limit = 0.1 * 30**3 / (3 * EI)
+    result = rail_travel(
+        beam(),
+        supports={"base": "clamp", "end": "pin_slot_y"},
+        force_n=0.1,
+        limits_mm={"end": (0, limit)},
+    )
+    assert result["contacts"] == ["end"]
+    assert result["response"]["force_n"] == pytest.approx(0.1)
