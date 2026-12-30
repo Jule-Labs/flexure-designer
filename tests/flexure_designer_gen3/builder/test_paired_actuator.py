@@ -180,3 +180,61 @@ def test_off_axis_pair_would_also_apply_a_couple(pair):
     comp = replace(pair, modules=(*pair.modules[:-1], short), anchors=anchors)
     with pytest.raises(ValueError, match="collinear"):
         paired_response(comp, stroke_mm=0.1)
+
+
+@pytest.mark.parametrize("force", [0.1, -0.1])
+def test_force_command_has_equal_opposite_loads_and_analytical_travel(pair, force):
+    leaf_stiffness = 3 * 200_000 * (3 * 0.8**3 / 12) / 30**3
+    pair_stiffness = leaf_stiffness / 2
+
+    result = paired_response(pair, force_n=force)
+
+    low, high = result["inputs"]
+    assert low["force_n"] == pytest.approx(-force)
+    assert high["force_n"] == pytest.approx(force)
+    assert low["force_n"] + high["force_n"] == pytest.approx(0.0)
+    assert result["relative_stroke_mm"] == pytest.approx(force / pair_stiffness)
+    assert high["travel_mm"] - low["travel_mm"] == pytest.approx(force / pair_stiffness)
+
+
+def test_force_command_round_trips_asymmetric_pair_stroke(pair):
+    upper = pair.modules[-1]
+    stiff = replace(upper, parameters={**upper.parameters, "thickness_mm": 1.6})
+    comp = replace(pair, modules=(*pair.modules[:-1], stiff))
+    stroke_result = paired_response(comp, stroke_mm=0.09)
+    force_result = paired_response(comp, force_n=stroke_result["inputs"][1]["force_n"])
+
+    assert force_result["relative_stroke_mm"] == pytest.approx(0.09)
+    assert [item["travel_mm"] for item in force_result["inputs"]] == pytest.approx([-0.08, 0.01])
+    round_trip = paired_response(comp, stroke_mm=force_result["relative_stroke_mm"])
+    assert round_trip["output_mm"] == pytest.approx(force_result["output_mm"])
+    assert [item["force_n"] for item in round_trip["inputs"]] == pytest.approx(
+        [item["force_n"] for item in force_result["inputs"]]
+    )
+    assert [item["travel_mm"] for item in round_trip["inputs"]] == pytest.approx(
+        [item["travel_mm"] for item in force_result["inputs"]]
+    )
+
+
+@pytest.mark.parametrize("force", [0, -0.0, float("nan"), float("inf"), -float("inf"), True])
+def test_invalid_force_command(pair, force):
+    with pytest.raises(ValueError):
+        paired_response(pair, force_n=force)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"force_n": 0.1, "stroke_mm": 0.1},
+        {"force_n": 0.1, "free_stroke_mm": 0.1},
+        {"force_n": 0.1, "actuator_stiffness_n_mm": 10.0},
+    ],
+)
+def test_force_command_rejects_conflicting_stroke_or_stiffness(pair, kwargs):
+    with pytest.raises(ValueError):
+        paired_response(pair, **kwargs)
+
+
+def test_force_command_rejects_compression_beyond_initial_gap(pair):
+    with pytest.raises(ValueError, match="gap"):
+        paired_response(pair, force_n=-30)

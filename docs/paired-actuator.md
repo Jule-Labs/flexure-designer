@@ -24,6 +24,25 @@ The actuator carries 0.142222 N. Adding the two force magnitudes would count
 the same load twice. Try `--stroke-mm -0.1` to close the gap and reverse
 the forces and displacements.
 
+## Drive the pair with a known force
+
+When you know the axial load, use `paired_response(comp, force_n=0.1)`
+or run the following command.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.paired_actuator examples/paired-actuator.json --force-n 0.1
+```
+
+The example applies +0.1 N at the high tip and −0.1 N at the low tip.
+Each tip moves 0.03515625 mm away from the other, opening the gap by
+0.0703125 mm. Use a negative force to pull the tips together. A closing
+load must leave a positive gap. The command requires a finite nonzero
+force because displacement gain is undefined at zero travel.
+
+Use this mode to predict travel at a specified load. To check how much of
+a requested stroke is attainable under a force cap, use the
+[force limit command](#check-a-force-limit) instead.
+
 ## Estimate motion from unloaded stroke
 
 If you know the actuator’s free stroke and axial stiffness, supply both
@@ -53,7 +72,7 @@ Pass a Freeform composition JSON file with two input anchors and one output.
 Both inputs must snap to distinct ports on a common X or Y line with the
 same force axis. An offset pair would introduce a moment. The mounts must
 restrain rigid-body motion while leaving the drive and readout axes free.
-The actuator uses the specified relative stroke independently of the
+The actuator uses the supplied command independently of the
 individual anchors’ force and maximum stroke fields. Check travel limits
 separately. The existing builder audit still analyzes one input against ground.
 
@@ -127,6 +146,6 @@ then recovers −0.08 and +0.01 mm for a 0.09 mm extension.
 
 Run `uv run pytest -q tests/flexure_designer_gen3/builder/test_paired_actuator.py`.
 This small-displacement, in-plane beam model assumes bidirectional loading
-and either a prescribed gap change or a linear actuator spring. It excludes
+with a prescribed force, a prescribed gap change or a linear actuator spring. It excludes
 preload, buckling, contact, stress limits and manufacturing checks. The
 example stiffness is illustrative. No physical measurements are implied.
