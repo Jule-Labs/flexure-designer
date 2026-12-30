@@ -32,6 +32,7 @@ window.flexureWorkspace = (() => {
     const previousDoc = previous.frame ? previous.frame.contentDocument : document;
     previousDoc?.querySelector("#project-dialog[open]")?.close();
     previousDoc?.querySelector("#start-guide[open]")?.close();
+    previousDoc?.querySelector("#evolve-workspace[open]")?.close();
     if (previous.frame) {
       previous.frame.removeAttribute("data-workspace-active");
       previous.frame.parentElement.close();
@@ -150,6 +151,12 @@ window.flexureWorkspace = (() => {
     // A hard reload begins a fresh session even if this history entry was a copy.
     history.replaceState({flexureView: 0}, "");
     window.addEventListener("popstate", event => {
+      if (!event.state && location.hash === "#evolve" && location.pathname === "/builder" &&
+          current().route === "/builder") {
+        history.replaceState({flexureView: active}, "");
+        current().frame?.contentDocument?.getElementById("evolve-open")?.click();
+        return;
+      }
       const id = event.state?.flexureView ?? 0;
       const destination = location.pathname === "/" ? "/builder" : location.pathname;
       if (views.get(id)?.route === destination) show(id, false);

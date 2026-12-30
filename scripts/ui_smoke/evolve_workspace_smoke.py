@@ -1,0 +1,103 @@
+"""Run against the local desktop server with STUDIO_BASE set to its origin."""
+
+import json
+import os
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def main():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(os.environ["STUDIO_BASE"] + "/builder")
+        page.locator("#evolve-open").click()
+        cards = page.locator("#ev-grid button")
+        expect(cards).to_have_count(4, timeout=20000)
+        expect(page.locator("#ev-run")).to_be_visible(timeout=20000)
+        expect(page.locator("#ev-history button")).to_have_count(3)
+        page.locator("#ev-play").click()
+        cards.first.click()
+        page.locator("#ev-pin").click()
+        cards.last.click()
+        expect(page.locator(".ev-inspect table")).to_contain_text("Pinned")
+        if os.getenv("EVOLVE_SCREENSHOT"):
+            page.screenshot(path=os.environ["EVOLVE_SCREENSHOT"])
+        cards.first.click()
+        locks = page.locator("#ev-widths input")
+        locks.last.check()
+        locked = page.locator("#ev-widths label").last.inner_text()
+        page.locator("#ev-branch").click()
+        expect(page.locator("#ev-back")).to_be_visible(timeout=20000)
+        expect(page.locator(".ev-message")).to_contain_text("9 screened")
+        for card in cards.all():
+            card.click()
+            expect(page.locator("#ev-widths label").last).to_have_text(locked)
+            expect(locks.last).to_be_checked()
+        page.locator("#ev-back").click()
+        expect(page.locator(".ev-message")).to_contain_text("12 screened")
+        with page.expect_download() as download:
+            page.locator("#ev-save").click()
+        saved = json.loads(download.value.path().read_text())
+        assert len(saved["designs"]) == 4
+        assert saved["designs"][0]["data"]["settings"]["tuning"]["locked"] == ["in_cB"]
+        page.route(
+            "**/builder/evolve/verify",
+            lambda route: route.fulfill(
+                json={
+                    "status": "failed",
+                    "notes": ["Test result"],
+                    "checks": [
+                        {
+                            "key": "force",
+                            "label": "Force",
+                            "ok": False,
+                            "value": 2.4,
+                            "unit": "N",
+                            "source": "Test",
+                        }
+                    ],
+                }
+            ),
+        )
+        page.locator("#ev-verify").click()
+        expect(page.locator("#ev-checks")).to_contain_text("Simulation failed · 2.400 N")
+        cards.last.click()
+        expect(page.locator("#ev-checks")).to_be_empty()
+        cards.first.click()
+        page.locator("#ev-copy").click()
+        page.wait_for_function(
+            """() => {
+            const {active, designs} = flexureWorkspace.project.inspect();
+            return designs.length === 2 && designs.some(d =>
+                d.id === active && d.ready && !d.problem && d.label.includes("Evolve"));
+        }""",
+            timeout=10000,
+        )
+        assert page.evaluate("""() => {
+            const project = flexureWorkspace.project.save();
+            return project.designs.find(d => d.id === project.active).data.settings.tuning.locked;
+        }""") == ["in_cB"]
+        assert page.evaluate("p => flexureWorkspace.project.openFile(p)", saved)
+        page.wait_for_function("""() => {
+            const {active, designs} = flexureWorkspace.project.inspect();
+            return designs.length === 4 &&
+                designs.some(d => d.id === active && d.ready && !d.problem);
+        }""")
+        page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
+        active = page.frame_locator("iframe[data-workspace-active]")
+        expect(active.locator("#evolve-workspace")).to_be_visible()
+        active.locator("#ev-close").click()
+        page.goto("about:blank")
+        page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
+        expect(page.locator("#evolve-workspace")).to_be_visible()
+        page.locator("#ev-close").click()
+        expect(page.locator("#evolve-workspace")).to_be_hidden()
+        assert not errors, errors
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
