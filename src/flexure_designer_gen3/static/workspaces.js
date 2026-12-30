@@ -150,11 +150,18 @@ window.flexureWorkspace = (() => {
     group.recent.set(route, 0);
     // A hard reload begins a fresh session even if this history entry was a copy.
     history.replaceState({flexureView: 0}, "");
+    window.addEventListener("hashchange", event => {
+      const doc = current().frame?.contentDocument || document;
+      if (location.hash === "#evolve" && current().route === "/builder") {
+        doc.getElementById("evolve-open")?.click();
+      } else if (new URL(event.oldURL).hash === "#evolve") {
+        doc.querySelector("#evolve-workspace[open]")?.close();
+      }
+    });
     window.addEventListener("popstate", event => {
       if (!event.state && location.hash === "#evolve" && location.pathname === "/builder" &&
           current().route === "/builder") {
         history.replaceState({flexureView: active}, "");
-        current().frame?.contentDocument?.getElementById("evolve-open")?.click();
         return;
       }
       const id = event.state?.flexureView ?? 0;

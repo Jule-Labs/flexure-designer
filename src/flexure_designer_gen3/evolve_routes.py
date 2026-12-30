@@ -74,7 +74,7 @@ def _line(value: dict) -> str:
     return json.dumps(value, separators=(",", ":"), allow_nan=False) + "\n"
 
 
-def _decorate(req, row: dict, mode: str, generation: int) -> dict:
+def _decorate(req, row: dict, mode: str, generation: int, budget: int) -> dict:
     out = dict(row)
     if row["status"] != "inconclusive":
         comp = guide_search.resized(guide_search.build(req.selection, row["family"]), row["widths"])
@@ -82,18 +82,22 @@ def _decorate(req, row: dict, mode: str, generation: int) -> dict:
         out["data"] = generation_project(req, [row], mode=mode, generation=generation)["designs"][
             0
         ]["data"]
+        out["data"]["source"]["search"]["budget"] = budget
     return out
 
 
 def _stream(body: Any):
     try:
         req, generations, mode, start = _request(body)
+        # G0 is a single parent for a branch and a full population otherwise.
+        first = 1 if start else guide_evolution.POPULATION
+        budget = first + (generations - 1) * guide_evolution.POPULATION
         steps = guide_evolution.iter_generations(req, mode, generations, start)
         for i, (rows, ids) in enumerate(steps):
             yield _line(
                 {
                     "generation": i,
-                    "trials": [_decorate(req, row, mode, i) for row in rows],
+                    "trials": [_decorate(req, row, mode, i, budget) for row in rows],
                     "survivors": ids,
                 }
             )

@@ -47,8 +47,8 @@ from flexure_designer._json_strict import dumps_strict
 from flexure_designer.page_policy import DataPolicyMiddleware, page_response
 from flexure_designer_gen3 import __version__
 from flexure_designer_gen3 import size_limits as _size_limits
-from flexure_designer_gen3.generation_status import NO_VERIFIED_CANDIDATE
 from flexure_designer_gen3.evolve_routes import router as evolve_router
+from flexure_designer_gen3.generation_status import NO_VERIFIED_CANDIDATE
 from flexure_designer_gen3.studio_routes import router as studio_router
 
 logger = logging.getLogger(__name__)

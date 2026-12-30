@@ -365,11 +365,5 @@
     if (!run && !controller) start(null);
   }
   document.getElementById("evolve-open").onclick = open;
-  function openFromLink() {
-    if (location.hash !== "#evolve") return;
-    const active = document.querySelector("iframe[data-workspace-active]");
-    if (!active && !panel.open) open();
-  }
-  window.addEventListener("hashchange", openFromLink);
-  openFromLink();
+  if (location.hash === "#evolve") open();
 })();

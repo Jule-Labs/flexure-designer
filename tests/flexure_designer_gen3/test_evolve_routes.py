@@ -69,6 +69,7 @@ def test_custom_start_preserves_locked_inner_blade_and_precedes_four_children(mo
     assert [line["generation"] for line in lines] == [0, 1]
     assert [len(line["trials"]) for line in lines] == [1, 4]
     assert lines[0]["trials"][0]["parent"] is None
+    assert lines[0]["trials"][0]["data"]["source"]["search"]["budget"] == 5
     assert all(row["family"] == "compound" for row in lines[1]["trials"])
     assert all(row["widths"]["in_cA"] == widths["in_cA"] for row in lines[1]["trials"])
     assert all(row["parent"] == lines[0]["trials"][0]["id"] for row in lines[1]["trials"])
@@ -124,6 +125,7 @@ def test_stream_matches_benchmark_and_yields_before_next_batch(monkeypatch):
         stream = evolve_routes._stream(_request(mode=mode, locked=["bA"], generations=3))
         first = json.loads(next(stream))
         assert len(calls) == 4
+        assert first["trials"][0]["data"]["source"]["search"]["budget"] == 12
         steps = [first, *map(json.loads, stream)]
         control = guide_evolution.run(guide_evolution.control(17, True), mode, 3)
         assert [step["survivors"] for step in steps] == control["survivors"]

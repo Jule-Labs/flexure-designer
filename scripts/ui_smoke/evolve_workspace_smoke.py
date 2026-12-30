@@ -42,6 +42,7 @@ def main():
             page.locator("#ev-save").click()
         saved = json.loads(download.value.path().read_text())
         assert len(saved["designs"]) == 4
+        assert all(d["data"]["source"]["search"]["budget"] == 12 for d in saved["designs"])
         assert saved["designs"][0]["data"]["settings"]["tuning"]["locked"] == ["in_cB"]
         page.route(
             "**/builder/evolve/verify",
@@ -89,7 +90,17 @@ def main():
         page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
         active = page.frame_locator("iframe[data-workspace-active]")
         expect(active.locator("#evolve-workspace")).to_be_visible()
+        page.go_back()
+        expect(active.locator("#evolve-workspace")).to_be_hidden()
+        page.go_forward()
+        expect(active.locator("#evolve-workspace")).to_be_visible()
         active.locator("#ev-close").click()
+        page.goto("about:blank")
+        page.goto(os.environ["STUDIO_BASE"] + "/builder")
+        page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
+        expect(page.locator("#evolve-workspace")).to_be_visible()
+        page.go_back()
+        expect(page.locator("#evolve-workspace")).to_be_hidden()
         page.goto("about:blank")
         page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
         expect(page.locator("#evolve-workspace")).to_be_visible()
