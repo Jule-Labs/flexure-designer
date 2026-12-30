@@ -19,6 +19,7 @@ from flexure_designer_gen3.nonlinear_linear_solve import LinearSolveError, _asse
 from .composition import Composition, composition_from_dict
 from .freeform_seed import validated_frame
 from .lowering import LoweredModel
+from .materials import print_warnings
 
 
 def _compliance(frame: LoweredModel) -> list[list[float]]:
@@ -131,6 +132,19 @@ def stop_sweep(
     }
     if stiffness is not None:
         report["stop_stiffness_n_mm"] = stiffness
+    warnings = print_warnings(comp)
+    if warnings:
+        if any(point["state"] != "open" for point in points):
+            warnings.append(
+                "If held against the stop, the contact force can change over time. "
+                "The sweep calculates static reactions only."
+            )
+        elif any(point["free_output_mm"] * direction > 0 for point in points):
+            warnings.append(
+                "A sustained load toward the stop may reduce the remaining gap through creep. "
+                "The sweep does not predict when the gap will close."
+            )
+        report["warnings"] = warnings
     return report
 
 

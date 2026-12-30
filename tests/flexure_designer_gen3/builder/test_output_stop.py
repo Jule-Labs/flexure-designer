@@ -8,6 +8,7 @@ import pytest
 
 from flexure_designer_gen3.builder.composition import composition_from_dict
 from flexure_designer_gen3.builder.examples import get_example
+from flexure_designer_gen3.builder.materials import with_material
 from flexure_designer_gen3.builder.output_stop import stop_sweep
 
 
@@ -191,3 +192,43 @@ def test_cli_accepts_signed_scientific_notation(extra):
         assert "compression_mm" not in points[-1]
     assert [point["force_n"] for point in points] == [0, -0.001, 0.2]
     assert [point["state"] for point in points] == ["open", "open", "loaded"]
+
+
+@pytest.mark.parametrize("material", ["pla", "petg"])
+@pytest.mark.parametrize("stop_stiffness", [None, 100.0])
+def test_printed_material_stop_warnings_cover_hard_and_compliant_stops(material, stop_stiffness):
+    comp = with_material(get_example("single_blade_cantilever"), material)
+    report = stop_sweep(
+        comp,
+        forces_n=[0.0, 0.001],
+        gap_mm=0.01,
+        stop_stiffness_n_mm=stop_stiffness,
+    )
+
+    warnings = report["warnings"]
+    text = " ".join(warnings).lower()
+    assert material in text
+    assert "creep" in text
+    assert "stress relaxation" in text
+    assert any(point["state"] in ("touching", "loaded") for point in report["points"])
+    assert "contact" in text and "over time" in text
+
+
+@pytest.mark.parametrize("material", ["pla", "petg"])
+def test_printed_material_contact_warning_is_conditional(material):
+    comp = with_material(get_example("single_blade_cantilever"), material)
+    report = stop_sweep(comp, forces_n=[0.0, 0.0001], gap_mm=0.1)
+    text = " ".join(report["warnings"]).lower()
+
+    assert all(point["state"] == "open" for point in report["points"])
+    assert "creep" in text and "stress relaxation" in text
+    assert "remaining gap" in text
+    assert "contact force" not in text
+    away = stop_sweep(comp, forces_n=[0.0, -0.0001], gap_mm=0.1)
+    assert "remaining gap" not in " ".join(away["warnings"])
+
+
+def test_steel_stop_sweep_has_no_material_warnings_key():
+    report = stop_sweep(get_example("single_blade_cantilever"), forces_n=[0.0, 0.001], gap_mm=0.01)
+
+    assert "warnings" not in report
