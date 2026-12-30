@@ -61,6 +61,11 @@ Parallel slots allow translation along them. Perpendicular slots allow
 rotation about the intersection of their reaction lines. For a simply
 supported horizontal beam, use a pin at one end and `pin_slot_x` at the other.
 
+For this linear solve, consecutive straight blade elements with identical
+material and section properties are combined across unloaded interior nodes.
+This preserves the end stiffness while reducing roundoff on fine meshes.
+Supports, loads, readouts, branches and changes in section remain separate.
+
 ## Find the first rail end reached
 
 Use the same `study` from above to ramp the input from zero toward a signed

@@ -1,5 +1,6 @@
 """Small-displacement Freeform frame with ideal grounded joints (#29)."""
 
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
 from math import hypot, isclose, isfinite
@@ -27,6 +28,44 @@ _AXES: dict[str, tuple[Literal["x", "y", "rz"], ...]] = {
     "pin_slot_x": ("y",),
     "pin_slot_y": ("x",),
 }
+
+
+def _merge_uniform_spans(model, keep):
+    """Eliminate unloaded subdivisions before assembling the linear system.
+
+    A straight uniform Euler-Bernoulli span under end loads has cubic transverse
+    displacement. One element reproduces its exact end stiffness. Retaining
+    finely spaced interior nodes instead can amplify roundoff in rail travel.
+    """
+    degree = Counter(n for e in model.elements for n in (e.node_a, e.node_b))
+    nodes = {n.name: n for n in model.nodes}
+    elements = []
+    removed = set()
+    for e in model.elements:
+        joint = e.node_a
+        if elements and joint not in keep and degree[joint] == 2:
+            prev = elements[-1]
+            if (
+                prev.node_b == joint
+                and prev.family == e.family == "blade"
+                and prev.E_mpa == e.E_mpa
+                and prev.area_mm2 == e.area_mm2
+                and prev.inertia_mm4 == e.inertia_mm4
+            ):
+                a, b, c = nodes[prev.node_a], nodes[joint], nodes[e.node_b]
+                dx, dy = b.x_mm - a.x_mm, b.y_mm - a.y_mm
+                ex, ey = c.x_mm - b.x_mm, c.y_mm - b.y_mm
+                dot = dx * ex + dy * ey
+                if dot > 0 and abs(dx * ey - dy * ex) <= 1e-12 * dot:
+                    removed.add(joint)
+                    elements[-1] = replace(prev, node_b=e.node_b, length_mm=hypot(dx + ex, dy + ey))
+                    continue
+        elements.append(e)
+    return replace(
+        model,
+        elements=tuple(elements),
+        nodes=tuple(n for n in model.nodes if n.name not in removed),
+    )
 
 
 def joint_response(
@@ -58,6 +97,7 @@ def joint_response(
     # Only constrained nodes can carry a mount reaction. Do not assign a shared
     # reaction to two mounts or guess between nearby constrained nodes.
     fixed_nodes = {name for name, _ in frame.fixed_dofs}
+    model = _merge_uniform_spans(model, fixed_nodes | {frame.input_dof[0], frame.output_dof[0]})
     nodes: dict[str, str] = {}
     for key, mount in mounts.items():
         matches = [

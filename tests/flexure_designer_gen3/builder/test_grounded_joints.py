@@ -13,10 +13,10 @@ from flexure_designer_gen3.builder.grounded_joints import joint_response, rail_t
 EI = 200_000 * 3 * 0.5**3 / 12
 
 
-def beam(vertical=False, center=False):
+def beam(vertical=False, center=False, segments=5):
     params = {
         "length_mm": 30,
-        "n_seg": 5,
+        "n_seg": segments,
         "thickness_mm": 0.5,
         "out_of_plane_thickness_mm": 3,
         "material": "spring_steel",
@@ -269,10 +269,11 @@ def test_first_of_two_rails_and_simultaneous_contact(fraction, contacts):
     assert result["response"]["supports"]["base"]["fy_n"] == pytest.approx(-0.05)
 
 
-def test_rail_contact_at_analytical_tip_displacement():
+@pytest.mark.parametrize("segments", [5, 15])
+def test_rail_contact_at_analytical_tip_displacement(segments):
     limit = 0.1 * 30**3 / (3 * EI)
     result = rail_travel(
-        beam(),
+        beam(segments=segments),
         supports={"base": "clamp", "end": "pin_slot_y"},
         force_n=0.1,
         limits_mm={"end": (0, limit)},
@@ -312,7 +313,7 @@ def test_tiny_load_still_reaches_zero_allowance():
     assert result["response"]["force_n"] == 0
 
 
-@pytest.mark.parametrize("width,segments", [(0.5, 5), (0.1, 20), (0.05, 10)])
+@pytest.mark.parametrize("width,segments", [(0.5, 5), (0.1, 20), (0.05, 10), (0.05, 250)])
 def test_symmetric_frame_ignores_cancellation_at_stationary_slot(width, segments):
     params = {**beam().modules[0].parameters, "thickness_mm": width, "n_seg": segments}
     blades = [(50, 50, 0), (80, 50, 0), (50, 80, 0), (80, 80, 0), (50, 50, 90), (110, 50, 90)]
