@@ -39,6 +39,9 @@ Each tip moves 0.03515625 mm away from the other, opening the gap by
 load must leave a positive gap. The command requires a finite nonzero
 force because displacement gain is undefined at zero travel.
 
+For negative scientific notation, attach the value with an equals sign,
+for example `--force-n=-1e-3` or `--stroke-mm=-1e-3`.
+
 Use this mode to predict travel at a specified load. To check how much of
 a requested stroke is attainable under a force cap, use the
 [force limit command](#check-a-force-limit) instead.
