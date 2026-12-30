@@ -62,6 +62,22 @@ remain open. Assembly-level process checks also remain open. The standalone
 export below checks radial blade width. It excludes web and slot clearance, tool
 access, mounts or the assembled plate.
 
+### Choose the chord count by centreline error
+
+For the 20 mm radius quarter circle above, a 0.01 mm limit needs 25 chords.
+
+```python
+count = blade.segments_for_error(max_error_mm=0.01)
+chain = blade.chain(count, E_mpa=200_000, depth_mm=3, instance_id="arc")
+```
+
+The greatest gap between a straight chord and the circular centreline occurs
+at the chord midpoint. For radius R, absolute sweep θ in radians and n equal
+chords, the gap is 2R sin²(θ / (4n)). The helper returns the smallest count
+of at least two that meets the limit, without building the chain. Check the
+count before allocating a very fine mesh. The limit controls nominal geometry
+only. Check compliance convergence separately. DXF arcs remain circular.
+
 ## Export the blade outline
 
 Run this example in the project Python environment to inspect the isolated

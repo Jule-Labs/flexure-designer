@@ -2,6 +2,7 @@
 
 import math
 
+import numpy as np
 import pytest
 
 from flexure_designer_gen3.builder.arc_blade import ArcBlade
@@ -92,3 +93,45 @@ def test_invalid_discretization():
         chain(90, 1)
     with pytest.raises(TypeError):
         chain(90, 2.5)
+
+
+def _maximum_chord_error(arc, count):
+    result = arc.chain(count, E_mpa=200_000, depth_mm=3, instance_id="arc")
+    center_y = math.copysign(arc.radius_mm, arc.sweep_deg)
+    errors = []
+    for a, b in zip(result.nodes[:-1], result.nodes[1:], strict=True):
+        mid_x = (a.x_mm + b.x_mm) / 2
+        mid_y = (a.y_mm + b.y_mm) / 2
+        errors.append(arc.radius_mm - math.hypot(mid_x, mid_y - center_y))
+    return max(errors)
+
+
+@pytest.mark.parametrize("sweep", [90, -90, 180, -180])
+def test_segments_for_error_is_minimal_by_actual_chord_midpoints(sweep):
+    arc = ArcBlade(20, sweep, 0.4)
+    tolerance = 0.2
+
+    count = arc.segments_for_error(tolerance)
+
+    assert count >= 2
+    assert _maximum_chord_error(arc, count) <= tolerance
+    assert _maximum_chord_error(arc, count - 1) > tolerance
+
+
+def test_segments_for_error_keeps_two_segment_floor_for_loose_tolerance():
+    assert ArcBlade(20, 90, 0.4).segments_for_error(100.0) == 2
+
+
+@pytest.mark.parametrize("tolerance", [0, -0.1, math.nan, math.inf, True, np.bool_(True)])
+def test_segments_for_error_rejects_invalid_tolerance(tolerance):
+    with pytest.raises(ValueError):
+        ArcBlade(20, 90, 0.4).segments_for_error(tolerance)
+
+
+def test_segments_for_error_fine_tolerance_without_allocating_chain():
+    arc = ArcBlade(20, -90, 0.4)
+    assert arc.segments_for_error(0.01) == 25
+    assert arc.segments_for_error(np.float32(0.01)) == 25
+    assert arc.segments_for_error(1e-16) == 248364707
+    with pytest.raises(ValueError, match="too many nodes"):
+        arc.segments_for_error(1e-100)
