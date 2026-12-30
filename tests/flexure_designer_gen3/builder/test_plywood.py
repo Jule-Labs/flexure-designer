@@ -274,13 +274,15 @@ def test_grain_check_is_independent_of_module_order(center_first, grain):
 
 
 @pytest.mark.parametrize("grain", [None, 90.0])
-def test_grain_needs_readable_blade_axes(monkeypatch, grain):
+@pytest.mark.parametrize("axes", [[], [("blade", float("nan"))]])
+def test_grain_needs_readable_blade_axes(monkeypatch, grain, axes):
     from flexure_designer_gen3.builder import plywood
 
-    monkeypatch.setattr(plywood, "_blade_angles", lambda *_: [])
+    monkeypatch.setattr(plywood, "_blade_angles", lambda *_: axes)
     comp = guide(edited(face_grain_angle_deg=grain))
     assert "cannot be checked" in stock_problems(comp)[0]
     assert plywood.material_reports(comp)[0]["stress_limit_mpa"] is None
+    assert plywood.material_reports(comp)[0]["grain_offsets_deg"] is None
     assert audit(comp)["stress_ceiling_mpa"] is None
 
 
@@ -310,6 +312,37 @@ def test_face_grain_report_names_each_misaligned_precision_xy_blade(grain):
     for module in ("bTL", "bBL", "bTR", "bBR"):
         assert text.count(f"{module} (90°)") == 1
     assert "top_bA" not in text and "top_bB" not in text
+
+
+def test_face_grain_offsets_include_aligned_blades_and_are_sorted():
+    comp = guide(edited(face_grain_angle_deg=90.0), example="precision_xy")
+    offsets = material_reports(comp)[0]["grain_offsets_deg"]
+    assert list(offsets) == sorted(offsets)
+    assert offsets == {"bBL": pytest.approx(90.0), "bBR": pytest.approx(90.0),
+                       "bTL": pytest.approx(90.0), "bTR": pytest.approx(90.0),
+                       "top_bA": pytest.approx(0.0), "top_bB": pytest.approx(0.0)}
+
+
+def test_face_grain_offsets_keep_unrounded_maximum_per_blade_module(monkeypatch):
+    from flexure_designer_gen3.builder import plywood
+
+    monkeypatch.setattr(plywood, "_blade_angles", lambda *_: [
+        ("pivot", 179.5), ("pivot", 15.0), ("pivot", 150.0), ("aligned", 0.0)])
+    comp = guide(edited(face_grain_angle_deg=0.0))
+    offsets = material_reports(comp)[0]["grain_offsets_deg"]
+    assert list(offsets) == ["aligned", "pivot"]
+    assert offsets == {"aligned": pytest.approx(0.0), "pivot": pytest.approx(30.0)}
+
+
+@pytest.mark.parametrize("grain,offset", [(91.0, 1.0), (91.01, 1.01)])
+def test_face_grain_offsets_preserve_unrounded_parallel_guide_angles(grain, offset):
+    offsets = material_reports(guide(edited(face_grain_angle_deg=grain)))[0]["grain_offsets_deg"]
+    assert offsets == {"left_blade": pytest.approx(offset), "right_blade": pytest.approx(offset)}
+
+
+def test_unspecified_face_grain_has_no_offsets():
+    comp = guide(edited(face_grain_angle_deg=None))
+    assert material_reports(comp)[0]["grain_offsets_deg"] is None
 
 
 def test_multiple_beam_directions_report_worst_offset_once(monkeypatch):
