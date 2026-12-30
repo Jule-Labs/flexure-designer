@@ -170,7 +170,7 @@ The direct guide has two blades connected to a crossbar. The compound guide has 
 - **Structural** also switches one child per generation to the other recipe. Shared widths transfer and new blades start at nominal width before mutation.
 - **Protected** makes the same kinds of changes and reserves up to two places per family among the four survivors. The best remaining candidates fill any vacancies.
 
-Selection minimizes missed checks first, then input force and absolute travel error. Earlier IDs break ties. **Promising** means no missed screening checks. **Failed** designs retain their misses, including `z` for the out-of-plane stiffness ratio. **Inconclusive** trials cannot become parents. If all starting solves are inconclusive, that strategy stops and records why.
+Selection minimizes missed checks first, then input force and absolute travel error. Earlier IDs break ties. **Promising** means no missed screening checks. **Failed** designs retain their missed checks in `run.json`. The gallery, pinned comparison and branch command explain abbreviated codes alongside each warning. For example, `z` compares out-of-plane stiffness to travel-axis stiffness, while `k_z` measures out-of-plane stiffness in N/mm. **Inconclusive** trials cannot become parents. If all starting solves are inconclusive, that strategy stops and records why.
 
 ## Compare matched seeds
 

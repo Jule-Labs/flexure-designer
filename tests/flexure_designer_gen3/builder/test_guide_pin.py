@@ -90,3 +90,27 @@ def test_pin_payload_uses_none_for_missing_optional_motion_metrics():
         "cross": None,
         "z": None,
     }
+
+
+def test_pin_payload_expands_z_miss_in_place_and_keeps_unknown_codes():
+    row = {
+        "id": 1,
+        "generation": 0,
+        "family": "compound",
+        "parent": None,
+        "widths": {"bA": 0.6},
+        "metrics": {
+            "failed": ["stress", "z", "ratio", "future_check"],
+            "force": 1.0,
+            "stress": 20.0,
+        },
+        "status": "failed",
+    }
+    html = pin_button("structural", 0, row)
+    (encoded,) = re.findall(r'data-screen="([^"]+)"', html)
+    payload = json.loads(unescape(encoded))
+
+    assert payload["misses"] == (
+        "stress, z (out-of-plane stiffness ratio), "
+        "ratio (input travel divided by output travel), future_check"
+    )

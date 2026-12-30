@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from .guide_checks import missed_checks
 from .guide_evolution import MODES
 from .guide_generation import generation_project
 from .guide_replay import reproduce
@@ -60,7 +61,7 @@ def main():
         parser.error(str(exc))
     print(f"{project['name']} — beam screen: {row['status']}")
     if row["metrics"]["failed"]:
-        print("Checks missed:", ", ".join(row["metrics"]["failed"]))
+        print("Checks missed:", missed_checks(row["metrics"]["failed"]))
     print("Validate the design in Freeform.")
 
 

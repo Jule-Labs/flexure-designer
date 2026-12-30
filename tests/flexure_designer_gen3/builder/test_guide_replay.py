@@ -25,6 +25,15 @@ def saved_run(tmp_path, original):
     return shutil.copytree(original, tmp_path / "guide") / "run.json"
 
 
+@pytest.fixture
+def seed17_locked_run(tmp_path):
+    folder = tmp_path / "seed17"
+    argv = ["evolve", str(folder), "--seed", "17", "--generations", "1", "--lock-ba"]
+    with patch.object(sys, "argv", argv):
+        evolution.main()
+    return folder / "run.json"
+
+
 def _snapshot(folder):
     return {p.name: (p.stat().st_mtime_ns, p.read_bytes()) for p in folder.iterdir()}
 
@@ -172,6 +181,30 @@ def test_branch_cli_reports_screen_status_and_misses(saved_run, tmp_path, monkey
     passing_text = capsys.readouterr().out
     assert "beam screen: promising" in passing_text
     assert "missed:" not in passing_text
+
+
+def test_branch_cli_expands_z_miss_for_seed17_structural_start(
+    seed17_locked_run, tmp_path, monkeypatch, capsys
+):
+    from flexure_designer_gen3.builder import guide_branch
+
+    output = tmp_path / "structural-1.flexure.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "branch", str(seed17_locked_run), str(output), "--mode", "structural",
+            "--generation", "0", "--trial", "1",
+        ],
+    )
+
+    guide_branch.main()
+
+    text = capsys.readouterr().out
+    assert "beam screen: failed" in text
+    assert "Checks missed: z (out-of-plane stiffness ratio)" in text
+    project = json.loads(output.read_text(encoding="utf-8"))
+    assert project["active"] == project["designs"][0]["id"] == 1
 
 
 def test_branch_rejects_missing_blades_and_non_survivors(saved_run, monkeypatch):

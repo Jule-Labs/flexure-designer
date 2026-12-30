@@ -50,7 +50,7 @@ def test_gallery_separates_new_trials_from_retained_parents():
         "family": "compound",
         "widths": {"bA": 0.6, "bB": 0.8, "in_cA": 0.6, "in_cB": 0.6},
         "status": "failed",
-        "metrics": {"failed": ["stress", "drift"], "force": 3, "stress": 180},
+        "metrics": {"failed": ["stress", "drift", "z", "k_z"], "force": 3, "stress": 180},
     }
     back = {**start, "id": 2, "generation": 2, "parent": 1}
     run = {"mode": "structural", "trials": [start, child, back], "survivors": [[0], [0, 1], [0]]}
@@ -63,7 +63,12 @@ def test_gallery_separates_new_trials_from_retained_parents():
     assert second.count("<li>") == 1 and "<b>#1 · compound" in second
     assert "From #0 · direct → compound" in second
     assert "bB 0.7 → 0.8 mm" in second and "added in_cA at 0.6 mm" in second
-    assert "stress, drift" in second
+    warning = (
+        "stress, drift, z (out-of-plane stiffness ratio), k_z (out-of-plane stiffness in N/mm)"
+    )
+    assert warning in second
+    assert html.count(f"failed</strong> {warning}") == 2  # Survivor and new trial
+    assert child["metrics"]["failed"] == ["stress", "drift", "z", "k_z"]
     assert "From #1 · compound → direct" in third
     assert "removed in_cA" in third and "not retained" in third
 

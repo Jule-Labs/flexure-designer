@@ -3,6 +3,7 @@
 from html import escape
 
 from .composition import composition_to_dict
+from .guide_checks import missed_checks
 from .guide_pin import PANEL, pin_button
 from .guide_search import FAMILIES, GuideSearch, build, resized
 
@@ -95,7 +96,7 @@ def _trial_details(rows: list[dict], trials: list[dict], survivors: list[int]) -
     for row in rows:
         trial_id = row["id"]
         outcome = "retained" if trial_id in survivors else "not retained"
-        reason = row.get("reason") or ", ".join(row.get("metrics", {}).get("failed", []))
+        reason = row.get("reason") or missed_checks(row.get("metrics", {}).get("failed", []))
         parts.append(
             f"<li><b>#{trial_id} · {escape(row['family'])}</b> · {outcome}"
             f"<small>{escape(_changes(row, trials))}</small>"
@@ -197,7 +198,7 @@ li:target{background:#edf5ff;outline:2px solid #1555a1;outline-offset:2px}
                     source = row["generation"] - 1
                     target = f"survivor-{mode}-{source}-{row['parent']}"
                     parent = f"<a href='#{target}'>from #{row['parent']} · G{source}</a>"
-                misses = escape(", ".join(metrics["failed"]))
+                misses = escape(missed_checks(metrics["failed"]))
                 parts.append(
                     f"<li id='survivor-{mode}-{generation}-{index}' tabindex='-1'>"
                     f"<b>#{index} · {row['family']}</b> · {parent}"
