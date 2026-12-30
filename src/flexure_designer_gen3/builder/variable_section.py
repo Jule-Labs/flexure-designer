@@ -191,6 +191,35 @@ class EllipticalNotchProfile:
 
 
 @dataclass(frozen=True)
+class ParabolicNotchProfile:
+    """Two symmetric parabolic cuts, each deepest at the centre of the neck (mm)."""
+
+    half_length_mm: float
+    cut_depth_mm: float
+    min_thickness: float
+
+    def __post_init__(self) -> None:
+        dims = self.half_length_mm, self.cut_depth_mm, self.min_thickness
+        if not all(math.isfinite(v) and v > 0 for v in dims):
+            raise ValueError("ParabolicNotchProfile needs finite positive dimensions")
+        if not math.isfinite(self.length_mm) or not math.isfinite(self.blank_thickness_mm):
+            raise ValueError("Parabolic notch length and blank thickness must be finite")
+
+    @property
+    def length_mm(self) -> float:
+        return 2.0 * self.half_length_mm
+
+    @property
+    def blank_thickness_mm(self) -> float:
+        return self.min_thickness + 2.0 * self.cut_depth_mm
+
+    def thickness_at(self, s_mm: float) -> float:
+        station = min(max(float(s_mm), 0.0), self.length_mm)
+        x = (station - self.half_length_mm) / self.half_length_mm
+        return self.min_thickness + 2.0 * self.cut_depth_mm * x**2
+
+
+@dataclass(frozen=True)
 class ProfileChain:
     """Profiles laid end to end along one axis (e.g. a stiff block, a notch, a stiff block)."""
 

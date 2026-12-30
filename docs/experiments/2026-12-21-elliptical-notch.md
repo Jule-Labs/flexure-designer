@@ -125,3 +125,5 @@ in clockwise order. Set both radii to 3 mm for the circular case.
 Check that your importer joins the eight entities and supports DXF
 ELLIPSE arcs. The drawing omits kerf compensation, tool access checks
 and mounting features.
+
+For a matched beam comparison, see [Parabolic and elliptical notch bending](parabolic-notch.md).
