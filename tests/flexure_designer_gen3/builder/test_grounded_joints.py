@@ -313,8 +313,7 @@ def test_tiny_load_still_reaches_zero_allowance():
     assert result["response"]["force_n"] == 0
 
 
-@pytest.mark.parametrize("width,segments", [(0.5, 5), (0.1, 20), (0.05, 10), (0.05, 250)])
-def test_symmetric_frame_ignores_cancellation_at_stationary_slot(width, segments):
+def symmetric_frame(width, segments):
     params = {**beam().modules[0].parameters, "thickness_mm": width, "n_seg": segments}
     blades = [(50, 50, 0), (80, 50, 0), (50, 80, 0), (80, 80, 0), (50, 50, 90), (110, 50, 90)]
     comp = Composition(
@@ -330,6 +329,12 @@ def test_symmetric_frame_ignores_cancellation_at_stationary_slot(width, segments
             Anchor("read", "output", 80, 50, motion_axis="y"),
         ),
     )
+    return comp
+
+
+@pytest.mark.parametrize("width,segments", [(0.5, 5), (0.1, 20), (0.05, 10), (0.05, 250)])
+def test_symmetric_frame_ignores_cancellation_at_stationary_slot(width, segments):
+    comp = symmetric_frame(width, segments)
     # Scale the applied load with EI to retain the same nominal bending travel.
     force = 0.1 * (width / 0.5) ** 3
     result = rail_travel(
@@ -341,3 +346,51 @@ def test_symmetric_frame_ignores_cancellation_at_stationary_slot(width, segments
     assert result["contacts"] == ["mid"]
     assert result["response"]["input_mm"] == pytest.approx(0.036)
     assert result["response"]["force_n"] == pytest.approx(force / 2, rel=0.001)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_rigid_sides_preserve_mirror_symmetry(reverse):
+    comp = symmetric_frame(0.05, 5)
+    modules = comp.modules[:4] + tuple(
+        replace(
+            m, module_id="rigid_link_straight", parameters={"length_mm": 30, "link_width_mm": 6}
+        )
+        for m in comp.modules[4:]
+    )
+    result = rail_travel(
+        replace(comp, modules=modules[::-1] if reverse else modules),
+        force_n=0.0001,
+        supports={"mid": "slider_y", "top": "pin_slot_x"},
+        limits_mm={"mid": (0.01, 0.01), "top": (0, 0)},
+    )
+    assert result["contacts"] == ["mid"]
+    assert result["response"]["force_n"] == pytest.approx(0.00005419, rel=0.001)
+
+
+@pytest.mark.parametrize("force", [0.1, 0.11])
+def test_endpoint_tolerance_does_not_create_a_tie(force):
+    comp = beam(center=True)
+    comp = replace(comp, anchors=(*comp.anchors, Anchor("mid", "mount", 30, 0)))
+    supports = {"base": "clamp", "mid": "pin_slot_y", "end": "pin_slot_y"}
+    full = joint_response(comp, supports=supports, force_n=0.1)["supports"]
+    limits = {
+        "end": (0, full["end"]["y_mm"] * (1 - 8e-13)),
+        "mid": (0, full["mid"]["y_mm"] * (1 + 8e-13)),
+    }
+    result = rail_travel(comp, supports=supports, force_n=force, limits_mm=limits)
+    assert result["contacts"] == ["end"]
+
+
+def test_strain_factor_recovers_standard_frame_stiffness():
+    import numpy as np
+
+    from flexure_designer_gen3.builder.freeform_seed import validated_frame
+    from flexure_designer_gen3.builder.grounded_joints import _strain_matrix
+    from flexure_designer_gen3.nonlinear_linear_solve import _assemble
+
+    comp = symmetric_frame(0.5, 5)
+    anchors = (replace(comp.anchors[0], pin_dofs=("x", "rz")), *comp.anchors[1:])
+    model = validated_frame(replace(comp, anchors=anchors)).model
+    stiffness, dofs, _ = _assemble(model, None)
+    strain = _strain_matrix(model, dofs)
+    np.testing.assert_allclose(strain.T @ strain, stiffness, rtol=1e-12, atol=1e-10)

@@ -3,18 +3,22 @@
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
-from math import hypot, isclose, isfinite
+from math import atan2, hypot, isclose, isfinite, sqrt
 from numbers import Real
 from typing import Any, Literal
 
 import numpy as np
-from scipy.linalg import cho_factor, cho_solve
+from scipy.linalg import qr, solve_triangular
 
 from flexure_designer_gen3.nonlinear_compiler import (
     get_pivot_grounded_dofs,
     get_pivot_moment_springs,
 )
-from flexure_designer_gen3.nonlinear_linear_solve import LinearSolveError, _assemble
+from flexure_designer_gen3.nonlinear_linear_solve import (
+    LinearSolveError,
+    _build_dof_map,
+    _global_transform,
+)
 
 from .composition import Composition
 from .freeform_seed import validated_frame
@@ -68,6 +72,34 @@ def _merge_uniform_spans(model, keep):
     )
 
 
+def _strain_matrix(model, dofs):
+    """Factor beam stiffness as B.T @ B without forming the normal equations."""
+    nodes = {n.name: n for n in model.nodes}
+    matrix = np.zeros((3 * len(model.elements), 3 * len(nodes)))
+    for i, e in enumerate(model.elements):
+        a, b = nodes[e.node_a], nodes[e.node_b]
+        dx, dy = b.x_mm - a.x_mm, b.y_mm - a.y_mm
+        length = hypot(dx, dy)
+        if length <= 0:
+            raise LinearSolveError("Zero-length beam")
+        axial = sqrt(e.E_mpa * e.area_mm2 / length)
+        bend = sqrt(e.E_mpa * e.inertia_mm4 / length)
+        shear = sqrt(12) * bend / length
+        rotation = sqrt(3) * bend
+        # Axial extension, relative end rotation, and chord rotation
+        # relative to mean end rotation (Euler-Bernoulli bending energy).
+        local = np.array(
+            [
+                [-axial, 0, 0, axial, 0, 0],
+                [0, 0, -bend, 0, 0, bend],
+                [0, shear, rotation, 0, -shear, rotation],
+            ]
+        )
+        cols = dofs[e.node_a] + dofs[e.node_b]
+        matrix[3 * i : 3 * i + 3, cols] = local @ _global_transform(atan2(dy, dx))
+    return matrix
+
+
 def joint_response(
     comp: Composition, *, supports: Mapping[str, str], force_n: float
 ) -> dict[str, Any]:
@@ -111,18 +143,23 @@ def joint_response(
         nodes[key] = matches[0]
 
     try:
-        k, dofs, _ = _assemble(model, None)
-        free = np.ones(len(k), dtype=bool)
+        dofs = _build_dof_map(model)
+        strain = _strain_matrix(model, dofs)
+        free = np.ones(strain.shape[1], dtype=bool)
         for node, axis in frame.fixed_dofs:
             free[dofs[node][axis]] = False
         drive, axis = frame.input_dof
         output, direction = frame.output_dof
-        load = np.zeros(len(k))
+        load = np.zeros(len(free))
         load[dofs[drive][axis]] = force_n
-        u = np.zeros(len(k))
-        factor = cho_factor(k[np.ix_(free, free)])
-        u[free] = cho_solve(factor, load[free])
-        reactions = k @ u - load
+        u = np.zeros(len(free))
+        # QR avoids squaring the condition number when stiff links meet thin blades.
+        q, r = qr(strain[:, free], mode="economic")
+        if r.shape[0] < r.shape[1] or np.linalg.matrix_rank(r) < r.shape[1]:
+            raise LinearSolveError("Unrestrained frame")
+        stress = solve_triangular(r, load[free], trans="T")
+        u[free] = solve_triangular(r, stress)
+        reactions = strain.T @ (q @ stress) - load
     except (LinearSolveError, np.linalg.LinAlgError, ValueError) as exc:
         raise ValueError("Cannot solve the supported frame. Check for free motion.") from exc
     if not np.isfinite(u).all() or not np.isfinite(reactions).all():
@@ -189,10 +226,8 @@ def rail_travel(
         if abs(travel) <= 1e-6 * scale:
             continue
         allowance = positive if travel > 0 else negative
-        if abs(travel) >= allowance:
+        if abs(travel) >= allowance or isclose(abs(travel), allowance, rel_tol=1e-12):
             fractions[key] = float(allowance) / abs(travel)
-        elif isclose(abs(travel), allowance, rel_tol=1e-12):
-            fractions[key] = 1.0
 
     first = min(fractions.values(), default=1.0)
     if first < 1:

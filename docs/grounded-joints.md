@@ -66,6 +66,11 @@ material and section properties are combined across unloaded interior nodes.
 This preserves the end stiffness while reducing roundoff on fine meshes.
 Supports, loads, readouts, branches and changes in section remain separate.
 
+The joint study factors the beam strain energy with QR to reduce numerical
+cancellation where rigid links meet thin blades. The underlying linear
+beam stiffness is unchanged. Contact ties use the original load fractions
+before the reported load is limited to the requested endpoint.
+
 ## Find the first rail end reached
 
 Use the same `study` from above to ramp the input from zero toward a signed
