@@ -73,9 +73,7 @@ def _merge_uniform_spans(model: NonlinearModel, keep: set[str]) -> NonlinearMode
     )
 
 
-def _strain_matrix(
-    model: NonlinearModel, dofs: dict[str, tuple[int, int, int]]
-) -> np.ndarray:
+def _strain_matrix(model: NonlinearModel, dofs: dict[str, tuple[int, int, int]]) -> np.ndarray:
     """Factor beam stiffness as B.T @ B without forming the normal equations."""
     nodes = {n.name: n for n in model.nodes}
     matrix = np.zeros((3 * len(model.elements), 3 * len(nodes)))
@@ -165,12 +163,15 @@ def joint_response(
         # Refine equilibrium and compatibility separately. Reusing the QR
         # factors avoids forming K when rigid links amplify cancellation.
         internal = q @ stress
-        imbalance = load[free] - strain[:, free].T @ internal
-        mismatch = internal - strain @ u
-        correction = solve_triangular(r, imbalance, trans="T")
-        projected = q.T @ mismatch
-        u[free] += solve_triangular(r, correction + projected)
-        internal += q @ (correction + projected) - mismatch
+        # A second correction also resolves the smaller axial motion
+        # of symmetric slotted supports on rigid-sided frames.
+        for _ in range(2):
+            imbalance = load[free] - strain[:, free].T @ internal
+            mismatch = internal - strain @ u
+            correction = solve_triangular(r, imbalance, trans="T")
+            projected = q.T @ mismatch
+            u[free] += solve_triangular(r, correction + projected)
+            internal += q @ (correction + projected) - mismatch
         reactions = strain.T @ internal - load
     except (LinearSolveError, np.linalg.LinAlgError, ValueError) as exc:
         raise ValueError("Cannot solve the supported frame. Check for free motion.") from exc

@@ -274,7 +274,9 @@ def test_rail_travel_rejects_nonrail_support():
         )
 
 
-@pytest.mark.parametrize("fraction, contacts", [(0.8, ["mid"]), (0.5, ["end", "mid"])])
+@pytest.mark.parametrize(
+    "fraction, contacts", [(0.8, ["mid"]), (0.50000000001, ["mid"]), (0.5, ["end", "mid"])]
+)
 def test_first_of_two_rails_and_simultaneous_contact(fraction, contacts):
     comp = beam(center=True)
     comp = replace(comp, anchors=(*comp.anchors, Anchor("mid", "mount", 30, 0)))
@@ -454,3 +456,23 @@ def test_distinct_symmetric_rail_limits_keep_first_contact_separate():
     )
 
     assert result["contacts"] == ["left"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_symmetric_x_slot_contacts_group_measured_frame_roundoff(reverse):
+    comp = _rigid_sides_with_rail_mounts(reverse)
+    modules = tuple(
+        replace(module, parameters={**module.parameters, "thickness_mm": 0.5})
+        if module.module_id == "fixed_guided_blade"
+        else module
+        for module in comp.modules
+    )
+    comp = replace(comp, modules=modules)
+    result = rail_travel(
+        comp,
+        force_n=5.0,
+        supports={"top": "clamp", "left": "pin_slot_x", "right": "pin_slot_x"},
+        limits_mm={"left": (0.00002, 0.00002), "right": (0.00002, 0.00002)},
+    )
+
+    assert result["contacts"] == ["left", "right"]
