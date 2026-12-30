@@ -1,9 +1,16 @@
 """Nominal rectangular plate with two circular slots around an ArcBlade (#24)."""
 
 import math
+from numbers import Real
 
 from .arc_blade import ArcBlade, _cut_dxf
 from .process_limits import resolve_limits
+
+
+def _scalar(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite real number.")
+    return float(value)
 
 
 def arc_plate_dxf(
@@ -18,13 +25,25 @@ def arc_plate_dxf(
     """Return mm DXF cuts. The frame surrounds both slots and joins the blade ends."""
     if process not in ("laser", "wire_edm"):
         raise ValueError("Choose laser or wire_edm for an arc plate.")
-    limits = resolve_limits(process, min_feature_mm, min_slot_mm)
+    limits = resolve_limits(
+        process,
+        None if min_feature_mm is None else _scalar(min_feature_mm, "min_feature_mm"),
+        None if min_slot_mm is None else _scalar(min_slot_mm, "min_slot_mm"),
+    )
+    # Normalize before both floor comparisons and DXF coordinate arithmetic.
+    blade = ArcBlade(
+        _scalar(blade.radius_mm, "blade radius"),
+        _scalar(blade.sweep_deg, "blade sweep"),
+        _scalar(blade.thickness_mm, "blade thickness"),
+    )
+    margin_mm = _scalar(margin_mm, "margin")
+    slot_mm = _scalar(slot_mm, "slot width")
     for name, value, floor in (
         ("blade thickness", blade.thickness_mm, limits.min_feature_mm),
         ("margin", margin_mm, limits.min_feature_mm),
         ("slot width", slot_mm, limits.min_slot_mm),
     ):
-        if type(value) not in (int, float) or not math.isfinite(value) or value < floor:
+        if value < floor:
             raise ValueError(f"{name} must be finite and at least {floor:g} mm.")
 
     half = blade.thickness_mm / 2

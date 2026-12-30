@@ -4,6 +4,7 @@ import math
 from io import StringIO
 
 import ezdxf
+import numpy as np
 import pytest
 from ezdxf import bbox
 
@@ -95,3 +96,27 @@ def test_plate_refuses_unsupported_process(process):
 def test_wire_edm_accepts_web_and_slot_at_process_floor():
     doc = _read(ArcBlade(20, 90, 0.35), process="wire_edm", slot_mm=0.35, margin_mm=0.35)
     assert len(doc.modelspace()) == 3
+
+
+def test_plate_accepts_numpy_real_dimensions_and_overrides():
+    doc = _read(
+        ArcBlade(20, 90, np.float64(0.8)),
+        slot_mm=np.float64(2.0),
+        margin_mm=np.float64(5.0),
+        min_feature_mm=np.float64(0.6),
+        min_slot_mm=np.float64(0.6),
+    )
+    assert len(list(doc.modelspace())) == 3
+
+
+@pytest.mark.parametrize(
+    "blade,kwargs",
+    [
+        (ArcBlade(20, 90, 0.8), {"slot_mm": True}),
+        (ArcBlade(20, 90, 0.8), {"margin_mm": False}),
+        (ArcBlade(20, 90, True), {}),
+    ],
+)
+def test_plate_rejects_boolean_dimensions(blade, kwargs):
+    with pytest.raises(ValueError):
+        arc_plate_dxf(blade, **kwargs)
