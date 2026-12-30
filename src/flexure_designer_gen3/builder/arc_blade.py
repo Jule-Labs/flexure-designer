@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import math
+import sys
 from dataclasses import dataclass
 from operator import index
 
@@ -36,6 +37,32 @@ class ArcBlade:
     def length_mm(self) -> float:
         """Continuous centreline arc length."""
         return self.radius_mm * math.radians(abs(self.sweep_deg))
+
+    def segments_for_error(self, max_error_mm: float) -> int:
+        """Smallest chain count meeting the nominal centreline chord error in mm."""
+        if isinstance(max_error_mm, bool) or not math.isfinite(max_error_mm) or max_error_mm <= 0:
+            raise ValueError("max_error_mm must be finite and positive")
+        sweep = math.radians(abs(self.sweep_deg))
+
+        def meets_limit(count: int) -> bool:
+            # Midpoint sagitta R(1 - cos(sweep / 2n)), stable at small angles.
+            sine = math.sin(sweep / (4 * count))
+            return self.radius_mm * sine * (2 * sine) <= max_error_mm
+
+        # An n-element chain needs n + 1 nodes. Find a bracket without
+        # creating any nodes, then search the monotone error on integer counts.
+        low, high = 1, 2
+        while not meets_limit(high):
+            if high == sys.maxsize - 1:
+                raise ValueError("max_error_mm requires too many nodes for a chain")
+            low, high = high, min(high * 2, sys.maxsize - 1)
+        while high - low > 1:
+            mid = (low + high) // 2
+            if meets_limit(mid):
+                high = mid
+            else:
+                low = mid
+        return high
 
     def outline_dxf_bytes(self) -> bytes:
         """Nominal blade in mm, with circular sides and radial ends on CUT."""
