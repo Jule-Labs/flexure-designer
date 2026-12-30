@@ -10,23 +10,36 @@ from .registry import MODULE_REGISTRY
 from .variable_section import LinearTaperProfile
 
 
-def taper_band_warnings(profile: LinearTaperProfile, reference: str) -> tuple[str, ...]:
+def taper_band_warnings(
+    profile: LinearTaperProfile, reference: str, *, out_of_plane_thickness_mm: float | None = None
+) -> tuple[str, ...]:
     """Compare nominal dimensions with a straight blade, without qualifying a taper.
 
     A linear taper reaches both extrema at its endpoints. Check them directly
     so the result is independent of beam mesh and fabrication overrides.
+    Omit sheet thickness when unknown to check only the in-plane dimensions.
     """
     if reference not in ("fixed_guided_blade", "fixed_fixed_blade"):
         raise ValueError("Choose fixed_guided_blade or fixed_fixed_blade as the reference.")
     bands = {p.name: p.validated_band for p in MODULE_REGISTRY[reference].parameters}
+    dimensions = [
+        ("length_mm", profile.length_mm, bands["length_mm"]),
+        ("thickness_start_mm", profile.thickness_start_mm, bands["thickness_mm"]),
+        ("thickness_end_mm", profile.thickness_end_mm, bands["thickness_mm"]),
+    ]
+    depth = out_of_plane_thickness_mm
+    if depth is not None:
+        if (
+            isinstance(depth, bool)
+            or not isinstance(depth, (int, float))
+            or not math.isfinite(depth)
+            or depth <= 0
+        ):
+            raise ValueError("out_of_plane_thickness_mm must be finite and positive.")
+        dimensions.append(("out_of_plane_thickness_mm", depth, bands["out_of_plane_thickness_mm"]))
+
     warnings = []
-    for field, band in (
-        ("length_mm", "length_mm"),
-        ("thickness_start_mm", "thickness_mm"),
-        ("thickness_end_mm", "thickness_mm"),
-    ):
-        value = getattr(profile, field)
-        low, high = bands[band]
+    for field, value, (low, high) in dimensions:
         if not low <= value <= high:
             warnings.append(
                 f"{field}={value} outside {reference} catalog range [{low:g}, {high:g}] mm"
