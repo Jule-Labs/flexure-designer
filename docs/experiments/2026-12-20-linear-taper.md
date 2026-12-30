@@ -57,17 +57,20 @@ in local coordinates.
 Run this from the repository root to write a nominal laser DXF in millimetres.
 
 ```sh
-uv run python - <<'PYTHON'
-from pathlib import Path
-from flexure_designer_gen3.builder.taper_plate import taper_band_warnings, taper_plate_dxf
-from flexure_designer_gen3.builder.variable_section import LinearTaperProfile
-
-profile = LinearTaperProfile(20, 1.2, 0.6)
-for warning in taper_band_warnings(profile, "fixed_guided_blade"):
-    print(warning)
-Path("taper.dxf").write_bytes(taper_plate_dxf(profile))
-PYTHON
+uv run python scripts/export_taper_plate.py taper.dxf --process laser \
+  --length-mm 20 --start-mm 1.2 --end-mm 0.6 \
+  --reference fixed_guided_blade --stock-mm 3
 ```
+
+Choose a new file name each time. The command preserves existing files.
+The start and end widths are measured in the plane of the sheet. The
+optional straight-blade comparison uses the sheet depth supplied with
+`--stock-mm`. Omit both `--reference` and `--stock-mm` to skip it.
+
+Set `--slot-mm` at the wider end and `--margin-mm` for the surrounding frame.
+Use `--min-feature-mm` and `--min-slot-mm` to override the chosen process
+limits independently. The command refuses undersized cuts or material before
+creating the file. Catalog warnings alone still allow export.
 
 The three closed CUT contours describe a 30 × 15.2 mm rectangle and two
 20 mm through slots. Each slot widens from 2 to 2.3 mm as the blade narrows.
@@ -104,6 +107,10 @@ in-plane widths. For example, a 0.8 mm sheet falls below the current
 1–20 mm stock range for both straight blade references.
 
 ```python
+from flexure_designer_gen3.builder.taper_plate import taper_band_warnings
+from flexure_designer_gen3.builder.variable_section import LinearTaperProfile
+
+profile = LinearTaperProfile(20, 1.2, 0.6)
 warnings = taper_band_warnings(
     profile, "fixed_guided_blade", out_of_plane_thickness_mm=0.8
 )
