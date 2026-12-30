@@ -21,6 +21,9 @@
   // An aborted request that has already run this long restarts the worker,
   // because a running Python call cannot be interrupted.
   const RESTART_AFTER_MS = 5000;
+  // A page also aborts a request once it has read the last line. The worker's "end"
+  // is then on its way, and a restart would lose the session's results.
+  const END_GRACE_MS = 500;
 
   let worker = null;
   let ready = null;
@@ -152,7 +155,9 @@
           fail(job, error);
         } else if (pending.has(job.id)) {
           fail(job, error);
-          if (running === job && performance.now() - job.started > RESTART_AFTER_MS) restart();
+          if (running === job && performance.now() - job.started > RESTART_AFTER_MS) {
+            setTimeout(() => { if (running === job) restart(); }, END_GRACE_MS);
+          }
         }
       }, { once: true });
       pending.set(job.id, job);

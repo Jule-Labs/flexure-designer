@@ -111,7 +111,9 @@ def main() -> int:
             return page
 
         def leave(page):
-            blocked.extend(f"worker: {item}" for item in page.workers[0].evaluate("self.fdBlocked"))
+            seen = page.workers[0].evaluate("self.fdBlocked")
+            assert seen is not None, "the worker restarted, so Python lost the session"
+            blocked.extend(f"worker: {item}" for item in seen)
             page.close()
 
         if "example" in parts:
