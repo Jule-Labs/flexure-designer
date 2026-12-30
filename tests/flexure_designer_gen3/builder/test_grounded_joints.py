@@ -394,3 +394,45 @@ def test_strain_factor_recovers_standard_frame_stiffness():
     stiffness, dofs, _ = _assemble(model, None)
     strain = _strain_matrix(model, dofs)
     np.testing.assert_allclose(strain.T @ strain, stiffness, rtol=1e-12, atol=1e-10)
+
+
+def _rigid_sides_with_rail_mounts(reverse=False):
+    comp = symmetric_frame(0.05, 5)
+    modules = comp.modules[:4] + tuple(
+        replace(
+            module,
+            module_id="rigid_link_straight",
+            parameters={"length_mm": 30, "link_width_mm": 6},
+        )
+        for module in comp.modules[4:]
+    )
+    anchors = tuple(anchor for anchor in comp.anchors if anchor.id != "mid") + (
+        Anchor("left", "mount", 50, 50),
+        Anchor("right", "mount", 110, 50),
+    )
+    if reverse:
+        modules = modules[::-1]
+    return replace(comp, modules=modules, anchors=anchors)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_symmetric_rail_contacts_survive_cancellation_and_module_order(reverse):
+    result = rail_travel(
+        _rigid_sides_with_rail_mounts(reverse),
+        force_n=0.0001,
+        supports={"top": "clamp", "left": "pin_slot_y", "right": "pin_slot_y"},
+        limits_mm={"left": (0.005, 0.005), "right": (0.005, 0.005)},
+    )
+
+    assert result["contacts"] == ["left", "right"]
+
+
+def test_distinct_symmetric_rail_limits_keep_first_contact_separate():
+    result = rail_travel(
+        _rigid_sides_with_rail_mounts(),
+        force_n=0.0001,
+        supports={"top": "clamp", "left": "pin_slot_y", "right": "pin_slot_y"},
+        limits_mm={"left": (0.005, 0.005), "right": (0.02, 0.02)},
+    )
+
+    assert result["contacts"] == ["left"]

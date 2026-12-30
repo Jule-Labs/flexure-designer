@@ -159,7 +159,16 @@ def joint_response(
             raise LinearSolveError("Unrestrained frame")
         stress = solve_triangular(r, load[free], trans="T")
         u[free] = solve_triangular(r, stress)
-        reactions = strain.T @ (q @ stress) - load
+        # Refine equilibrium and compatibility separately. Reusing the QR
+        # factors avoids forming K when rigid links amplify cancellation.
+        internal = q @ stress
+        imbalance = load[free] - strain[:, free].T @ internal
+        mismatch = internal - strain @ u
+        correction = solve_triangular(r, imbalance, trans="T")
+        projected = q.T @ mismatch
+        u[free] += solve_triangular(r, correction + projected)
+        internal += q @ (correction + projected) - mismatch
+        reactions = strain.T @ internal - load
     except (LinearSolveError, np.linalg.LinAlgError, ValueError) as exc:
         raise ValueError("Cannot solve the supported frame. Check for free motion.") from exc
     if not np.isfinite(u).all() or not np.isfinite(reactions).all():
