@@ -14,6 +14,21 @@ from flexure_designer_gen3.builder.variable_section import BeamSegment, SteppedC
 from flexure_designer_gen3.nonlinear import CorotationalBeamElement, NonlinearNode
 
 
+def _cut_dxf(*contours: list[tuple[float, float, float]]) -> bytes:
+    """Write closed CUT polylines from (x, y, bulge) vertices in millimetres."""
+    from ezdxf import units
+    from ezdxf.filemanagement import new
+
+    doc = new("R2000", units=units.MM)
+    doc.layers.add("CUT", color=1)
+    model = doc.modelspace()
+    for contour in contours:
+        model.add_lwpolyline(contour, format="xyb", close=True, dxfattribs={"layer": "CUT"})
+    stream = io.StringIO()
+    doc.write(stream)
+    return stream.getvalue().encode("utf-8")
+
+
 @dataclass(frozen=True)
 class ArcBlade:
     """Uniform circular blade with a centreline radius and signed sweep.
@@ -70,13 +85,12 @@ class ArcBlade:
                 low = mid
         return high
 
-    def outline_dxf_bytes(self) -> bytes:
-        """Nominal blade in mm, with circular sides and radial ends on CUT."""
-        import ezdxf
-
-        radius = self.radius_mm
-        half = self.thickness_mm / 2
-        outer, inner = radius + half, radius - half
+    def _sector_vertices(
+        self, inner_offset: float, outer_offset: float
+    ) -> list[tuple[float, float, float]]:
+        """Closed DXF sector, offsets measured radially out from the centreline."""
+        outer = self.radius_mm + outer_offset
+        inner = self.radius_mm + inner_offset
         direction = math.copysign(1.0, self.sweep_deg)
         angle = math.radians(abs(self.sweep_deg))
         # DXF bulge encodes the signed sweep to the next vertex. Return along
@@ -88,33 +102,29 @@ class ArcBlade:
         def end(r: float, offset: float) -> tuple[float, float]:
             return r * sine, direction * (offset + r * rise)
 
-        outer_end = end(outer, -half)
-        inner_end = end(inner, half)
+        outer_end = end(outer, -outer_offset)
+        inner_end = end(inner, -inner_offset)
         if (
-            not bulge
+            not 0 < inner < outer
+            or not bulge
             or not all(map(math.isfinite, (*outer_end, *inner_end, outer)))
             or outer_end == inner_end
-            or outer_end == (0, -direction * half)
-            or inner_end == (0, direction * half)
+            or outer_end == (0, -direction * outer_offset)
+            or inner_end == (0, -direction * inner_offset)
         ):
             raise ValueError("Arc dimensions cannot be represented in the DXF outline")
 
-        doc = ezdxf.new("R2000", units=ezdxf.units.MM)
-        doc.layers.add("CUT", color=1)
-        doc.modelspace().add_lwpolyline(
-            [
-                (0, -direction * half, bulge),
-                (*outer_end, 0),
-                (*inner_end, -bulge),
-                (0, direction * half, 0),
-            ],
-            format="xyb",
-            close=True,
-            dxfattribs={"layer": "CUT"},
-        )
-        stream = io.StringIO()
-        doc.write(stream)
-        return stream.getvalue().encode("utf-8")
+        return [
+            (0, -direction * outer_offset, bulge),
+            (*outer_end, 0),
+            (*inner_end, -bulge),
+            (0, -direction * inner_offset, 0),
+        ]
+
+    def outline_dxf_bytes(self) -> bytes:
+        """Nominal blade in mm, with circular sides and radial ends on CUT."""
+        half = self.thickness_mm / 2
+        return _cut_dxf(self._sector_vertices(-half, half))
 
     def chain(
         self,
