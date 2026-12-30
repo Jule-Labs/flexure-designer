@@ -1,5 +1,6 @@
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
 from flexure_designer_gen3.builder.composition import (
@@ -215,6 +216,23 @@ def test_rail_travel_without_contact_keeps_requested_response():
         limits_mm={"end": (abs(full["input_mm"]) * 2, abs(full["input_mm"]) * 2)},
     )
 
+    assert result["contacts"] == []
+    assert result["response"] == full
+
+
+def test_numpy_float32_allowance_at_boundary_does_not_create_false_contact():
+    comp = beam()
+    supports = {"base": "clamp", "end": "pin_slot_y"}
+    force = 0.1 / 1.44
+    full = joint_response(comp, supports=supports, force_n=force)
+    result = rail_travel(
+        comp,
+        supports=supports,
+        force_n=force,
+        limits_mm={"end": (np.float32(0.1), np.float32(0.1))},
+    )
+
+    assert full["supports"]["end"]["y_mm"] == pytest.approx(0.1)
     assert result["contacts"] == []
     assert result["response"] == full
 

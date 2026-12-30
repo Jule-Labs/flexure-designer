@@ -222,6 +222,7 @@ def rail_travel(
             raise ValueError(f"Provide two finite nonnegative travel allowances for {key}.")
 
     response = joint_response(comp, supports=supports, force_n=force_n)
+    force_n = float(force_n)
     # Before contact all displacements are proportional to the applied load.
     # Rotating a frame can leave a residual along a stationary rail. Scale
     # the noise floor with translations only, so tiny loads remain meaningful.
@@ -234,15 +235,16 @@ def rail_travel(
         travel = response["supports"][key][f"{axis}_mm"]
         if abs(travel) <= 1e-6 * scale:
             continue
-        allowance = positive if travel > 0 else negative
+        # A NumPy scalar can round travel to float32 during comparison.
+        allowance = float(positive if travel > 0 else negative)
         if abs(travel) >= allowance or isclose(abs(travel), allowance, rel_tol=1e-12):
-            fractions[key] = float(allowance) / abs(travel)
+            fractions[key] = allowance / abs(travel)
 
     first = min(fractions.values(), default=1.0)
     if first < 1:
         response = joint_response(comp, supports=supports, force_n=force_n * first)
     return {
-        "requested_force_n": float(force_n),
+        "requested_force_n": force_n,
         "contacts": [key for key, f in fractions.items() if isclose(f, first, rel_tol=1e-12)],
         "response": response,
     }
