@@ -218,6 +218,15 @@ class ParabolicNotchProfile:
         x = (station - self.half_length_mm) / self.half_length_mm
         return self.min_thickness + 2.0 * self.cut_depth_mm * x**2
 
+    def outline_half_widths(self, n: int = 64) -> list[tuple[float, float]]:
+        """Sample both ends and the waist, even for an odd segment count."""
+        if n < 1:
+            raise ValueError("Use at least one outline segment")
+        stations = [self.length_mm * (i / n) for i in range(n + 1)]
+        if n % 2:
+            stations.insert(n // 2 + 1, self.half_length_mm)
+        return [(s, self.thickness_at(s) / 2) for s in stations]
+
 
 @dataclass(frozen=True)
 class ProfileChain:

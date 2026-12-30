@@ -23,7 +23,9 @@ Parameters:
   fillet_radius_mm          default 0.3  [0.0, 2.0]  (geometry hint, not yet used in FE)
 
 Internal (Python API only, not a catalog ParameterSpec yet; issue #23):
-  profile    "rectangular" (default, unchanged) | "circular" | "elliptical"
+  profile    "rectangular" (default, unchanged) | "circular" | "elliptical" | "parabolic"
+             "parabolic": opposed quadratic cuts with required per-side parabolic_depth_mm.
+             This experimental beam model has no validated range.
              "elliptical": axial semiaxis notch_length_mm / 2 and required transverse
              semiaxis ellipse_depth_mm. No validated interval for this rigid-lug model.
              "circular": right-circular notch of radius r = notch_length_mm / 2 with minimum
@@ -63,6 +65,7 @@ from flexure_designer_gen3.builder.modules._stress import strength_verdict
 from flexure_designer_gen3.builder.variable_section import (
     CircularNotchProfile,
     EllipticalNotchProfile,
+    ParabolicNotchProfile,
     stepped_chain,
     stepped_segments,
 )
@@ -75,7 +78,7 @@ _RIGID_STIFFNESS_RATIO = 1000.0
 
 
 #: Notch profiles the analysis model accepts (``params["profile"]``).
-PROFILES = ("rectangular", "circular", "elliptical")
+PROFILES = ("rectangular", "circular", "elliptical", "parabolic")
 #: Radius / minimum-thickness range in which the stepped circular-notch beam model agreed with plate
 #: FEA within 5 % (moment and transverse-force compliance; docs/experiments/2026-12-19-circular-notch.md).
 CIRCULAR_VALIDATED_R_OVER_T = (10.0, 20.0)
@@ -122,22 +125,39 @@ def _circular_profile(params: dict[str, Any]) -> CircularNotchProfile:
     )
 
 
-def _elliptical_profile(params: dict[str, Any]) -> EllipticalNotchProfile:
-    depth = params.get("ellipse_depth_mm")
+def _cut_depth(params: dict[str, Any], key: str) -> float:
+    depth = params.get(key)
     if (
         isinstance(depth, bool) or not isinstance(depth, (int, float))
         or not math.isfinite(depth) or depth <= 0
     ):
-        raise ValueError("Elliptical profile requires finite positive ellipse_depth_mm")
+        raise ValueError(f"Notch profile requires finite positive {key}")
+    return float(depth)
+
+
+def _elliptical_profile(params: dict[str, Any]) -> EllipticalNotchProfile:
     return EllipticalNotchProfile(
         axial_radius=0.5 * float(params.get("notch_length_mm", 3.0)),
-        radial_radius=float(depth),
+        radial_radius=_cut_depth(params, "ellipse_depth_mm"),
         min_thickness=float(params.get("notch_thickness_mm", 0.4)),
     )
 
 
-def _curved_profile(params: dict[str, Any]) -> CircularNotchProfile | EllipticalNotchProfile:
-    if _profile_name(params) == "elliptical":
+def _parabolic_profile(params: dict[str, Any]) -> ParabolicNotchProfile:
+    return ParabolicNotchProfile(
+        half_length_mm=0.5 * float(params.get("notch_length_mm", 3.0)),
+        cut_depth_mm=_cut_depth(params, "parabolic_depth_mm"),
+        min_thickness=float(params.get("notch_thickness_mm", 0.4)),
+    )
+
+
+def _curved_profile(
+    params: dict[str, Any],
+) -> CircularNotchProfile | EllipticalNotchProfile | ParabolicNotchProfile:
+    profile = _profile_name(params)
+    if profile == "parabolic":
+        return _parabolic_profile(params)
+    if profile == "elliptical":
         return _elliptical_profile(params)
     return _circular_profile(params)
 
@@ -581,6 +601,17 @@ def _audit(
                 f"Circular notch, stepped beam model: within 5 % of plate FEA for {lo:g} <= r/t <= {hi:g}; "
                 "below that range the beam model is too stiff (about 19 % at r/t = 1). The stress proxy "
                 "uses the neck thickness without a stress-concentration factor."),
+        })
+    elif profile == "parabolic":
+        parabola = _parabolic_profile(params)
+        profile_fields.update({
+            "parabolic_depth_mm": parabola.cut_depth_mm,
+            "depth_to_thickness": parabola.cut_depth_mm / parabola.min_thickness,
+            "profile_in_validated_range": None,
+            "profile_note": (
+                "Experimental parabolic notch. No validated range exists for this beam "
+                "model. The stress proxy omits stress concentration."
+            ),
         })
     elif profile == "elliptical":
         ellipse = _elliptical_profile(params)
