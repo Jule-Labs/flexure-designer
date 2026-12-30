@@ -2388,6 +2388,8 @@
   <link rel="stylesheet" href="/static/workspaces.css">
   <script src="/static/workspaces.js"></script>
   <link rel="stylesheet" href="/static/freeform-tune.css">
+  <link rel="stylesheet" href="/static/paired-response.css">
+  <script defer src="/static/paired-response.js"></script>
   <link rel="stylesheet" href="/static/force-design.css">
   <link rel="stylesheet" href="/static/force-cycles.css">
   <link rel="stylesheet" href="/static/force-detent.css">
@@ -2827,6 +2829,7 @@
         <span class="rp-toggle-arrow">&#9662;</span>
       </button>
       <div class="rp-section-body" id="design-tree-body">
+        <button type="button" id="paired-open" aria-haspopup="dialog" hidden>Paired actuator…</button>
         <div id="module-tree">
           <p class="palette-hint" id="tree-empty-hint">Drop a primitive from the Primitives menu to start — or load an example or generated design below.</p>
         </div>
@@ -11094,6 +11097,8 @@ const TREE_KIND_CONFIG = {
  * Called from renderRightPane() and whenever modules change.
  */
 function _renderModuleTree() {
+  document.getElementById("paired-open").hidden =
+    state.composition.anchors.filter(a => a.role === "input").length !== 2;
   const treeEl = document.getElementById("module-tree");
   if (!treeEl) return;
   treeEl.innerHTML = "";
