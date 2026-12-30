@@ -6,6 +6,7 @@ import io
 import math
 import sys
 from dataclasses import dataclass
+from numbers import Real
 from operator import index
 
 from flexure_designer_gen3.builder.fragments import namespace
@@ -40,7 +41,12 @@ class ArcBlade:
 
     def segments_for_error(self, max_error_mm: float) -> int:
         """Smallest chain count meeting the nominal centreline chord error in mm."""
-        if isinstance(max_error_mm, bool) or not math.isfinite(max_error_mm) or max_error_mm <= 0:
+        if (
+            isinstance(max_error_mm, bool)
+            or not isinstance(max_error_mm, Real)
+            or not math.isfinite(max_error_mm)
+            or max_error_mm <= 0
+        ):
             raise ValueError("max_error_mm must be finite and positive")
         sweep = math.radians(abs(self.sweep_deg))
 
