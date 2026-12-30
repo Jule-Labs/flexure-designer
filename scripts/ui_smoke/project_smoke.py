@@ -83,7 +83,7 @@ def main():
         find("#project-close").click()
         find(".workspace-nav [href='/studio']").click()
         points = workspace_view(page, 2)
-        points.locator("[name=ratio]").fill("17")
+        points.locator("#constraints [name=ratio]").fill("17")
         points.locator(".workspace-nav [href='/builder']").click()
         find("#project-open").click()
         saved = save(page, editor, path)
@@ -93,7 +93,7 @@ def main():
         browser.close()
         print("Restarting Chrome")
         browser, page = launch("/studio")
-        page.locator("[name=ratio]").fill("13")
+        page.locator("#constraints [name=ratio]").fill("13")
         page.locator("#project-open").click()
         page.locator("#project-file").set_input_files(path)
         editor = workspace_view(page, 2)
@@ -127,10 +127,10 @@ def main():
         stage_view.locator("#stock-close").click()
         stage_view.locator(".workspace-nav [href='/studio']").click()
         points = workspace_view(page, 3)
-        expect(points.locator("[name=ratio]")).to_have_value("17")
+        expect(points.locator("#constraints [name=ratio]")).to_have_value("17")
         points.locator("#project-open").click()
         points.locator("#project-switch").select_option(value="0")
-        expect(page.locator("[name=ratio]")).to_have_value("13")
+        expect(page.locator("#constraints [name=ratio]")).to_have_value("13")
         assert not errors, errors
         print(
             "Restored geometry, actuator seats, settings, original and edits across three editors."

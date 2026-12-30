@@ -92,8 +92,7 @@ class BucklingResult:
     load_factor
         Smallest positive real eigenvalue λ.  The structure buckles when
         the applied load reaches ``λ × reference_load``.  ``None`` when no
-        positive eigenvalue is found (tension-dominated or fully
-        tension-only model).
+        positive eigenvalue is found. Check status for the reason.
     mode_shape
         Eigenvector (full DOF vector, zero on fixed DOFs) corresponding to
         ``load_factor``.  ``None`` when ``load_factor`` is ``None``.
@@ -108,6 +107,7 @@ class BucklingResult:
     mode_shape: np.ndarray | None
     n_modes_checked: int
     notes: str
+    status: str = "not_evaluated"
 
 
 # ---------------------------------------------------------------------------
@@ -123,11 +123,7 @@ class BucklingResult:
 #   arithmetic in scipy.linalg.eig; 1e-6 safely rejects them while
 #   accepting all physical roots.
 #
-# _MIN_POSITIVE:
-#   Eigenvalues below this positive floor are treated as numerical zeros /
-#   rigid-body modes rather than genuine buckling roots.  The choice of 1e-6
-#   is safe for mm-N-MPa units (physical load factors are > 1 for any
-#   well-constrained flexure).
+# No lower cutoff. Scaling the reference load can make a genuine root arbitrarily small.
 #
 # _MAX_POSITIVE:
 #   Cap on "reasonable" load factors (1e12).  Values above this indicate
@@ -135,7 +131,7 @@ class BucklingResult:
 #   conditioning noise.  Returned in n_modes_checked but excluded from the
 #   positive-root pool.
 _IMAG_TOL_REL: float = 1e-6
-_MIN_POSITIVE: float = 1e-6
+_MIN_POSITIVE: float = 0.0
 _MAX_POSITIVE: float = 1e12
 
 
@@ -374,6 +370,9 @@ def compute_buckling_load_factor(
     # ------------------------------------------------------------------
     # Step 1: linear reference solve
     # ------------------------------------------------------------------
+    if not loads or not any(any(vector) for vector in loads.values()):
+        return BucklingResult(None, None, 0, "No nonzero reference load.", "no_load")
+    fixed_dofs = tuple(fixed_dofs)
     lin = solve_linear_frame(
         model,
         loads=loads,
@@ -447,6 +446,7 @@ def compute_buckling_load_factor(
             load_factor=None,
             mode_shape=None,
             n_modes_checked=0,
+            status="solver_failed",
             notes=f"scipy.linalg.eig failed: {exc}",
         )
 
@@ -468,7 +468,7 @@ def compute_buckling_load_factor(
         if abs(lam_c.imag) / max(1.0, abs_lam) >= _IMAG_TOL_REL:
             continue
         lam_real = float(lam_c.real)
-        if lam_real < _MIN_POSITIVE:
+        if lam_real <= _MIN_POSITIVE:
             continue
         if lam_real > _MAX_POSITIVE:
             continue
@@ -476,7 +476,7 @@ def compute_buckling_load_factor(
 
     if not positive_real_pairs:
         # Determine why: all real eigenvalues negative → tension-dominated.
-        all_real_neg = all(
+        all_real_neg = n_modes_checked > 0 and all(
             (
                 abs(lam_c.imag) / max(1.0, abs(lam_c)) < _IMAG_TOL_REL
                 and float(lam_c.real) < 0.0
@@ -503,6 +503,7 @@ def compute_buckling_load_factor(
             mode_shape=None,
             n_modes_checked=n_modes_checked,
             notes=reason,
+            status="tension_dominated" if all_real_neg else "not_evaluated",
         )
 
     # Smallest positive real eigenvalue.
@@ -527,6 +528,7 @@ def compute_buckling_load_factor(
     )
     return BucklingResult(
         load_factor=lam_min,
+        status="critical_load",
         mode_shape=phi_full,
         n_modes_checked=n_modes_checked,
         notes=notes,

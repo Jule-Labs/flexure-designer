@@ -1,9 +1,6 @@
 """Tests for POST /api/builder/plate_ratio (builder shows plate-FEA ratio beside the beam ratio).
 
-The handler is ``async`` because gmsh needs the interpreter main thread, which the FastAPI
-TestClient (threadpool/portal thread) is not. So the real-solve tests call the handler
-coroutine directly with ``asyncio.run`` on the main thread, and the TestClient is used only
-for the routing / 400 contract.
+The API delegates to a worker process. Test doubles call the worker function directly.
 """
 import asyncio
 
@@ -46,7 +43,7 @@ def test_plate_fea_rejection_is_a_visible_failure_not_a_number(monkeypatch):
     monkeypatch.setattr(rf, "verify_realized", lambda comp, process, **k: rf.RealizedVerdict(
         process=process, ok=False, reason=rf.REASON_GEOMETRY_UNREALIZABLE,
         realized_ratio_in_over_out_signed=123.0))   # a leaked number must NOT be shown
-    d = asyncio.run(server.builder_plate_ratio({"composition": _reducer_dict(), "process": "fdm"}))
+    d = server._solve_plate_ratio({"composition": _reducer_dict(), "process": "fdm"})
     assert d["ok"] is False
     assert d["plate_ratio"] is None and d["difference_pct"] is None
     assert d["reason"] == rf.REASON_GEOMETRY_UNREALIZABLE
@@ -59,6 +56,6 @@ def test_solver_exception_fails_closed(monkeypatch):
     def boom(comp, process, **k):
         raise RuntimeError("boom")
     monkeypatch.setattr(rf, "verify_realized", boom)
-    d = asyncio.run(server.builder_plate_ratio(_reducer_dict()))
+    d = server._solve_plate_ratio(_reducer_dict())
     assert d["ok"] is False and d["plate_ratio"] is None
     assert "boom" in d["reason"]

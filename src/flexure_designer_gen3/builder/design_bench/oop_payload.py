@@ -12,7 +12,7 @@ Model (what is and is not in it; the scorecard says the same):
     kappa = 5/6. ``oop_frame`` is Euler-Bernoulli only, which overstates the stiffness of short deep flexures
     (a 5 mm hinge in a 10 mm deep plate is 10 to 20 percent shear-governed). (2) Torsion constant of a
     rectangle with the thin-section correction J = t^3 h (1/3 - 0.21 (t/h)(1 - t^4/(12 h^4))); ``oop_frame``
-    uses t^3 h / 3, which overstates J by up to 6 percent at t/h = 0.1 and more for thick blades.
+    uses the rectangular Saint-Venant series. This benchmark retains its original approximation.
     Rigid stubs (the lowering's stand-in for rigid bodies and clamped blade roots) are made rigid out of plane
     at ANY depth: ``oop_frame`` gives them I_op = I_z, which is a 1000 x blade stiffness in plane but becomes
     soft against a deep blade (t = 0.35, h = 20 gives a blade I_op 3000 x its I_z).

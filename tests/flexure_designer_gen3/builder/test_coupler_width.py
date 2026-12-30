@@ -115,3 +115,14 @@ def test_selected_coupler_must_match_the_lock():
     assert Selection(spec=spec, thickness=0.5, depth=3.0, arm=3.82).coupler_width == 0.6
     with pytest.raises(ValidationError):
         Brief(**FOLDED_15, coupler_mm=0.1)
+
+
+def test_printed_reducer_uses_fdm_coupler_floor_unless_locked():
+    spec = Brief(**dict(FOLDED_15, material_id="petg", process="fdm", max_stress=23))
+    assert coupler_choices(spec) == (0.8, 1.0)
+    size = Selection(spec=spec, thickness=0.8, depth=3, arm=8)
+    assert _coupler_t(size) == 0.8
+    locked = size.model_copy(update={"spec": spec.model_copy(update={"coupler_mm": 0.5})})
+    assert _coupler_t(locked) == 0.5
+    candidate = restore(locked)["candidates"][0]
+    assert not _check(candidate, "coupler")["ok"]

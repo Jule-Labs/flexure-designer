@@ -1,0 +1,10 @@
+{
+  "displacement_unit": "mm",
+  "force_unit": "N",
+  "direction": 1,
+  "interval_mm": [0, 0.1],
+  "points": [
+    {"input_mm": 0, "force_n": 0, "tolerance_n": 0.02},
+    {"input_mm": 0.1, "force_n": 7.65, "tolerance_n": 0.02}
+  ]
+}

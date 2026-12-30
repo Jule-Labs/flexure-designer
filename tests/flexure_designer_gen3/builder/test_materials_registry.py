@@ -56,7 +56,7 @@ def test_stress_and_fatigue_ceiling_follow_non_default_material():
     # Untouched spring-steel composition must be unchanged.
     steel_reducer = get_example("precision_reducer")
     assert _stress_ceiling_mpa(steel_reducer) == 1500.0
-    assert _fatigue_ceiling_mpa(steel_reducer) == 750.0
+    assert _fatigue_ceiling_mpa(steel_reducer) == 600.0
 
 
 # ---------------------------------------------------------------------------
@@ -118,17 +118,22 @@ def test_oop_frame_nu_actually_changes_the_solved_torsion_response():
     assert r_pla["oop_stiffness_n_per_mm"] != oop_k_030
 
 
-def test_spring_steel_oop_stiffness_unchanged_by_the_nu_fix():
-    # Pin the CURRENT (post-fix) value, which must be numerically identical
-    # to the pre-fix behavior: spring_steel's registered nu is 0.30, the
-    # same constant oop_frame.py hardcoded before F8, so nothing about
-    # spring-steel's out-of-plane numbers may move.
-    from flexure_designer_gen3.builder.oop_frame import verify_out_of_plane
+def test_spring_steel_oop_stiffness_with_rectangular_torsion(monkeypatch):
+    from flexure_designer_gen3.builder import oop_frame
 
-    r = verify_out_of_plane(get_example("precision_reducer"), payload_kg=0.1)
+    comp = get_example("precision_reducer")
+    r = oop_frame.verify_out_of_plane(comp, payload_kg=0.1)
     assert r["ok"] is True
     assert r["nu_used"] == 0.30
-    assert math.isclose(r["oop_stiffness_n_per_mm"], 146.595081, rel_tol=1e-6)
+    assert math.isclose(r["oop_stiffness_n_per_mm"], 145.752297, rel_tol=1e-6)
+
+    # Isolate the #30 change by restoring only the former thin-strip approximation.
+    monkeypatch.setattr(
+        oop_frame, "rectangular_torsion_constant", lambda t, h: max(t, h) * min(t, h)**3 / 3
+    )
+    old = oop_frame.verify_out_of_plane(comp, payload_kg=0.1)
+    assert old["nu_used"] == r["nu_used"]
+    assert math.isclose(old["oop_stiffness_n_per_mm"], 146.595081, rel_tol=1e-6)
 
 
 def test_dynamics_fatigue_report_names_material_and_anchors():
@@ -143,5 +148,5 @@ def test_dynamics_fatigue_report_names_material_and_anchors():
 
     d_steel = dynamics_fatigue_report(get_example("precision_reducer"))
     assert d_steel["material"]["name"] == "spring_steel"
-    assert d_steel["material"]["endurance_mpa"] == 750.0
-    assert d_steel["fatigue"]["endurance_mpa"] == 750.0
+    assert d_steel["material"]["endurance_mpa"] == 600.0
+    assert d_steel["fatigue"]["endurance_mpa"] == 600.0

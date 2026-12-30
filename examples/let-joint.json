@@ -1,0 +1,10 @@
+{
+  "torsion_length_mm": 25.858,
+  "torsion_width_mm": 1,
+  "bending_length_mm": 4,
+  "bending_width_mm": 1,
+  "thickness_mm": 1,
+  "young_mpa": 1400,
+  "shear_mpa": 493,
+  "moment_n_mm": 0.01
+}

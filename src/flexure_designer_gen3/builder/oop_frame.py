@@ -4,7 +4,7 @@ Lifts the merged 2D NonlinearModel (all geometry in the global XY plane) to a
 6-DOF/node linear 3D frame. Per-node DOF order: (ux, uy, uz, rx, ry, rz).
 Sections are rectangles t×h recovered from (A, I_z): per-blade
 t = sqrt(12*I1/A1), h = A1/t, then I_op = n*t*h**3/12 and
-J = n*(1/3)*max(t,h)*min(t,h)**3 (same formulas as out_of_plane.py).
+J = n times the rectangular Saint-Venant torsion constant from out_of_plane.py.
 Rigid stubs (family == "rigid_stub"): the rectangular recovery is invalid for
 their synthetically scaled (A, I); convention I_op = I_z and J = I_z (rigid in
 every direction). G = E / (2*(1+0.3)).
@@ -25,7 +25,9 @@ from flexure_designer_gen3.builder.lowering import lower_composition_to_model
 from flexure_designer_gen3.builder.materials import (
     dominant_material, material_props, modal_density, uses_user_material,
 )
-from flexure_designer_gen3.builder.out_of_plane import composition_out_of_plane_report
+from flexure_designer_gen3.builder.out_of_plane import (
+    composition_out_of_plane_report, rectangular_torsion_constant,
+)
 from flexure_designer_gen3.builder.plywood import plywood_materials
 from flexure_designer_gen3.nonlinear import CorotationalBeamElement, NonlinearModel
 from flexure_designer_gen3.nonlinear_compiler import get_pivot_grounded_dofs
@@ -97,7 +99,7 @@ def _lift_sections(elements: Sequence[CorotationalBeamElement], nu: float = _NU)
             t = math.sqrt(12.0 * I1 / A1)
             h = A1 / t
             Iop = n * t * h**3 / 12.0
-            J = n * (1.0/3.0) * max(t, h) * min(t, h)**3
+            J = n * rectangular_torsion_constant(t, h)
         out.append({"E": E, "A": A, "Iz": Iz, "Iop": Iop, "GJ": G * J})
     return out
 

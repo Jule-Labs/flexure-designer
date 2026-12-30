@@ -1,0 +1,12 @@
+{
+  "legs": 4,
+  "length_mm": 30,
+  "hub_radius_mm": 10,
+  "width_mm": 1,
+  "depth_mm": 3,
+  "E_mpa": 70000,
+  "nu": 0.33,
+  "force_n": 1,
+  "x_mm": 3,
+  "y_mm": -2
+}

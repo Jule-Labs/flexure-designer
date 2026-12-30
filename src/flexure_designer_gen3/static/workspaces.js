@@ -303,6 +303,12 @@ window.flexureWorkspace = (() => {
     start: () => addCopy(newProject("Untitled project"), current().route, "Original design"),
     current: () => current(),
     capture: () => snapshot(current()),
+    // Saved data for every design of one editor in this project, opened or not.
+    designs: route => members(current().group).filter(view => view.route === route).map(view => {
+      const parent = views.get(view.parentId);
+      const item = {id: view.id, label: labelOf(view), parent: parent ? labelOf(parent) : null};
+      try { return {...item, data: snapshot(view)}; } catch (error) { return {...item, problem: error.message}; }
+    }),
     renameView: (id, name) => {
       const view = views.get(id);
       view.label = name.trim() || routes[view.route];

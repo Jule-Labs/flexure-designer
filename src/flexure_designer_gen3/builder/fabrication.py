@@ -1010,9 +1010,19 @@ def minimum_web_between_loops(plate):
 
     This does not measure local constrictions between edges of a single loop.
     """
+    pair = closest_cut_loops(plate)
+    return pair[0] if pair is not None else None
+
+
+def closest_cut_loops(plate):
+    """Return (distance, ring, other ring) for one closest pair, or None."""
     rings = [plate.exterior, *plate.interiors]
-    return min((ring.distance(other) for i, ring in enumerate(rings)
-                for other in rings[:i]), default=None)
+    return min(
+        ((ring.distance(other), ring, other) for i, ring in enumerate(rings)
+         for other in rings[:i]),
+        key=lambda pair: pair[0],
+        default=None,
+    )
 
 
 def refine_slot_plate(

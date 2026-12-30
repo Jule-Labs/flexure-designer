@@ -197,7 +197,8 @@ def test_fatigue_data_is_shown_but_gives_no_life_or_margin():
     assert life["infinite"] is False and life["cycles"] is None
     assert life["endurance_mpa"] is None and "unavailable" in life["note"]
     report = dynamics_fatigue_report(comp, spec={"min_fatigue_cycles": 1e5})
-    assert "fatigue" not in report["checks"]
+    assert report["checks"]["fatigue"]["pass"] is None
+    assert report["checks"]["fatigue"]["reason"]
     audit = audit_to_dict(audit_composition(comp))
     assert audit["fatigue_ceiling_mpa"] is None and audit["fatigue_margin_ok"] is None
     assert any("For reference only: 20 MPa, measured (1e5 cycles, R = -1)" in w
@@ -222,7 +223,8 @@ def test_one_user_material_blade_blocks_the_life_and_is_named(fatigue):
     assert (blocked["material"], blocked["instance_ids"]) == (sheet.id, ["left_blade"])
     assert blocked["user_supplied"] is True
     report = dynamics_fatigue_report(comp, spec={"min_fatigue_cycles": 1e5})
-    assert "fatigue" not in report["checks"]
+    assert report["checks"]["fatigue"]["pass"] is None
+    assert report["checks"]["fatigue"]["reason"]
     audit = audit_to_dict(audit_composition(comp))
     assert audit["fatigue_ceiling_mpa"] is None and audit["fatigue_margin_ok"] is None
     assert [b["instance_ids"] for b in audit["fatigue_unavailable"]] == [["left_blade"]]
@@ -360,8 +362,20 @@ def test_modal_route_passes_the_user_values(monkeypatch):
         seen.update(kw)
         raise RuntimeError("stop before meshing")
 
+    from flexure_designer_gen3.server import _solve_modal
+
     monkeypatch.setattr(modal_realized, "verify_modal", fake)
-    client.post("/api/builder/modal", json=composition_to_dict(user_guide()))
+    _solve_modal(composition_to_dict(user_guide()))
     assert seen["density_kg_m3"] == 700.0 and seen["material"].E_mpa == 10000.0
-    client.post("/api/builder/modal", json=composition_to_dict(guide("spring_steel")))
+    _solve_modal(composition_to_dict(guide("spring_steel")))
     assert seen["density_kg_m3"] == 7850.0 and seen["material"] is None
+
+
+def test_isolated_blade_requires_known_strength():
+    from flexure_designer_gen3.builder.modules.fixed_guided_blade import _audit
+
+    name = user_material(definition(strain_limit_percent=None)).id
+    result = _audit({"material": name}, target_output_stroke_mm=0.01)
+    assert result["converged"] and not result["ok"]
+    assert result["stress_ceiling_mpa"] is None
+    assert "strength unavailable" in result["failure_reason"]

@@ -74,7 +74,15 @@ def _arms(layout: Layout, target_ratio: float) -> tuple[float | None, ...]:
     return tuple(dict.fromkeys(round(min(upper, max(lower, arm)), 3) for arm in arms))
 
 
-def _coarse_sizes(layout: Layout, target_ratio: float) -> Iterator[_Section]:
+def _coarse_sizes(layout: Layout, target_ratio: float, process: str) -> Iterator[_Section]:
+    # The original seed grid stops at 0.6 mm, below the FDM minimum.
+    if process == "fdm":
+        floor = _PROCESS_FLOOR_MM[process]
+        arms = (None,) if layout.kind == "guide" else _arms(layout, target_ratio)
+        for arm in arms:
+            for depth in (3, 6):
+                yield arm, floor, depth, None
+        return
     if layout.kind == "guide":
         for thickness, depth in ((0.35, 4), (0.35, 6), (0.4, 6), (0.5, 8), (0.6, 12)):
             yield None, thickness, depth, None
@@ -277,7 +285,7 @@ def optimize_many(requests: list[MotionRequest]) -> dict:
             errors.append(str(exc))
             return
         trial = _SupportTrial(request, spec, layout)
-        screen(trial, _coarse_sizes(layout, request.ratio))
+        screen(trial, _coarse_sizes(layout, request.ratio, request.process))
         if trial.sizes:
             trials.append(trial)
 

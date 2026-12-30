@@ -184,9 +184,12 @@ def test_native_tuning_respects_transferred_keepouts():
         tune(base)
 
 
-def test_fixed_stock_survives_interface_search():
+@pytest.mark.parametrize(
+    "material,process,stress,floor", [("Al6061T6", "laser", 138, 0.6), ("pla", "fdm", 25, 0.8)]
+)
+def test_fixed_stock_survives_interface_search(material, process, stress, floor):
     spec = PointBrief(
-        **_brief(material_id="Al6061T6", process="laser", stock_depth_mm=3, max_stress=138)
+        **_brief(material_id=material, process=process, stock_depth_mm=3, max_stress=stress)
     )
     results = search(spec)["candidates"]
     assert results
@@ -194,6 +197,6 @@ def test_fixed_stock_survives_interface_search():
         comp = _solution(candidate, "y", 1)
         for module in comp.modules:
             if module.module_id == "fixed_guided_blade":
-                assert module.parameters["material"] == "Al6061T6"
+                assert module.parameters["material"] == material
                 assert module.parameters["out_of_plane_thickness_mm"] == 3
-                assert module.parameters["thickness_mm"] >= 0.6
+                assert module.parameters["thickness_mm"] >= floor

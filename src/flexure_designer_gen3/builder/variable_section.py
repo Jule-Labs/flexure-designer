@@ -9,8 +9,9 @@ The pieces, from the bottom up:
 
 * A **profile** is anything with ``length_mm`` and ``thickness_at(s_mm)`` (``s`` measured along the
   axis from the start, ``0 <= s <= length_mm``). ``UniformProfile``, ``CircularNotchProfile`` and
-  ``ProfileChain`` (profiles laid end to end) are provided; a linear taper (#51) only needs another
-  two-method class.
+  ``ProfileChain`` (profiles laid end to end) are provided alongside the linear taper (#51).
+* ``LinearTaperProfile`` is a straight, linearly tapered blade, defined by its length and endpoint
+  thicknesses. Its outline is available as four corners centered on the local x axis.
 * ``stepped_segments(profile, n_segments)`` places the segment boundaries. Segments are packed where the
   thickness changes fast relative to itself and where the section is thin: the boundaries equidistribute
   the density ``0.4 |d ln t/ds| / V + 0.4 (1/t) / T + 0.2 / L`` (``V`` = total variation of ``ln t``,
@@ -81,6 +82,38 @@ class UniformProfile:
 
 
 @dataclass(frozen=True)
+class LinearTaperProfile:
+    """Straight blade with thickness changing linearly between its two ends."""
+
+    length_mm: float
+    thickness_start_mm: float
+    thickness_end_mm: float
+
+    def __post_init__(self) -> None:
+        values = (self.length_mm, self.thickness_start_mm, self.thickness_end_mm)
+        if not all(math.isfinite(value) and value > 0 for value in values):
+            raise ValueError("Taper length and endpoint thicknesses must be finite and positive")
+
+    @property
+    def min_thickness_mm(self) -> float:
+        """Exact minimum at an endpoint, which midpoint sampling would miss."""
+        return min(self.thickness_start_mm, self.thickness_end_mm)
+
+    def thickness_at(self, s_mm: float) -> float:
+        if self.thickness_start_mm == self.thickness_end_mm:
+            return self.thickness_start_mm
+        fraction = s_mm / self.length_mm
+        return (1 - fraction) * self.thickness_start_mm + fraction * self.thickness_end_mm
+
+    @property
+    def outline_mm(self) -> tuple[tuple[float, float], ...]:
+        """Counterclockwise corners in the local frame with the start at x = 0."""
+        start = self.thickness_start_mm / 2
+        end = self.thickness_end_mm / 2
+        return ((0.0, -start), (self.length_mm, -end), (self.length_mm, end), (0.0, start))
+
+
+@dataclass(frozen=True)
 class CircularNotchProfile:
     """Right-circular notch: two semicircular cuts of radius ``radius`` leave a neck of minimum thickness
     ``min_thickness`` at mid-length. Length ``2 r``; thickness ``t + 2 (r - sqrt(r^2 - (s - r)^2))``, i.e.
@@ -114,6 +147,45 @@ class CircularNotchProfile:
         for k in range(n + 1):
             phi = math.pi * k / n  # 0..pi around the lower half of the cut circle
             s = r - r * math.cos(phi)
+            pts.append((s, 0.5 * self.thickness_at(s)))
+        return pts
+
+
+@dataclass(frozen=True)
+class EllipticalNotchProfile:
+    """Opposed half-ellipses with axial and transverse (radial) semiaxes in mm."""
+
+    axial_radius: float
+    radial_radius: float
+    min_thickness: float
+
+    def __post_init__(self) -> None:
+        dimensions = self.axial_radius, self.radial_radius, self.min_thickness
+        if not all(math.isfinite(v) and v > 0 for v in dimensions):
+            raise ValueError("EllipticalNotchProfile needs finite positive dimensions")
+
+    @property
+    def length_mm(self) -> float:
+        return 2.0 * float(self.axial_radius)
+
+    @property
+    def blank_thickness_mm(self) -> float:
+        return float(self.min_thickness) + 2.0 * float(self.radial_radius)
+
+    def thickness_at(self, s_mm: float) -> float:
+        a = float(self.axial_radius)
+        b = float(self.radial_radius)
+        x = min(max(float(s_mm), 0.0), 2.0 * a) - a
+        return float(self.min_thickness) + 2.0 * b * (1.0 - math.sqrt(max(1.0 - (x / a) ** 2, 0.0)))
+
+    def outline_half_widths(self, n: int = 64) -> list[tuple[float, float]]:
+        if n < 1:
+            raise ValueError("Use at least one outline segment")
+        a = float(self.axial_radius)
+        pts = []
+        for k in range(n + 1):
+            phi = math.pi * k / n
+            s = a - a * math.cos(phi)
             pts.append((s, 0.5 * self.thickness_at(s)))
         return pts
 

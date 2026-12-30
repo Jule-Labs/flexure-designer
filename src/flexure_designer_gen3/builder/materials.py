@@ -43,12 +43,12 @@ Public API:
         MATERIALS. Kept for backward compatibility with callers that only
         need density.
 
-    density_for_composition(comp, default=7850.0) -> float
+    density_for_composition(comp, default=None) -> float
         Returns the density for a composition, based on the most-common material
         parameter among its modules (defaulting to "spring_steel" if absent).
         A mixed-material composition is a screen-level simplification: it is
         priced entirely at the dominant material's density, not per-module.
-        Unrecognized material names fail soft to `default` rather than raise.
+        Unrecognized material names raise unless a fallback density is supplied.
 
     with_material(comp, material) -> Composition
         Returns a modified DEEP COPY of comp with every compliant module's
@@ -152,6 +152,7 @@ class Material:
     thickness_mm: tuple[float, float] | None = None
     provenance: Mapping[str, PropertySource] = field(default_factory=dict)
     fatigue_reference: FatigueReference | None = None
+    alpha_per_k: float | None = None
 
     def __post_init__(self):
         unknown = set(self.provenance) - set(PROPERTY_NAMES)
@@ -193,6 +194,7 @@ class Material:
     def to_dict(self) -> dict:
         """JSON-ready entry with its per-property sources."""
         return {
+            "alpha_per_k": self.alpha_per_k,
             "name": self.name, "grade": self.grade, "condition": self.condition,
             "thickness_mm": list(self.thickness_mm) if self.thickness_mm else None,
             "is_print": self.is_print, "note": self.source,
@@ -234,23 +236,69 @@ class SuppliedMaterial:
     source: str = "user-supplied"
 
 
-# The material registry. fatigue_50pct_mpa values for steels are conservative
-# textbook endurance limits (R=-1, polished surface); for non-ferrous metals
-# and polymers they are placeholders pending real S-N test data (aluminum and
-# most polymers have no true endurance limit). Print materials (PLA, PETG) use
-# nominal isotropic 100%-infill coupon values; FDM anisotropy is NOT modeled.
+_PRINT_FATIGUE = PropertySource(
+    "estimated", "Registry placeholder (about 30% of nominal yield), no cited S-N data.",
+    "Print orientation unspecified. For screening only, not a cycle-life rating.",
+)
+
+
+def _print_sources(grade: str, path: str, modulus: tuple[float, float],
+                   strength: tuple[float, float]) -> dict[str, PropertySource]:
+    """Keep the generic inputs separate from grade-specific comparison data."""
+    source = (
+        "Generic isotropic estimate with no recorded test orientation. "
+        f"For comparison only, Polymaker PolyLite {grade} (ISO 527, GB/T 1040) "
+        "https://wiki.polymaker.com/polymaker-products/more-about-our-products/"
+        f"documents/technical-data-sheets/{path}"
+    )
+    return {
+        "E_mpa": PropertySource(
+            "estimated", source,
+            f"Young’s modulus was {modulus[0]} MPa in X-Y and {modulus[1]} MPa in Z.",
+        ),
+        "yield_mpa": PropertySource(
+            "estimated", source,
+            f"Tensile strength was {strength[0]} MPa in X-Y and {strength[1]} MPa in Z. "
+            "These measurements do not establish yield strength.",
+        ),
+        "fatigue_50pct_mpa": _PRINT_FATIGUE,
+    }
+
+
+# Screening anchors. The cycle count and endurance plateau are model assumptions.
 MATERIALS: dict[str, Material] = {
-    "spring_steel": Material("spring_steel", 200000.0, 0.30, 1500.0, 750.0, 7850.0, False,
-                             "textbook R=-1 polished endurance limit"),
+    "spring_steel": Material("spring_steel", 200000.0, 0.30, 1500.0, 600.0, 7850.0, False,
+                             "Estimated reversed-bending strength", alpha_per_k=12e-6,
+                             provenance={"fatigue_50pct_mpa": PropertySource(
+                                 "estimated",
+                                 "Approximate 1095 chart reading in docs/materials.md [13,14]",
+                                 "1 mm strip, reversed bending. Cycle count unspecified. "
+                                 "No published value at 2.5–3.5 mm.")}),
     "Al6061T6": Material("Al6061T6", 69000.0, 0.33, 276.0, 96.0, 2700.0, False,
-                         "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit"),
+                         "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit",
+                         alpha_per_k=23.6e-6,
+        provenance={"fatigue_50pct_mpa": PropertySource(
+            "estimated", "PLACEHOLDER fatigue 0.35×yield; aluminium has no endurance limit",
+            "No true endurance limit. 97 MPa at 5 × 10⁸ cycles in docs/materials.md [9].")}),
     "Ti6Al4V": Material("Ti6Al4V", 113800.0, 0.34, 880.0, 510.0, 4430.0, False,
-                        "PLACEHOLDER fatigue 0.58×yield"),
-    "PEEK": Material("PEEK", 3600.0, 0.38, 97.0, 35.0, 1320.0, False, "PLACEHOLDER fatigue ~0.36×yield"),
+                        "PLACEHOLDER fatigue 0.58×yield",
+        provenance={"fatigue_50pct_mpa": PropertySource(
+            "estimated", "PLACEHOLDER fatigue 0.58×yield",
+            "No cited S-N data or surface condition.")}),
+    "PEEK": Material("PEEK", 3600.0, 0.38, 97.0, 35.0, 1320.0, False,
+                     "PLACEHOLDER fatigue ~0.36×yield",
+        provenance={"fatigue_50pct_mpa": PropertySource(
+            "estimated", "PLACEHOLDER fatigue ~0.36×yield",
+            "No cited S-N data or specimen condition.")}),
     "pla": Material("pla", 3500.0, 0.36, 50.0, 15.0, 1240.0, True,
-                    "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled"),
+                    "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled",
+                    provenance=_print_sources("PLA", "pla/polylite-tm-pla",
+                                              (3426.9, 3064.9), (52.3, 40.5))),
     "petg": Material("petg", 2100.0, 0.40, 47.0, 14.0, 1270.0, True,
-                     "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled"),
+                     "nominal isotropic 100%-infill coupon values; FDM anisotropy NOT modelled",
+                     alpha_per_k=65e-6,
+                     provenance=_print_sources("PETG", "petg-pet/polylite-tm-petg",
+                                               (2116.8, 1898.7), (50.8, 42.8))),
     # Issue #22. Every property records its status, source and conditions.
     "ss304_annealed": Material(
         "ss304_annealed", 200000.0, 0.28, 205.0, None, 7900.0, False,
@@ -357,6 +405,32 @@ def flexure_materials(comp: Composition) -> dict[str, list[str]]:
     return out
 
 
+def print_fatigue_placeholders(comp: Composition) -> list[str]:
+    """Printed flexure materials with screening values only, including mixed designs."""
+    return [
+        name for name in sorted(flexure_materials(comp))
+        if name in MATERIALS
+        and MATERIALS[name].property_source("fatigue_50pct_mpa") == _PRINT_FATIGUE
+    ]
+
+
+def print_warnings(comp: Composition) -> list[str]:
+    """Stroke limits alone do not tell us whether a flexure stays deflected."""
+
+    printed = [name for name in sorted(flexure_materials(comp))
+               if name in MATERIALS and MATERIALS[name].is_print]
+    if not printed:
+        return []
+    message = (
+        f"{', '.join(name.upper() for name in printed)}: The model ignores print orientation. "
+        "Under constant load, creep can increase deflection. At fixed deflection, "
+        "stress relaxation can reduce holding force."
+    )
+    if print_fatigue_placeholders(comp):
+        message += " The fatigue values are placeholders and cannot establish cycle life."
+    return [message]
+
+
 def fatigue_unavailable(comp: Composition) -> list[dict]:
     """The flexures whose material has no supported endurance value, one row per material.
 
@@ -454,10 +528,7 @@ def dominant_material(comp: Composition) -> str:
     Falls back to "spring_steel" if no module declares a "material"
     parameter. Does not consult MATERIAL_DENSITY_KG_M3 — the returned name
     may not be a registered material (callers that need a density should go
-    through density_for_composition, which fails soft to a default density
-    for unrecognized names — this fail-soft behavior is by design, since
-    density lookups sit in prediction/estimation paths where an approximate
-    answer beats a crash).
+    through density_for_composition, which rejects unknown names).
 
     Parameters:
         comp : Composition
@@ -485,7 +556,7 @@ def dominant_material(comp: Composition) -> str:
     return min(names, key=lambda name: (-materials.count(name), name))
 
 
-def density_for_composition(comp: Composition, default: float = 7850.0) -> float:
+def density_for_composition(comp: Composition, default: float | None = None) -> float:
     """Return the effective material density for a composition.
 
     Finds the dominant material among the composition's modules (a majority
@@ -495,26 +566,8 @@ def density_for_composition(comp: Composition, default: float = 7850.0) -> float
     the whole composition is priced at the single dominant material's
     density, not a per-module weighted average.
 
-    If the dominant material's name is not registered in
-    MATERIAL_DENSITY_KG_M3 (e.g. a freeform name written directly into a
-    module's parameters), this fails soft and returns `default` rather than
-    raising — deliberate, since this function is used in prediction paths
-    where an approximate density beats a crash.
-
-    Parameters:
-        comp : Composition
-            The composition to query.
-        default : float, optional
-            Fallback density (kg/m³) if the material is not found in the table.
-            Default is 7850.0 (spring_steel density).
-
-    Returns:
-        float
-            The effective density in kg/m³.
-
-    Raises:
-        ValueError
-            If the dominant material is user-supplied and has no density (issue #45).
+    Raises ValueError for unknown names unless an explicit fallback density
+    in kg/m³ was supplied. User materials always require a measured density.
     """
     material = dominant_material(comp)
     if is_user_id(material):
@@ -522,7 +575,11 @@ def density_for_composition(comp: Composition, default: float = 7850.0) -> float
         if density is None:
             raise ValueError(f"no density was given for user material {material!r}")
         return density
-    return MATERIAL_DENSITY_KG_M3.get(material, default)
+    if material in MATERIAL_DENSITY_KG_M3:
+        return MATERIAL_DENSITY_KG_M3[material]
+    if default is not None:
+        return default
+    raise ValueError(f"unknown material {material!r}: density unavailable")
 
 
 def with_material(comp: Composition, material: str) -> Composition:

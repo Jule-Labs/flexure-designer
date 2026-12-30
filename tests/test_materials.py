@@ -105,11 +105,11 @@ def test_load_spec_with_preset(tmp_path: Path) -> None:
     spec = load_spec(yaml_path)
     mat = spec.plate.material
     assert mat.name == "petg"
-    assert mat.young_modulus_gpa == pytest.approx(2.0)
+    assert mat.young_modulus_gpa == pytest.approx(2.1)
     assert mat.poisson_ratio == pytest.approx(0.40)
-    assert mat.yield_mpa == pytest.approx(50.0)
+    assert mat.yield_mpa == pytest.approx(47.0)
     assert mat.density_kg_m3 == pytest.approx(1270.0)
-    assert mat.fatigue_endurance_mpa == pytest.approx(15.0)
+    assert mat.fatigue_endurance_mpa == pytest.approx(14.0)
 
 
 def test_load_spec_preset_with_override(tmp_path: Path) -> None:
@@ -131,7 +131,7 @@ def test_load_spec_preset_with_override(tmp_path: Path) -> None:
     # non-overridden values come from preset
     assert mat.young_modulus_gpa == pytest.approx(69.0)
     assert mat.density_kg_m3 == pytest.approx(2700.0)
-    assert mat.fatigue_endurance_mpa == pytest.approx(83.0)
+    assert mat.fatigue_endurance_mpa == pytest.approx(96.0)
 
 
 def test_load_spec_preset_unknown_rejected(tmp_path: Path) -> None:

@@ -82,6 +82,33 @@ def _runs_base() -> Path:
     return runs
 
 
+def _plain_id(value: str) -> bool:
+    """One path segment: not empty, not ``.`` or ``..``, and no slash."""
+    return bool(value) and value not in {".", ".."} and "/" not in value and "\\" not in value
+
+
+def _path_inside(root: Path, name: str) -> Path | None:
+    """Join ``name`` onto ``root``. None if it is not a plain id or leaves ``root``.
+
+    Resolved so ``..`` and a symlink cannot leave ``root``.
+    """
+    if not _plain_id(name):
+        return None
+    try:
+        joined = root / name
+        inside = joined.resolve().is_relative_to(root.resolve())
+    except (OSError, RuntimeError, ValueError):  # RuntimeError: symlink loop on Python 3.12
+        return None
+    return joined if inside else None
+
+
+def _run_dir(run_id: str) -> Path:
+    run_dir = _path_inside(_runs_base(), run_id)
+    if run_dir is None or not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+    return run_dir
+
+
 async def _request_yaml_text(request: Request) -> str:
     content_type = request.headers.get("content-type", "")
     body_bytes = await request.body()
@@ -353,15 +380,16 @@ def _run_worker(
     mesh_size: float,
 ) -> None:
     """Entry point for the child process that executes the GA."""
-    import json as _json
     from pathlib import Path as _Path
+
+    from flexure_designer._json_strict import dump_strict, dumps_strict
 
     rd = _Path(run_dir)
     progress_file = rd / "progress.json"
 
     # Write initial status. ``total_gens`` is overwritten below once we've
     # loaded the spec and can mirror exploration_mode scaling.
-    _json.dump(
+    dump_strict(
         {"status": "running", "current_gen": 0, "total_gens": generations,
          "best_score_per_gen": [], "mean_score_per_gen": []},
         open(progress_file, "w"),
@@ -393,7 +421,7 @@ def _run_worker(
         def on_progress(gen_idx: int, info: dict[str, float]) -> None:
             best_per_gen.append(info["best"])
             mean_per_gen.append(info["mean"])
-            _json.dump(
+            dump_strict(
                 {
                     "status": "running",
                     "current_gen": gen_idx + 1,
@@ -495,7 +523,7 @@ def _run_worker(
                 "platform_centroid": platform_centroid,
                 "plate_outline": [list(p) for p in render_spec.plate.outline],
             }
-            (rd / "deformation.json").write_text(_json.dumps(deform_data))
+            (rd / "deformation.json").write_text(dumps_strict(deform_data))
         except Exception:
             # Don't fail the whole run if FEA re-eval misbehaves; the viewer
             # will simply 404 and the user can still download artifacts.
@@ -553,7 +581,7 @@ def _run_worker(
                 engineering_metrics = None
         # === end engineering metrics ===
 
-        _json.dump(
+        dump_strict(
             {
                 "status": "done",
                 "current_gen": eff_gens,
@@ -575,7 +603,7 @@ def _run_worker(
         )
 
     except Exception as exc:
-        _json.dump(
+        dump_strict(
             {"status": "error", "error": str(exc),
              "best_score_per_gen": [], "current_gen": 0, "total_gens": generations},
             open(progress_file, "w"),
@@ -650,11 +678,8 @@ async def validate_spec(request: Request) -> dict[str, Any]:
 
 @app.get("/api/runs/{run_id}")
 def get_run_status(run_id: str) -> dict[str, Any]:
-    run_dir = _runs_base() / run_id
+    run_dir = _run_dir(run_id)
     progress_file = run_dir / "progress.json"
-
-    if not run_dir.exists():
-        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
 
     if not progress_file.exists():
         # Process started but hasn't written yet
@@ -675,10 +700,7 @@ def get_run_status(run_id: str) -> dict[str, Any]:
 
 
 def _run_file(run_id: str, filename: str) -> Path:
-    run_dir = _runs_base() / run_id
-    if not run_dir.exists():
-        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
-    path = run_dir / filename
+    path = _run_dir(run_id) / filename
     if not path.exists():
         raise HTTPException(
             status_code=404,
@@ -706,7 +728,7 @@ def get_run_stl(run_id: str) -> FileResponse:
     return FileResponse(
         str(path),
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="flexure-{run_id}.stl"'},
+        headers={"Content-Disposition": 'attachment; filename="flexure.stl"'},
     )
 
 
@@ -716,7 +738,7 @@ def get_run_dxf(run_id: str) -> FileResponse:
     return FileResponse(
         str(path),
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="flexure-{run_id}.dxf"'},
+        headers={"Content-Disposition": 'attachment; filename="flexure.dxf"'},
     )
 
 

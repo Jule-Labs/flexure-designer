@@ -144,6 +144,20 @@
 .freeform-workspace #bottom-bar { min-width: 0; gap: 6px 20px; }
 .freeform-workspace .example-gallery { min-height: 0; overflow-y: auto; padding: 6px; }
 
+/* Let longer labels wrap instead of losing Validate or the theme switch. */
+.freeform-workspace .freeform-project-tools {
+  height: auto;
+  min-height: 44px;
+  flex-basis: auto;
+  flex-wrap: wrap;
+  padding-block: 5px;
+}
+@media (min-width: 1111px) and (max-width: 1535px) {
+  .freeform-workspace .freeform-project-tools { gap: 4px; padding-inline: 18px; }
+  .freeform-workspace .docname-input { flex: 1 1 110px; max-width: 220px; }
+  .freeform-workspace .tbr-btn { padding-inline: 7px; }
+}
+
 @media (max-width: 1110px) {
   .workspace-bar-inner, .freeform-workspace .topbar-row { padding-inline: 18px; }
   .freeform-workspace .topbar-row { flex-wrap: wrap; height: auto; min-height: 44px; flex-basis: auto; gap: 4px; padding-block: 5px; }
@@ -616,7 +630,7 @@ html:has(#start-guide[open]) { overflow: hidden; }
   .workspace-bar-inner > .project-open { padding-inline: 7px; }
 }
 
-.workspace-bar-inner > .library-open { margin-left: 0; order: 2; }
+.workspace-bar-inner > .library-open { margin-left: 0; order: 1; }
 #mechanism-library {
   width: min(840px, 94vw);
   max-height: 92dvh;
@@ -680,6 +694,6 @@ html:has(#start-guide[open]) { overflow: hidden; }
 #project-search input { width: 88px; }
 #project-options td, #project-options th { overflow-wrap: anywhere; }
 #project-options .project-row span { flex: 1 1 240px; }
-#project-search input[type=checkbox] { width: auto; vertical-align: middle; }
+#project-branch-blades input, #project-search input[type=checkbox] { width: auto; vertical-align: middle; }
 #project-options svg { width: 120px; height: 72px; background: var(--workspace-wash); border-radius: 6px; fill: var(--workspace-active); stroke: var(--workspace-active); stroke-width: 0.6; }
 #project-options .project-row { align-items: center; }

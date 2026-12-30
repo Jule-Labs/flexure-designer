@@ -146,8 +146,11 @@ def s3_reference_two_lever():
 S6_REFERENCE_NAME = "S6 reference: two chained levers into a compound-parallelogram platform (+100)"
 
 
-def _s6_two_lever_into_compound(drive_platform: bool, coupler2_len_mm: float):
-    """Two 40 / 4.2 levers (hinge 5 x 0.4) chained through a 16 mm coupler, then a second coupler into an
+def _s6_two_lever_into_compound(
+    drive_platform: bool, coupler2_len_mm: float, *, output_arm_mm: float = 4.2
+):
+    """Two levers with 40 mm input arms, 4.2 mm default output arms and 5 x 0.4 mm hinges.
+    A 16 mm coupler joins the levers. A second coupler connects the chain to an
     S1-style compound parallelogram (equal 14 mm blades, t 0.35, spans 30 / 22, 26 x 26 platform).
     drive_platform=True: the coupler meets the PLATFORM's south edge midpoint (its centre is clear of the
     outer blades, which end at the platform's west edge column, so a straight coupler from below crosses nothing).
@@ -157,7 +160,8 @@ def _s6_two_lever_into_compound(drive_platform: bool, coupler2_len_mm: float):
     from flexure_designer_gen3.builder.compact_reducer import _stage_lever  # noqa: PLC0415
     from flexure_designer_gen3.builder.compound import build_compound  # noqa: PLC0415
     from flexure_designer_gen3.builder.nest import nest  # noqa: PLC0415
-    chain = nest(_stage_lever(40.0, 4.2, 5.0, 0.4), _stage_lever(40.0, 4.2, 5.0, 0.4), mode="chained",
+    chain = nest(_stage_lever(40.0, output_arm_mm, 5.0, 0.4),
+                 _stage_lever(40.0, output_arm_mm, 5.0, 0.4), mode="chained",
                  input_from="outer", output_from="inner", coupler_len_mm=16.0, coupler_t_mm=0.4)
     # the second nest adds its own "coupler": rename the first so instance ids stay unique
     chain = dc.replace(chain, modules=tuple(

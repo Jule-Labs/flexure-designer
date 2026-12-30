@@ -1,6 +1,7 @@
 """Check the aluminum example, saved brief, verification and export invalidation."""
 
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,7 +26,9 @@ def main():
             page.locator("#save-button").click()
         saved = Path(directory) / "guide.json"
         download.value.save_as(saved)
-        assert json.loads(saved.read_text())["spec"] == json.loads(example.read_text())["spec"]
+        expected = json.loads(example.read_text())["spec"]
+        expected.setdefault("coupler_mm", None)
+        assert json.loads(saved.read_text())["spec"] == expected
         with page.expect_response("**/api/studio/restore") as restored:
             page.locator("#load-file").set_input_files(example)
         assert restored.value.ok
@@ -40,7 +43,7 @@ def main():
         assert not export.count() or not export.is_enabled()
         page.locator('[name="process"]').select_option("laser")
         with page.expect_response(
-            "**/api/builder/validate?process=laser", timeout=60000
+            re.compile(r"/api/builder/validate\?process=laser(?:&|$)"), timeout=60000
         ) as checked:
             page.get_by_role("button", name="Edit in Builder").click()
         builder = workspace_view(page, 1)
@@ -52,6 +55,23 @@ def main():
         expect(interface.locator("dialog[open]")).to_contain_text(
             "6061-T6 aluminum · Laser cutting · 3 mm sheet"
         )
+        page.goto(BASE + "/studio?example=aluminum")
+        expect(page.locator("#verify-button")).to_be_enabled(timeout=60000)
+        form = page.locator("#constraints")
+        form.locator('[name="material_id"]').select_option("petg")
+        form.locator('[name="process"]').select_option("fdm")
+        stress = form.locator('[name="max_stress"]')
+        expect(stress).to_have_value("138")
+        expect(stress).to_have_attribute("max", "47")
+        stress.fill("23")
+        form.locator('[name="stroke"]').fill("0.1")
+        with page.expect_response("**/api/studio/search", timeout=60000) as generated:
+            page.locator("#optimize-button").click()
+        stock = generated.value.json()["candidates"][0]["stock"]
+        assert stock["material_id"] == "petg" and stock["floor_mm"] == 0.8
+        page.get_by_role("button", name="Edit in Builder").click()
+        builder = workspace_view(page, 1)
+        expect(builder.locator("#fab-technique")).to_have_value("slot_plate_fdm")
         assert not errors, errors
         browser.close()
 

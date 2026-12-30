@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "kind": "builder_composition",
+  "label": "Cantilever with a midpoint readout",
+  "envelope": {"width_mm": 50, "height_mm": 40},
+  "anchors": [
+    {"id": "clamp", "role": "mount", "x_mm": 10, "y_mm": 20},
+    {"id": "tip", "role": "input", "x_mm": 40, "y_mm": 20, "force_axis": "y"},
+    {"id": "midpoint", "role": "output", "x_mm": 25, "y_mm": 20, "motion_axis": "y"}
+  ],
+  "modules": [
+    {"instance_id": "root_half", "module_id": "fixed_guided_blade", "x_mm": 10, "y_mm": 20,
+     "parameters": {"length_mm": 15, "thickness_mm": 0.5, "out_of_plane_thickness_mm": 3,
+                    "material": "spring_steel", "n_seg": 4}},
+    {"instance_id": "tip_half", "module_id": "fixed_guided_blade", "x_mm": 25, "y_mm": 20,
+     "parameters": {"length_mm": 15, "thickness_mm": 0.5, "out_of_plane_thickness_mm": 3,
+                    "material": "spring_steel", "n_seg": 4}}
+  ]
+}

@@ -64,6 +64,28 @@ def main():
         restored = workspace_view(page, 3)
         restored.locator("#project-open").click()
         assert compare(restored)["settings"] == result["settings"]
+        find = restored.locator
+        inherited = find('#project-branch-blades input[value="bA"]')
+        expect(inherited).to_be_checked()
+        expect(inherited).to_be_disabled()
+        expect(find("#project-create-branch")).to_be_disabled()
+        find('#project-branch-blades input[value="bB"]').check()
+        find("#project-create-branch").click()
+        branch = workspace_view(page, 4)
+        branch.locator("#project-open").click()
+        saved = save(page, branch, path)
+        original, copy = saved["designs"][-2:]
+        assert copy["parentId"] == original["id"]
+        assert original["data"]["settings"]["tuning"]["locked"] == ["bA"]
+        assert copy["data"]["settings"]["tuning"]["locked"] == ["bA", "bB"]
+        for key in ("composition", "source", "beamBrief"):
+            assert copy["data"][key] == original["data"][key]
+        page.goto(BASE + "/studio")
+        page.locator("#project-open").click()
+        page.locator("#project-file").set_input_files(path)
+        reopened = workspace_view(page, 4)
+        reopened.locator("#project-open").click()
+        assert compare(reopened)["settings"] == {**result["settings"], "locked": ["bA", "bB"]}
         assert not errors, errors
         browser.close()
 

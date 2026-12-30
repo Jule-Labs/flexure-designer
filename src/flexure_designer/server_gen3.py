@@ -36,6 +36,33 @@ _GEN3_BASE = _REPO_ROOT / "runs_gen3" / "wli_v0"
 _DOCS_UI_DIR = _REPO_ROOT / "docs_ui"
 
 
+def _plain_id(value: str) -> bool:
+    """One path segment: not empty, not ``.`` or ``..``, and no slash."""
+    return bool(value) and value not in {".", ".."} and "/" not in value and "\\" not in value
+
+
+def _path_inside(root: Path, name: str) -> Path | None:
+    """Join ``name`` onto ``root``. None if it is not a plain id or leaves ``root``.
+
+    Resolved so ``..`` and a symlink cannot leave ``root``.
+    """
+    if not _plain_id(name):
+        return None
+    try:
+        joined = root / name
+        inside = joined.resolve().is_relative_to(root.resolve())
+    except (OSError, RuntimeError, ValueError):  # RuntimeError: symlink loop on Python 3.12
+        return None
+    return joined if inside else None
+
+
+def _archive_dir(ts: str) -> Path:
+    archive_dir = _path_inside(_GEN3_BASE, ts)
+    if archive_dir is None or not archive_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"Archive not found: {ts}")
+    return archive_dir
+
+
 # ---------------------------------------------------------------------------
 # Small Markdown → HTML renderer (headings, paragraphs, bullet lists, tables,
 # bold, inline code, horizontal rules).  Uses markdown-it-py which is already
@@ -140,9 +167,7 @@ def list_archives() -> dict[str, Any]:
 @router.get("/api/gen3/archives/{ts}")
 def archive_detail(ts: str) -> dict[str, Any]:
     """Return full finite_stroke_rerank.json ranked list + config for one archive."""
-    archive_dir = _GEN3_BASE / ts
-    if not archive_dir.exists():
-        raise HTTPException(status_code=404, detail=f"Archive not found: {ts}")
+    archive_dir = _archive_dir(ts)
 
     config = _load_json(archive_dir / "config.json") or {}
     rerank = _load_json(archive_dir / "finite_stroke_rerank.json")
@@ -201,11 +226,13 @@ def archive_detail(ts: str) -> dict[str, Any]:
 @router.get("/api/gen3/archives/{ts}/candidates/{candidate_id}")
 def candidate_detail(ts: str, candidate_id: str) -> dict[str, Any]:
     """Return architecture.json + rerank entry for a specific candidate."""
-    archive_dir = _GEN3_BASE / ts
-    if not archive_dir.exists():
-        raise HTTPException(status_code=404, detail=f"Archive not found: {ts}")
-
-    cand_dir = archive_dir / "candidates" / candidate_id
+    archive_dir = _archive_dir(ts)
+    cand_dir = _path_inside(archive_dir / "candidates", candidate_id)
+    if cand_dir is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Candidate {candidate_id} not found in archive {ts}",
+        )
     arch_path = cand_dir / "architecture.json"
     architecture = _load_json(arch_path) if arch_path.exists() else None
 
@@ -274,9 +301,11 @@ def list_track_b_diagnostics() -> dict[str, Any]:
 @router.get("/api/gen3/track_b_diagnostics/{ts_suffix}")
 def track_b_diagnostic_detail(ts_suffix: str) -> dict[str, Any]:
     """Return summary + all per-candidate JSONs for a track_b_diagnostic directory."""
-    dir_name = f"track_b_diagnostic_{ts_suffix}" if not ts_suffix.startswith("track_b") else ts_suffix
-    tb_path = _GEN3_BASE / dir_name
-    if not tb_path.exists():
+    if not _plain_id(ts_suffix):
+        raise HTTPException(status_code=404, detail=f"Diagnostic not found: {ts_suffix}")
+    dir_name = ts_suffix if ts_suffix.startswith("track_b") else f"track_b_diagnostic_{ts_suffix}"
+    tb_path = _path_inside(_GEN3_BASE, dir_name)
+    if tb_path is None or not tb_path.is_dir():
         raise HTTPException(status_code=404, detail=f"Diagnostic not found: {dir_name}")
 
     summary = _load_json(tb_path / "summary.json")

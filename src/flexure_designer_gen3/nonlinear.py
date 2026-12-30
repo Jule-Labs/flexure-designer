@@ -21,7 +21,7 @@ H1 through H5 per ``docs/superpowers/plans/2026-05-07-phase-h-merged.md``.
 from __future__ import annotations
 
 import csv
-import json
+from flexure_designer._json_strict import dumps_strict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -376,7 +376,7 @@ def write_nonlinear_model(model: NonlinearModel, out_dir: Path | str) -> Path:
     """Serialise a NonlinearModel to ``<out_dir>/nonlinear_model.json``."""
     out_dir = _ensure_dir(Path(out_dir))
     target = out_dir / ARTIFACT_FILENAMES["model"]
-    target.write_text(json.dumps(model.to_dict(), indent=2, sort_keys=True))
+    target.write_text(dumps_strict(model.to_dict(), indent=2, sort_keys=True))
     return target
 
 
@@ -393,7 +393,7 @@ def write_nonlinear_metrics(metrics: dict, out_dir: Path | str) -> Path:
         )
     out_dir = _ensure_dir(Path(out_dir))
     target = out_dir / ARTIFACT_FILENAMES["metrics"]
-    target.write_text(json.dumps(metrics, indent=2, sort_keys=True))
+    target.write_text(dumps_strict(metrics, indent=2, sort_keys=True))
     return target
 
 
@@ -413,7 +413,7 @@ def write_nonlinear_load_steps(payload: dict, out_dir: Path | str) -> Path:
     out["solver_constants"] = dict(SOLVER_CONSTANTS)
     out_dir = _ensure_dir(Path(out_dir))
     target = out_dir / ARTIFACT_FILENAMES["load_steps"]
-    target.write_text(json.dumps(out, indent=2, sort_keys=True))
+    target.write_text(dumps_strict(out, indent=2, sort_keys=True))
     return target
 
 

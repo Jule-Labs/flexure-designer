@@ -20,13 +20,17 @@ These are predictions. The study also checks a coarser plate mesh at all three w
 
 | Question | What the tool checks | What to verify separately |
 |---|---|---|
+| How far does a torsion hinge turn? | [Two collinear bars under a pure couple](experiments/2026-12-20-torsion-bar.md) | Warping restraint, bending loads and attachment stress |
 | Will a guide or lever reach its target? | [Point placement](experiments/2026-12-14-interface-design.md), beam response and supported plate comparisons | Load case, fixture compliance and full-stroke clearance |
 | Does a moving face stay level? | [Stage comparisons](experiments/2026-12-14-stage-decisions.md) including motion at different points on the rail | Three-dimensional stiffness, actuator seats and preload |
 | Will it latch or snap? | [Stable equilibria](experiments/2026-12-14-bistable-equilibria.md) and [force curves](experiments/2026-12-14-force-design.md) under stated constraints | Snap dynamics, capture, friction and material behaviour |
+| How much will a flat spring tilt? | [Radial legs with a rigid hub](experiments/2026-12-21-radial-spring.md) under a normal load | Root compliance, plate deformation and large travel |
 | Does a device show hysteresis? | [Cycle and measurement analysis](experiments/2026-12-14-switching-cycles.md) | Real loading and unloading data from the same fixture |
 | Can it be cut? | Nominal contours and workflow-specific feature and gap checks | Kerf compensation, tool access, corner radii, actual stock properties, fatigue and process planning |
 
 The beam model treats a blade as narrow. A deep blade is a little stiffer, because its depth keeps it from curving across its width. See [blade depth from 1 to 20 mm](experiments/2026-12-17-blade-depth.md) for the size of that difference.
+
+For a flat sheet that folds about a hinge, the [symmetric LET joint study](experiments/let-joint.md) estimates small-angle rotation under a pure moment.
 
 ## Reproduce the checks
 
@@ -39,3 +43,7 @@ The [force-curve tests](../tests/flexure_designer_gen3/builder/test_force_curve.
 The [second-state tests](../tests/flexure_designer_gen3/builder/test_bistable_second_state.py) compare the stability that `verify_bistable` reports with the curvature of the strain energy, which the test computes from the element deformations without the solver's tangent. On the plywood switch both are positive (stable). On the toggle with a free apex both are negative (unstable). This is numerical evidence for the in-plane beam model only.
 
 For a physical comparison, retain the input design and predicted trace, document the as-built dimensions and fixture, and import measurements using the exported CSV template. Record departures from the model even when the design meets the target.
+
+## Curved blades
+
+The [circular blade study](experiments/2026-12-20-circular-arc.md) checks small-displacement compliance against a continuous arc under a transverse tip load.

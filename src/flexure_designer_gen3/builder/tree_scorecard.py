@@ -33,7 +33,7 @@ WLI ground-truth defaults
   payload_kg = 0.5          — 0.5 kg WLI head on the output stage
   robustness_regimes        — ("wire_edm", "fdm")  (the user's fabrication path)
   robustness_samples = 30   — ~0.4 s per regime per candidate at screen fidelity
-  alpha_per_k = 12e-6       — spring steel thermal expansion coefficient
+  alpha_per_k = None        — use the material registry
 """
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ class ScorecardConfig:
         numpy.random.RandomState seed for reproducible robustness samples.
     alpha_per_k
         Coefficient of thermal expansion (1/K) for thermal drift analysis.
-        Default 12e-6 (spring steel / hardened stainless).
+        Defaults to the registry estimate.
     run_robustness
         Enable/disable the Monte Carlo robustness section.
     run_thermal
@@ -84,7 +84,7 @@ class ScorecardConfig:
     robustness_regimes: tuple[str, ...] = ("wire_edm", "fdm")
     robustness_samples: int = 30
     robustness_seed: int = 0
-    alpha_per_k: float = 12e-6
+    alpha_per_k: float | None = None
     run_robustness: bool = True
     run_thermal: bool = True
     run_modal: bool = True

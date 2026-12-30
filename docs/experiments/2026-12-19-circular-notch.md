@@ -61,3 +61,5 @@ The existing formula checks (`scripts/flexure_formulas.py`) solve a different sp
 - The elliptical notch and the tapered blade are not included. Both need only a new profile class.
 
 Reproduce the tables with `uv run python scripts/circular_notch_study.py` (about 15 s). The tests are `test_variable_section.py`, `test_notch_hinge_profiles.py` and `test_circular_notch_plate.py`. The full sweep in the last file is marked `slow`.
+
+See the [elliptical notch comparison](2026-12-21-elliptical-notch.md) for two cut aspect ratios tested against the same 5% compliance tolerance.

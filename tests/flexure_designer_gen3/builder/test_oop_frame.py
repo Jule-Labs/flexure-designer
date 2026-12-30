@@ -68,7 +68,8 @@ def test_cantilever_torsion_matches_analytic():
     fixed = [("n0", d) for d in range(6)]
     u, dm = _solve_3d(m, fixed, {f"n{NSEG}": (0, 0, 0, 1.0, 0, 0)})
     G = E / 2.6
-    J = (1.0/3.0) * max(T, H) * min(T, H)**3
+    # Rectangular series summed through odd n=9999 for a 0.6 x 3 mm section.
+    J = 0.18877325671381676
     rx = u[dm[f"n{NSEG}"] + 3]
     assert (1.0 / rx) == pytest.approx(G * J / L, rel=1e-9)
 

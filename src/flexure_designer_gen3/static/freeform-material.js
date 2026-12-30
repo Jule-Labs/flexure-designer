@@ -13,7 +13,7 @@ const freeformMaterial = (() => {
     ["fatigue_mpa", "Fatigue stress amplitude", "MPa", "For reference only. Conditions are required"],
     ["panel_shear_mpa", "Panel shear modulus", "MPa", "Plywood only, for reference"],
   ];
-  const plies = ["plies", "sheet_plies"];
+  const plywoodFields = ["plies", "sheet_plies", "face_grain_angle_deg"];
   let registry = [];
   let stocks = [];  // built-in plywood definitions (stage 2)
   let compliant = new Set();
@@ -58,7 +58,7 @@ const freeformMaterial = (() => {
     for (const key of ["stock", "note"]) if (values[key]?.trim()) body[key] = values[key].trim();
     const low = values.thickness_low, high = values.thickness_high;
     if (low !== "" || high !== "") body.thickness_mm = [Number(low || high), Number(high || low)];
-    for (const key of plies) if (values[key]) body[key] = Number(values[key]);
+    for (const key of plywoodFields) if (values[key] != null && values[key] !== "") body[key] = Number(values[key]);
     for (const [key] of fields) {
       const p = values[key];
       if (!p || p.value === "") continue;
@@ -78,7 +78,9 @@ const freeformMaterial = (() => {
     panel_shear_mpa: "Panel shear modulus (MPa), reference only"};
 
   const title = m => (m.experimental ? "Experimental plywood approximation: " : "User-supplied material: ") + m.name;
-  const suffix = m => m.plies ? " (experimental)" : " (user-supplied)";
+  const suffix = m => m.plies
+    ? " (experimental)" + (m.face_grain_angle_deg == null ? "" : " · grain " + m.face_grain_angle_deg + "°")
+    : " (user-supplied)";
 
   // The part of a plywood result that must stay visible: status, mismatches and limits.
   function plywoodHtml(materials) {
@@ -173,7 +175,7 @@ const freeformMaterial = (() => {
     form.reset();
     el("user-material-error").textContent = "";
     if (existing) {
-      for (const key of ["name", "stock", "note", ...plies]) form.elements[key].value = existing[key] ?? "";
+      for (const key of ["name", "stock", "note", ...plywoodFields]) form.elements[key].value = existing[key] ?? "";
       const [low, high] = existing.thickness_mm ?? ["", ""];
       form.elements.thickness_low.value = low;
       form.elements.thickness_high.value = high;
@@ -190,7 +192,7 @@ const freeformMaterial = (() => {
   }
 
   function formValues(form) {
-    const values = Object.fromEntries(["name", "stock", "note", "thickness_low", "thickness_high", ...plies]
+    const values = Object.fromEntries(["name", "stock", "note", "thickness_low", "thickness_high", ...plywoodFields]
       .map(key => [key, form.elements[key].value]));
     for (const box of form.querySelectorAll("[data-key]")) {
       values[box.dataset.key] = Object.fromEntries([...box.querySelectorAll("[data-part]")]
