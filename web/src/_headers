@@ -1,7 +1,15 @@
-# Cloudflare Pages response headers for web/dist.
+# Cloudflare Pages response headers for web/dist. build_dist.py fills in {PYODIDE}.
+
+# Each page has its own policy in a <meta> tag. A browser ignores frame-ancestors
+# there, so that one directive is a header.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
+  Content-Security-Policy: frame-ancestors 'self'
+
+# A worker takes its policy from its own response, not from the page.
+/static/fd-worker.mjs
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval' {PYODIDE}; connect-src 'self' {PYODIDE}
 
 # Wheel file names repeat across builds (flexure_designer-0.1.0-...), so revalidate.
 /wheels/*

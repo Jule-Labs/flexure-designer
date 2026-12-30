@@ -4,7 +4,8 @@ A Web Worker has no threads, no child processes and no gmsh. Each patch below
 keeps the replaced function's signature and result shape, so the routes and
 solvers run unchanged:
 
-* thread pools (``anyio.to_thread.run_sync``, ``asyncio.to_thread``) run inline;
+* thread pools (``anyio.to_thread.run_sync``, ``asyncio.to_thread``) and the
+  Freeform solver process (``anyio.to_process.run_sync``) run inline;
 * the indexer plate solve and the studio full check, which the desktop server
   runs in a child process, run in the worker itself;
 * the two gmsh meshers use ``flexure_web.mesher`` instead.
@@ -91,6 +92,7 @@ def _label(result, *, browser: bool):
 
 
 def _inline_threads() -> None:
+    import anyio.to_process
     import anyio.to_thread
 
     async def run_sync(func, *args, abandon_on_cancel=False, cancellable=None, limiter=None):
@@ -100,6 +102,8 @@ def _inline_threads() -> None:
         return func(*args, **kwargs)
 
     anyio.to_thread.run_sync = run_sync
+    # server._run_solver. A child process would also start without these patches.
+    anyio.to_process.run_sync = run_sync
     asyncio.to_thread = to_thread
 
 

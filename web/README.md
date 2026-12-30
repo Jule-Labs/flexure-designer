@@ -20,9 +20,24 @@ web/build.sh                       # writes web/dist/ (static files only)
 python3 -m http.server -d web/dist # then open http://localhost:8000/studio
 ```
 
-Any static host serves `web/dist/` as it is. `web/dist/_headers` holds the cache rules
-for Cloudflare Pages. Pyodide itself (version pinned in `web/build.sh`) loads
-from the jsDelivr CDN.
+Any static host serves `web/dist/` as it is. `web/dist/_headers` holds the cache rules and
+the header policies (next section) for Cloudflare Pages. Pyodide itself (version pinned in
+`web/build.sh`) loads from the jsDelivr CDN.
+
+## Content-Security-Policy
+
+* **Pages.** `build_dist.py` calls the desktop's `page_policy()` on each finished page and
+  writes the result as a `<meta>` tag before the first script, so it works on any static
+  host. A browser ignores `frame-ancestors` in a `<meta>` policy, so `_headers` sends that
+  directive. `tests/web/test_web_policy.py` fails if the two together differ from
+  `page_policy()` of the built page.
+* **Worker.** A worker takes its policy from its own response. `_headers` allows
+  `fd-worker.mjs` to load scripts and data from this site and from the pinned Pyodide folder
+  on jsDelivr, and to compile WebAssembly. JavaScript `eval` stays blocked. Pyodide's files
+  have no integrity hash.
+* **Other hosts.** A host that ignores `_headers`, such as `python3 -m http.server`, sends
+  neither the worker policy nor `frame-ancestors`. Set both there by hand.
+* The raw page files are not copied to `/static/`, where they would have no policy.
 
 First visit: about 35 MB (Pyodide 12 MB, numpy/scipy/shapely/pydantic and friends
 23 MB, this package 2 MB). The browser caches it. Start-up then takes a few seconds.
@@ -37,9 +52,9 @@ Features that need matplotlib, Pillow, ezdxf or trimesh load them on first use.
 | The unchanged FastAPI app (`flexure_designer_gen3.server:app`) called in-process through ASGI | `py/flexure_web/bridge.py` |
 | Browser-only replacements, applied at runtime | `py/flexure_web/patches.py` |
 | Pure-Python mesher used instead of gmsh | `py/flexure_web/mesher.py` |
-| Page assembly: the shim and a GPL notice with a source link are added to each page | `tools/build_dist.py` |
+| Page assembly: the policy, the shim and a GPL notice with a source link are added to each page | `tools/build_dist.py` |
 
-The build adds one script tag and a footer to each page. Workspace frames share
+The build adds a policy, a stylesheet, two script tags and a footer to each page. Workspace frames share
 the top window's worker, so all open workspaces see one Python session, as they
 share one server on the desktop.
 
@@ -52,6 +67,8 @@ Replacements (`patches.py`). Each keeps the replaced function's signature and re
 * **Child processes**: the indexer plate solve, the stage plate check and the studio
   full check (`bounded_evaluate`) run in the worker. There is no hard timeout. When the
   page cancels a request that has run for more than 5 s, the shim restarts the worker.
+  Freeform's plate solves, which the server sends to a child process with
+  `anyio.to_process`, run in the worker too.
 * **Thread pools**: `anyio.to_thread.run_sync` and `asyncio.to_thread` run inline, so the
   work is serial.
 * **Files**: the server's folders live in the worker's in-memory file system for the
@@ -215,7 +232,7 @@ buttons on the page for the same cases.
 ## Checks
 
 ```sh
-uv run pytest -q tests/web                      # mesher vs gmsh and theory; the bridge and plate evidence on CPython
+uv run pytest -q tests/web                      # mesher vs gmsh and theory; the bridge and plate evidence on CPython; the page policies
 node --test scripts/ui_smoke/indexer_downloads_test.js  # which indexer downloads the page offers
 npm ci --prefix web/check && node web/check/smoke.mjs web/dist
 uv run --no-project --with playwright python web/check/browser_check.py web/dist
@@ -225,7 +242,10 @@ uv run --no-project --with playwright python web/check/browser_check.py web/dist
 example, runs its beam check and plate check (since #86 its outline fits the plate
 limits, so both meshes are solved), then runs the full two-mesh plate check on the
 built-in "wave" indexer. `browser_check.py` does the same
-through the pages in headless Chromium, and also opens the studio and stage.
+through the pages in headless Chromium, downloads the unverified outline, and also opens the
+studio and stage. It serves `web/dist` with `_headers` applied (`check/static_host.py`) and
+fails if a policy blocks anything. `--part example`, `--part indexer` and `--part workspaces`
+run one part each, so they can run side by side.
 
 ## Licence
 

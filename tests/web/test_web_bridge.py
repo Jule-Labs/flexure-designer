@@ -53,6 +53,11 @@ async def main():
         stage_check.isolated_check.__module__ == "flexure_web.patches",
         studio.bounded_evaluate.__module__ == "flexure_web.patches",
     ]
+    # The server sends Freeform's plate solves to a child process; a worker has none.
+    import os
+    from flexure_designer_gen3 import server
+    results["solver_in_process"] = (
+        await server._run_solver(lambda: {"pid": os.getpid()}))["pid"] == os.getpid()
     print(json.dumps(results))
 
 asyncio.run(main())
@@ -71,6 +76,7 @@ def test_bridge_serves_the_app_with_the_browser_patches():
     assert proc.returncode == 0, proc.stderr[-3000:]
     results = json.loads(proc.stdout.strip().splitlines()[-1])
     assert results["patched"] == [True, True, True, True]
+    assert results["solver_in_process"]
     assert results["library"][0] == 200
     status, body = results["beam"]
     assert status == 200 and json.loads(body)["passed"]

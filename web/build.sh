@@ -24,7 +24,9 @@ uv run --no-project --python 3.13 --with pip python -m pip download --quiet --no
   --python-version 3.13 --implementation py --abi none --platform any \
   -d "$DIST/wheels" "${PINS[@]}"
 
-uv run --no-project --python 3.13 python "$ROOT/web/tools/build_dist.py" \
+# page_policy.py, which gives each page its policy, imports fastapi.
+FASTAPI="$(uv run --no-project --python 3.13 python "$ROOT/web/tools/pins.py" "$ROOT/uv.lock" fastapi)"
+uv run --no-project --python 3.13 --with "$FASTAPI" python "$ROOT/web/tools/build_dist.py" \
   --root "$ROOT" --dist "$DIST" --pyodide "$PYODIDE_VERSION"
 
 echo "web/dist: $(du -sh "$DIST" | cut -f1) ($(find "$DIST" -type f | wc -l | tr -d ' ') files)"
