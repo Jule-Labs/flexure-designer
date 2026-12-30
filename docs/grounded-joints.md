@@ -85,8 +85,9 @@ The pin reaches +0.072 mm at 0.05 N. The slider reaches only +0.036 mm
 at the requested 0.1 N, so its contact list is empty. A negative displacement
 uses the 0.03 mm allowance. A zero allowance stops motion immediately in
 that direction. A stationary rail does not trigger a stop. To suppress
-roundoff, travel at or below 1e-12 times the largest absolute input, output
-or support translation is treated as zero.
+roundoff, travel at or below 1e-6 times the largest absolute input, output
+or support translation is treated as zero. This also suppresses genuine
+motion of up to 1 nm per mm of that translation.
 
 Give limits for one or more sliders or slotted pins. Omitted rails remain
 unlimited. The calculation uses linear displacement scaling to find the

@@ -146,7 +146,7 @@ def rail_travel(
     for key, (negative, positive) in limits_mm.items():
         axis = supports[key][-1]
         travel = response["supports"][key][f"{axis}_mm"]
-        if abs(travel) <= 1e-12 * scale:
+        if abs(travel) <= 1e-6 * scale:
             continue
         allowance = positive if travel > 0 else negative
         if abs(travel) >= allowance:

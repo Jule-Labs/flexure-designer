@@ -310,3 +310,33 @@ def test_tiny_load_still_reaches_zero_allowance():
     )
     assert result["contacts"] == ["end"]
     assert result["response"]["force_n"] == 0
+
+
+@pytest.mark.parametrize("width,segments", [(0.5, 5), (0.1, 20), (0.05, 10)])
+def test_symmetric_frame_ignores_cancellation_at_stationary_slot(width, segments):
+    params = {**beam().modules[0].parameters, "thickness_mm": width, "n_seg": segments}
+    blades = [(50, 50, 0), (80, 50, 0), (50, 80, 0), (80, 80, 0), (50, 50, 90), (110, 50, 90)]
+    comp = Composition(
+        envelope=EnvelopeRect(width_mm=200, height_mm=200),
+        modules=tuple(
+            ModuleInstance(f"b{i}", "fixed_guided_blade", x, y, angle, params)
+            for i, (x, y, angle) in enumerate(blades)
+        ),
+        anchors=(
+            Anchor("mid", "mount", 80, 50),
+            Anchor("top", "mount", 80, 80),
+            Anchor("drive", "input", 80, 50, force_axis="y"),
+            Anchor("read", "output", 80, 50, motion_axis="y"),
+        ),
+    )
+    # Scale the applied load with EI to retain the same nominal bending travel.
+    force = 0.1 * (width / 0.5) ** 3
+    result = rail_travel(
+        comp,
+        force_n=force,
+        supports={"mid": "slider_y", "top": "pin_slot_x"},
+        limits_mm={"mid": (0.036, 0.036), "top": (0, 0)},
+    )
+    assert result["contacts"] == ["mid"]
+    assert result["response"]["input_mm"] == pytest.approx(0.036)
+    assert result["response"]["force_n"] == pytest.approx(force / 2, rel=0.001)
