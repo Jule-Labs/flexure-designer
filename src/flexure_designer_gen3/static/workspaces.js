@@ -410,7 +410,15 @@ window.flexureWorkspace = (() => {
   const script = document.createElement("script");
   script.src = "/static/project.js";
   document.head.append(script);
-  return {open, take, registerProject, registerView, project, projectDialog};
+  function clearEvolveLink(id = ownId) {
+    if (host) return host.clearEvolveLink(ownId);
+    if (id !== active || location.hash !== "#evolve") return;
+    const url = location.pathname + location.search;
+    history.replaceState(history.state, "", url);
+    current().url = url;
+  }
+
+  return {open, take, registerProject, registerView, project, projectDialog, clearEvolveLink};
 })();
 
 function makeStartGuide() {

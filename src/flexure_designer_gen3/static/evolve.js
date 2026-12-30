@@ -359,7 +359,7 @@
   get("#ev-copy").onclick = () => {
     const row = run.selected;
     const data = editable(row);
-    panel.close();
+    closeWorkspace();
     window.flexureWorkspace.project.openExample("Evolve · " + title(row), data);
   };
   function motion() {
@@ -367,7 +367,12 @@
     animate();
   }
   get("#ev-play").onclick = () => { playing = !playing; motion(); };
-  get("#ev-close").onclick = () => panel.close();
+  function closeWorkspace() {
+    window.flexureWorkspace.clearEvolveLink();
+    panel.close();
+  }
+  get("#ev-close").onclick = closeWorkspace;
+  panel.oncancel = () => window.flexureWorkspace.clearEvolveLink();
   panel.onclose = () => { controller?.abort(); cancelAnimationFrame(frame); };
   function open() {
     panel.showModal();

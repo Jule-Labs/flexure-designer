@@ -111,6 +111,11 @@ def main():
         page.go_forward()
         expect(active.locator("#evolve-workspace")).to_be_visible()
         active.locator("#ev-close").click()
+        expect(page).to_have_url(os.environ["STUDIO_BASE"] + "/builder")
+        page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
+        expect(active.locator("#evolve-workspace")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page).to_have_url(os.environ["STUDIO_BASE"] + "/builder")
         page.goto("about:blank")
         page.goto(os.environ["STUDIO_BASE"] + "/builder")
         page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
@@ -122,6 +127,9 @@ def main():
         expect(page.locator("#evolve-workspace")).to_be_visible()
         page.locator("#ev-close").click()
         expect(page.locator("#evolve-workspace")).to_be_hidden()
+        expect(page).to_have_url(os.environ["STUDIO_BASE"] + "/builder")
+        page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
+        expect(page.locator("#evolve-workspace")).to_be_visible()
         assert not errors, errors
         browser.close()
 
