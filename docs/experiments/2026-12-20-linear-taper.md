@@ -96,7 +96,19 @@ Reversing the taper moves the warning to the start.
 
 These warnings do not block export. Lowering a machine floor cannot clear a
 catalog warning. Conversely, a 0.4 mm end lies inside both catalog ranges
-but still fails the default laser floor. An empty warning list says only
-that the length and both end widths fit the selected straight blade ranges.
-The profile has no sheet thickness, so this check cannot assess the stock
-depth against the catalog range.
+but still fails the default laser floor. An empty warning list means
+the dimensions supplied fit the selected straight blade ranges.
+
+When you know the sheet thickness, supply it separately from the two
+in-plane widths. For example, a 0.8 mm sheet falls below the current
+1–20 mm stock range for both straight blade references.
+
+```python
+warnings = taper_band_warnings(
+    profile, "fixed_guided_blade", out_of_plane_thickness_mm=0.8
+)
+```
+
+Omit the keyword to leave stock depth unchecked. A supplied thickness must
+be finite and positive. The stock warning is advisory and leaves the 2D
+cut contours unchanged. It does not validate the taper for that stock.

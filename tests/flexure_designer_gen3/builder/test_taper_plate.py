@@ -3,6 +3,7 @@
 from io import StringIO
 
 import ezdxf
+import numpy as np
 import pytest
 from shapely.geometry import Polygon
 
@@ -83,3 +84,38 @@ def test_taper_reference_length_and_inclusive_limits():
         taper_plate_dxf(short, process="laser")
     with pytest.raises(ValueError, match="reference"):
         taper_band_warnings(short, "lever")
+
+
+@pytest.mark.parametrize("reference", ["fixed_guided_blade", "fixed_fixed_blade"])
+@pytest.mark.parametrize("depth", [1.0, 20.0, np.int64(3), np.float32(3)])
+def test_plate_depth_stock_limits_are_inclusive(reference, depth):
+    profile = LinearTaperProfile(20, 0.6, 1.2)
+    assert taper_band_warnings(
+        profile, reference, out_of_plane_thickness_mm=depth
+    ) == ()
+
+
+@pytest.mark.parametrize("reference", ["fixed_guided_blade", "fixed_fixed_blade"])
+@pytest.mark.parametrize("depth", [0.9, 20.1])
+def test_out_of_stock_plate_depth_warns_after_endpoint_warnings(reference, depth):
+    profile = LinearTaperProfile(20, 0.1, 0.1)
+    warnings = taper_band_warnings(
+        profile, reference, out_of_plane_thickness_mm=depth
+    )
+
+    assert [warning.split("=")[0] for warning in warnings] == [
+        "thickness_start_mm", "thickness_end_mm", "out_of_plane_thickness_mm"
+    ]
+    assert warnings[:-1] == taper_band_warnings(profile, reference)
+    assert "[1, 20] mm" in warnings[-1]
+
+
+@pytest.mark.parametrize("reference", ["fixed_guided_blade", "fixed_fixed_blade"])
+@pytest.mark.parametrize("depth", [0, -1, float("nan"), float("inf"), True, np.bool_(True)])
+def test_invalid_plate_depth_is_rejected(reference, depth):
+    with pytest.raises(ValueError):
+        taper_band_warnings(
+            LinearTaperProfile(20, 0.6, 1.2),
+            reference,
+            out_of_plane_thickness_mm=depth,
+        )
