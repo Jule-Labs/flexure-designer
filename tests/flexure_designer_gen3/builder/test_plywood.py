@@ -323,6 +323,16 @@ def test_face_grain_offsets_include_aligned_blades_and_are_sorted():
                        "top_bA": pytest.approx(0.0), "top_bB": pytest.approx(0.0)}
 
 
+def test_face_grain_check_preserves_module_ids_containing_namespace_separator():
+    comp = guide(edited(face_grain_angle_deg=90.0))
+    comp = replace(comp, modules=(replace(comp.modules[0], instance_id="left::blade"),
+                                  *comp.modules[1:]))
+    report = material_reports(comp)[0]
+    assert report["grain_offsets_deg"] == {"left::blade": pytest.approx(0.0),
+                                           "right_blade": pytest.approx(0.0)}
+    assert stock_problems(comp) == []
+
+
 def test_face_grain_offsets_keep_unrounded_maximum_per_blade_module(monkeypatch):
     from flexure_designer_gen3.builder import plywood
 

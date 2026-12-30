@@ -81,9 +81,14 @@ def _blade_angles(comp: Composition, material_id: str) -> list[tuple[str, float]
     model = lower_composition_to_model(comp, allow_output_fallback=True).model
     at = {n.name: (n.x_mm, n.y_mm) for n in model.nodes}
     found: list[tuple[str, float]] = []
+    # Resolve the longest namespace across all materials before filtering.
+    # Otherwise a steel module called a::b can appear to belong to plywood module a.
+    owners = sorted((m.instance_id for m in comp.modules), key=len, reverse=True)
     for e in model.elements:
-        owner = e.name.partition("::")[0]
-        if e.family != "blade" or owner not in members:
+        if e.family != "blade":
+            continue
+        owner = next((key for key in owners if e.name.startswith(f"{key}::")), None)
+        if owner is None or owner not in members:
             continue
         (x0, y0), (x1, y1) = at[e.node_a], at[e.node_b]
         angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180.0
