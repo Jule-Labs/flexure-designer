@@ -92,6 +92,20 @@ const freeformMaterial = (() => {
       "</div>").join("");
   }
 
+  // The solver checks every blade and reports the maximum per owning module.
+  // Keep the same precision as its mismatch warning near the 1° boundary.
+  function grainTable(material) {
+    if (!material.experimental || !material.grain_offsets_deg) return "";
+    const rows = Object.entries(material.grain_offsets_deg)
+      .filter(([, angle]) => Number.isFinite(angle))
+      .map(([id, angle]) => `<tr><td>${escape(id)}</td><td>${Number(angle.toPrecision(12))}°</td></tr>`);
+    if (!rows.length) return "";
+    return '<table class="grain-offsets" style="width:100%;overflow-wrap:anywhere;margin:6px 0">' +
+      "<caption>Maximum offset from face grain</caption>" +
+      '<thead><tr><th style="text-align:left">Module ID</th><th style="text-align:left">Offset</th></tr></thead>'  +
+      "<tbody>" + rows.join("") + "</tbody></table>";
+  }
+
   // Sources and gaps of the user-supplied materials in a result, for the card and the report.
   function resultHtml(materials) {
     return (materials || []).map(m => {
@@ -100,6 +114,7 @@ const freeformMaterial = (() => {
         m.plies && `values for ${m.plies} plies, sheet to be cut has ${m.sheet_plies}`]
         .filter(Boolean).join(" · ");
       if (stock) h += `<div>${escape(stock)}</div>`;
+      h += grainTable(m);
       h += "<table><tr><th>Property</th><th>Value</th><th>Status</th><th>Source and conditions</th></tr>";
       for (const [key, label] of Object.entries(labels)) {
         const p = m.properties[key];
