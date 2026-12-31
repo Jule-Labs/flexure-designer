@@ -76,6 +76,15 @@ def _port_guided_end(params: dict[str, float]) -> tuple[float, float]:
     return (float(params.get("length_mm", 30.0)), 0.0)
 
 
+def _rotation_components(rotation_deg: float) -> tuple[float, float]:
+    """Avoid spurious transverse offsets when reversing an axis-aligned blade."""
+    angle = rotation_deg % 360.0
+    if angle in (0, 90, 180, 270):
+        return ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))[int(angle / 90)]
+    theta = math.radians(rotation_deg)
+    return math.cos(theta), math.sin(theta)
+
+
 def _geometry(
     params: dict[str, Any], world_x_mm: float, world_y_mm: float,
     rotation_deg: float = 0.0,
@@ -84,7 +93,6 @@ def _geometry(
     origin (the fixed_end port) by rotation_deg before translating to
     (world_x_mm, world_y_mm).
     """
-    import math
     L = float(params.get("length_mm", 30.0))
     t = float(params.get("thickness_mm", 0.5))
     half = t / 2.0
@@ -96,8 +104,7 @@ def _geometry(
         (0.0, half),
         (0.0, -half),
     ]
-    theta = math.radians(rotation_deg)
-    c, s = math.cos(theta), math.sin(theta)
+    c, s = _rotation_components(rotation_deg)
     outline = [
         (world_x_mm + c * x - s * y, world_y_mm + s * x + c * y)
         for (x, y) in local
@@ -211,8 +218,7 @@ def _analysis(
     section = _make_section_properties(params)
     seg_length = L / n_seg
 
-    theta = math.radians(rotation_deg)
-    cs, sn = math.cos(theta), math.sin(theta)
+    cs, sn = _rotation_components(rotation_deg)
 
     def _to_world(lx: float, ly: float) -> tuple[float, float]:
         return (world_x_mm + cs * lx - sn * ly, world_y_mm + sn * lx + cs * ly)

@@ -477,3 +477,27 @@ def test_symmetric_x_slot_contacts_group_solver_roundoff(thickness, reverse):
     )
 
     assert result["contacts"] == ["left", "right"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_reversed_cardinal_blade_keeps_symmetric_x_slot_contacts(reverse):
+    comp = _rigid_sides_with_rail_mounts(reverse)
+    modules = tuple(
+        replace(
+            module,
+            x_mm=80 if module.instance_id == "b0" else module.x_mm,
+            rotation_deg=180 if module.instance_id == "b0" else module.rotation_deg,
+            parameters={**module.parameters, "thickness_mm": 0.1}
+            if module.module_id == "fixed_guided_blade"
+            else module.parameters,
+        )
+        for module in comp.modules
+    )
+    result = rail_travel(
+        replace(comp, modules=modules),
+        force_n=5.0,
+        supports={"top": "clamp", "left": "pin_slot_x", "right": "pin_slot_x"},
+        limits_mm={"left": (0.00002, 0.00002), "right": (0.00002, 0.00002)},
+    )
+
+    assert result["contacts"] == ["left", "right"]
