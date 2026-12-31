@@ -41,6 +41,17 @@ retained. A failed trial can survive, particularly when protecting both families
 - **Allow family changes** permits the same switches with no reserved places.
 - **Widths only** keeps each child in its parent's family.
 
+## When no survivor passes simulation
+
+Verify each survivor in a generation. If none passes, **Fewest missed checks**
+lists the failed guides with the smallest number of misses beneath the cards.
+Select a guide there to inspect its results or branch from it. Ties stay in
+screen order. Inconclusive results and guides with unknown checks are excluded.
+The count says nothing about the size or severity of a miss. If a retry fails,
+the last completed simulation still counts.
+
+## Start another search
+
 **Run from baseline** starts again with both families and optionally locks bA.
 The checkboxes beside individual widths apply to branches and editable copies.
 Shared widths carry over when switching families. Added blades start at nominal
