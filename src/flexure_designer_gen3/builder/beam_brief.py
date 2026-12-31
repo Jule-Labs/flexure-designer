@@ -8,25 +8,52 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class BeamBrief(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
-    version: Literal[1] = 1
-    stroke: float = Field(gt=0, le=100)
-    ratio: float = Field(gt=0, le=10000)
-    tolerance: float = Field(gt=0, lt=100)
-    direction: Literal["same", "opposite", "unchecked"] = "unchecked"
-    max_force: float | None = Field(default=None, gt=0)
-    max_stress: float | None = Field(default=None, gt=0)
-    max_drift: float | None = Field(default=None, gt=0)
-    max_rotation_deg: float | None = Field(default=None, gt=0)
-    min_cross: float | None = Field(default=None, gt=0)
-    min_z: float | None = Field(default=None, gt=0)
-    min_cross_n_mm: float | None = Field(default=None, gt=0)
-    min_z_n_mm: float | None = Field(default=None, gt=0)
-    max_travel_n_mm: float | None = Field(default=None, gt=0)
-    input_id: str
-    output_id: str
-    mounts: list[str] = Field(min_length=1)
-    input_axis: Literal["x", "y"]
-    output_axis: Literal["x", "y"]
+    version: Literal[1] = Field(1, description="Beam brief schema version.")
+    stroke: float = Field(gt=0, le=100, description="Imposed input travel in mm.")
+    ratio: float = Field(
+        gt=0,
+        le=10000,
+        description="Input travel / output travel (dimensionless). Below 1 amplifies motion.",
+    )
+    tolerance: float = Field(gt=0, lt=100, description="Allowed relative ratio error in percent.")
+    direction: Literal["same", "opposite", "unchecked"] = Field(
+        "unchecked",
+        description="Required output direction relative to positive input along the selected axes.",
+    )
+    max_force: float | None = Field(default=None, gt=0, description="Maximum input force in N.")
+    max_stress: float | None = Field(default=None, gt=0, description="Maximum beam stress in MPa.")
+    max_drift: float | None = Field(
+        default=None,
+        gt=0,
+        description="Maximum transverse output drift as a percentage (%) of output travel.",
+    )
+    max_rotation_deg: float | None = Field(
+        default=None, gt=0, description="Maximum absolute output tilt in degrees."
+    )
+    min_cross: float | None = Field(
+        default=None,
+        gt=0,
+        description="Minimum transverse stiffness as a multiple of travel stiffness.",
+    )
+    min_z: float | None = Field(
+        default=None,
+        gt=0,
+        description="Minimum out-of-plane stiffness as a multiple of travel stiffness.",
+    )
+    min_cross_n_mm: float | None = Field(
+        default=None, gt=0, description="Minimum transverse stiffness in N/mm."
+    )
+    min_z_n_mm: float | None = Field(
+        default=None, gt=0, description="Minimum out-of-plane stiffness in N/mm."
+    )
+    max_travel_n_mm: float | None = Field(
+        default=None, gt=0, description="Maximum travel stiffness in N/mm."
+    )
+    input_id: str = Field(description="Input anchor ID.")
+    output_id: str = Field(description="Output anchor ID.")
+    mounts: list[str] = Field(min_length=1, description="IDs of all mount anchors.")
+    input_axis: Literal["x", "y"] = Field(description="Axis of applied input travel.")
+    output_axis: Literal["x", "y"] = Field(description="Axis of measured output travel.")
 
     def bind(self, comp):
         ports = [(a.id, a.role) for a in comp.anchors]

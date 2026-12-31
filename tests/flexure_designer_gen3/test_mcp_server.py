@@ -39,6 +39,7 @@ TOOLS = {
     "freeform_new",
     "freeform_get",
     "freeform_force_curve",
+    "freeform_compare",
     "freeform_bistable_states",
     "freeform_add_module",
     "freeform_update_module",
@@ -613,6 +614,201 @@ def test_freeform_force_curve_returns_untraceable_reason():
     assert not result["trace"]["ok"]
     assert result["trace"]["points"] == []
     assert "no input anchor" in result["trace"]["reason"]
+
+
+def _proposal_brief():
+    return {
+        "stroke": 0.1,
+        "ratio": 1.0,
+        "tolerance": 5.0,
+        "direction": "same",
+        "max_force": 1.0,
+        "max_stress": 150.0,
+        "input_id": "drive",
+        "output_id": "readout",
+        "mounts": ["baseA", "baseB"],
+        "input_axis": "x",
+        "output_axis": "x",
+    }
+
+
+async def _guide_pair(client, example="parallel_guide"):
+    designs = []
+    for _ in range(2):
+        seed = _ok(await client.call_tool("freeform_new", {"example_id": example}))
+        designs.append(
+            {
+                "design_id": seed["design_id"],
+                "revision": seed["revision"],
+                "process": "wire_edm",
+            }
+        )
+    return designs
+
+
+def test_freeform_compare_matches_route_and_preserves_saved_validation():
+    from fastapi.testclient import TestClient
+
+    from flexure_designer_gen3.server import app
+
+    brief = _proposal_brief()
+    objective = "force"
+
+    async def script(client):
+        families = _ok(await client.call_tool("list_families", {}))
+        assert "freeform_compare" in families["freeform"]["tools"]
+        designs = await _guide_pair(client)
+        _ok(await client.call_tool("validate_freeform", {"design_id": designs[0]["design_id"]}))
+        edited = _ok(
+            await client.call_tool(
+                "freeform_update_module",
+                {
+                    "design_id": designs[1]["design_id"],
+                    "revision": designs[1]["revision"],
+                    "instance_id": "left_blade",
+                    "parameters": {"thickness_mm": 0.45},
+                },
+            )
+        )
+        designs[1]["revision"] = edited["revision"]
+        before = [
+            _ok(await client.call_tool("freeform_get", {"design_id": item["design_id"]}))
+            for item in designs
+        ]
+        result = _ok(
+            await client.call_tool(
+                "freeform_compare", {"brief": brief, "designs": designs, "objective": objective}
+            )
+        )
+        after = [
+            _ok(await client.call_tool("freeform_get", {"design_id": item["design_id"]}))
+            for item in designs
+        ]
+        return before, designs, result, after
+
+    before, selected, result, after = session(script)
+    assert before[0]["builder_validation"]["verified"]
+    assert before == after
+    assert result["validation"]["status"] == "info"
+    assert result["comparison"]["ranking"] is not None
+    expected_body = {
+        "brief": brief,
+        "objective": objective,
+        "designs": [
+            {
+                "label": item["design_id"],
+                "revision": str(item["revision"]),
+                "composition": saved["composition"],
+                "process": item["process"],
+            }
+            for item, saved in zip(selected, before, strict=True)
+        ],
+    }
+    expected = TestClient(app).post("/api/builder/brief-compare", json=expected_body)
+    assert expected.status_code == 200, expected.text
+    assert result["comparison"] == expected.json()
+    assert all(row["brief"] is None for row in result["comparison"]["designs"])
+
+
+def test_freeform_compare_mixed_processes_withholds_ranking():
+    brief = _proposal_brief()
+
+    async def script(client):
+        designs = await _guide_pair(client)
+        designs[1]["process"] = "laser"
+        return _ok(await client.call_tool("freeform_compare", {"brief": brief, "designs": designs}))
+
+    result = session(script)
+    assert result["validation"]["status"] == "incomplete"
+    assert result["comparison"]["ranking"] is None
+    assert any(flag["category"] == "stock" for flag in result["comparison"]["flags"])
+
+
+def test_freeform_compare_rejects_stale_duplicate_malformed_and_unknown_designs():
+    brief = _proposal_brief()
+
+    async def script(client):
+        designs = await _guide_pair(client)
+        args = {"brief": brief, "designs": designs}
+        duplicate = {**args, "designs": [designs[0], designs[0]]}
+        stale = {
+            **args,
+            "designs": [designs[0], {**designs[1], "revision": designs[1]["revision"] + 1}],
+        }
+        malformed = {**args, "designs": [designs[0], {**designs[1], "process": "steel"}]}
+        unknown = {
+            **args,
+            "designs": [designs[0], {**designs[1], "design_id": "unknown-design"}],
+        }
+        return [
+            _error(await client.call_tool("freeform_compare", candidate))
+            for candidate in (duplicate, stale, malformed, unknown)
+        ]
+
+    errors = session(script)
+    assert any(word in errors[0].lower() for word in ("distinct", "duplicate", "unique"))
+    assert "revision" in errors[1].lower()
+    assert "process" in errors[2].lower()
+    assert "unknown-design" in errors[3]
+
+
+def test_freeform_compare_drift_percentage_and_amplification():
+    async def script(client):
+        async def compare(designs, **targets):
+            brief = {
+                **_proposal_brief(),
+                "max_force": None,
+                "max_stress": None,
+                "direction": "unchecked",
+                **targets,
+            }
+            return _ok(
+                await client.call_tool("freeform_compare", {"brief": brief, "designs": designs})
+            )
+
+        guides = await _guide_pair(client)
+        strict = await compare(guides, max_drift=0.002)
+        relaxed = await compare(guides, max_drift=2)
+        levers = await _guide_pair(client, "lever_amplifier")
+        lever = await compare(
+            levers,
+            mounts=["base"],
+            input_axis="y",
+            output_axis="y",
+            stroke=0.05,
+            ratio=1 / 3,
+            tolerance=10,
+        )
+        return strict, relaxed, lever
+
+    strict, relaxed, lever = session(script)
+    assert "No design meets all limits" in strict["validation"]["detail"]
+    assert strict["comparison"]["designs"][0]["metrics"]["failed"] == ["drift"]
+    assert not relaxed["comparison"]["designs"][0]["metrics"]["failed"]
+    metrics = lever["comparison"]["designs"][0]["metrics"]
+    assert metrics["travel_mm"] == pytest.approx(0.15, rel=0.01)
+    assert not metrics["failed"]
+
+
+def test_freeform_compare_lists_described_beam_brief_fields_and_units():
+    from flexure_designer_gen3.builder.beam_brief import BeamBrief
+
+    async def script(client):
+        tool = next(
+            item for item in (await client.list_tools()).tools if item.name == "freeform_compare"
+        )
+        return tool.input_schema
+
+    schema = session(script)
+    brief_schema = schema["$defs"]["BeamBrief"]["properties"]
+    assert set(BeamBrief.model_fields) <= set(brief_schema)
+    assert all(brief_schema[name].get("description") for name in BeamBrief.model_fields)
+
+    ratio = brief_schema["ratio"]["description"].lower()
+    assert "input" in ratio and "output" in ratio
+    assert "below 1 amplifies motion" in ratio
+    drift = brief_schema["max_drift"]["description"].lower()
+    assert "%" in drift and "output travel" in drift and "transverse" in drift
 
 
 def test_force_curve_keeps_partial_samples_without_claiming_completion(monkeypatch):

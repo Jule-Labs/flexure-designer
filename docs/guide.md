@@ -453,6 +453,32 @@ The guide and its Model limits are also available as the resources `flexure://do
 - A validation through `design_id` stays with the geometry it checked, as in the builder. A new name or group keeps it current. Any change of position, rotation, parameters, anchors or connections makes it historical: `builder_validation.verified` becomes false until `validate_freeform` runs again. Pass `revision` to refuse an edit when the design changed since you read it.
 - Designs live in the MCP server process. Add or change anchors through the composition given to `freeform_new`.
 
+### Compare Freeform revisions through MCP
+
+Call `freeform_compare` with two to eight distinct designs from this session. For example, create two copies of `parallel_guide`, change the left blade on the second, then substitute their actual IDs and current revisions from `freeform_get` below.
+
+```json
+{
+  "brief": {
+    "stroke": 0.1, "ratio": 1, "tolerance": 5, "direction": "same",
+    "max_force": 5, "max_stress": 150,
+    "input_id": "drive", "output_id": "readout", "mounts": ["baseA", "baseB"],
+    "input_axis": "x", "output_axis": "x"
+  },
+  "designs": [
+    {"design_id": "freeform-1", "revision": 1, "process": "wire_edm"},
+    {"design_id": "freeform-2", "revision": 2, "process": "wire_edm"}
+  ],
+  "objective": "force"
+}
+```
+
+This requests 0.1 mm travel at 1:1 within 5%, up to 5 N and 150 MPa. Specify the intended process for each design (`wire_edm`, `laser` or `fdm`). A stale revision rejects the request. The tool evaluates each geometry afresh against the shared brief. Session designs have no saved brief, so each row lists the brief for rechecking.
+
+The ratio is input travel divided by output travel. For 3× amplification use `ratio: 0.3333333333`. Both `max_drift` and `drift` are percentages of output travel. At 0.1 mm output travel, a transverse limit of 0.002 mm means `max_drift: 2`. Set `max_rotation_deg` in degrees and read `tilt` in µrad. Travel is in mm, input side motion in µm, force in N, stress in MPa and footprint area in mm². The cross and Z stiffness ratios are multiples of travel stiffness. Absolute stiffnesses are in N/mm.
+
+Read `comparison.flags` and `comparison.ranking_note` first. Differences in stock, process, mounts, load or axes and unresolved estimates prevent ranking. Otherwise the fewest missed limits come first, then the lowest `force`, `stress`, `drift` or `footprint`. Even the first design may miss a limit. This beam estimate leaves validation unchanged and cannot authorize export.
+
 ### Trace a Freeform design through MCP
 
 Start with `freeform_new` and `{"example_id":"parallel_guide"}`. Pass the returned ID and revision to `freeform_force_curve`. For example, if the first design is still at revision 1, use

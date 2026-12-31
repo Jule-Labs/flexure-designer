@@ -24,6 +24,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import httpx
+import pydantic
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.prompts import Prompt
@@ -33,6 +34,7 @@ from mcp.types import INVALID_PARAMS, ToolAnnotations
 from pydantic import Field
 
 from flexure_designer_gen3 import __version__
+from flexure_designer_gen3.builder.beam_brief import BeamBrief
 from flexure_designer_gen3.builder.force_target import ForceTarget
 from flexure_designer_gen3.proposal_plan import explore_parallel_guide
 
@@ -506,6 +508,15 @@ _VALIDATION_STATES = {
 }
 
 
+class ComparisonDesign(pydantic.BaseModel):
+    """A session revision and the intended process for this comparison."""
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    design_id: DesignIdArg
+    revision: int = Field(ge=1)
+    process: Literal["wire_edm", "fdm", "laser"]
+
+
 class FreeformDesigns:
     """Freeform designs created over MCP in this session, with their validation.
 
@@ -657,7 +668,8 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             "freeform_add_module, freeform_update_module, freeform_remove_module, "
             "freeform_connect and freeform_disconnect edit it, and validate_freeform with "
             "its design_id checks it. Any geometry edit makes an earlier validation "
-            "historical. Use freeform_force_curve or freeform_bistable_states with the "
+            "historical. Use freeform_compare to rank current revisions against one beam brief. "
+            "Use freeform_force_curve or freeform_bistable_states with the "
             "design id and revision for a "
             "read-only beam trace. A trace does not validate the design. "
             "Report the validation tier and the caveat with "
@@ -756,6 +768,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                     "freeform_example",
                     "freeform_new",
                     "freeform_get",
+                    "freeform_compare",
                     "freeform_force_curve",
                     "freeform_bistable_states",
                     "freeform_add_module",
@@ -1216,6 +1229,55 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             },
             anchors={a["id"]: [a["x_mm"], a["y_mm"]] for a in composition["anchors"]},
             joins=sorted(map(list, ff.joins(composition))),
+        )
+
+    get_revision = designs.get
+
+    @server.tool(
+        title="Compare Freeform revisions against one brief",
+        annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    )
+    async def freeform_compare(
+        brief: BeamBrief,
+        designs: Annotated[list[ComparisonDesign], Field(min_length=2, max_length=8)],
+        objective: Literal["force", "stress", "drift", "footprint"] = "force",
+    ) -> dict[str, Any]:
+        """Compare distinct current session designs with a shared linear beam brief.
+        Ratio is input travel / output travel. Drift and max_drift are percent of output
+        travel. Tilt is in µrad, max_rotation_deg in degrees. Travel is in mm, input_side_um
+        in µm, force in N, stress in MPa, footprint area in mm² and k_* in N/mm.
+        Supply each intended process explicitly.
+        Inspect flags, unresolved rows and failed limits before using the ranking.
+        No validation changes or export authorization."""
+        if len({item.design_id for item in designs}) != len(designs):
+            raise ToolError("Choose distinct design IDs for comparison.")
+        rows = []
+        for item in designs:
+            saved = get_revision(item.design_id, item.revision)
+            rows.append(
+                {
+                    "label": item.design_id,
+                    "revision": str(item.revision),
+                    "composition": saved["composition"],
+                    "process": item.process,
+                }
+            )
+        body = {"brief": brief.model_dump(mode="json"), "designs": rows, "objective": objective}
+        comparison = (await local.post("/api/builder/brief-compare", body)).json()
+        # A concurrent edit can supersede a revision while the solver runs.
+        for item in designs:
+            get_revision(item.design_id, item.revision)
+        detail = comparison["ranking_note"]
+        if comparison["ranking"] is not None and all(
+            row["metrics"]["failed"] for row in comparison["designs"]
+        ):
+            detail += " No design meets all limits."
+        return _envelope(
+            "Beam estimate",
+            "info" if comparison["ranking"] is not None else "incomplete",
+            "Freeform comparison",
+            detail + " No plate verification.",
+            comparison=comparison,
         )
 
     @server.tool(
