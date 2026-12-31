@@ -160,7 +160,7 @@
 
   function driftPercent(value) {
     if (!Number.isFinite(value)) return "—";
-    return value > 0 && value < 0.001 ? value.toExponential(2) : value.toFixed(3);
+    return value > 0 && value < 0.1 ? value.toExponential(2) : value.toFixed(3);
   }
 
   function showScreen(row) {
