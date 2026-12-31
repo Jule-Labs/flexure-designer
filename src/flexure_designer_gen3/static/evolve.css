@@ -41,6 +41,8 @@
 .ev-main { display: grid; grid-template-columns: minmax(0,1fr) 336px; }
 .ev-main > * { min-width: 0; padding: 16px 22px 20px; display: flex; flex-direction: column; gap: 10px; }
 .ev-inspect { border-left: 1px solid var(--workspace-line); }
+#ev-origin summary { cursor: pointer; margin-top: 6px; color: var(--workspace-active); }
+#ev-origin ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
 #ev-history { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 #ev-history button { min-width: 140px; white-space: pre; }
 #ev-history small { display: block; font-weight: 400; }

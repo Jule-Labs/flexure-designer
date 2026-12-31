@@ -47,3 +47,15 @@ Shared widths carry over when switching families. Added blades start at nominal
 width before mutation. The experiment samples widths from 0.6 to 2 mm and
 accepts 1–12 generations per run, including G0. A branch needs at least two
 generations to produce children.
+
+## Trace a guide back to its parent
+
+With seed 17 and **Protect both families**, select G2. In the trial menu,
+choose **Compound #11** and expand **Changes from parent**. This trial
+switched from direct to compound, added two inner blades and widened bA
+from 0.6000 to 0.6210 mm. The list omits unchanged blades.
+
+Select **Direct #6** beside the birth generation to inspect the parent.
+Its own changes show how bB reached 0.6165 mm. Follow **Direct #2** back
+to the starting guide. G0 has no parent within the run, including when you
+start a branch from another search.
