@@ -33,8 +33,11 @@
       <div class="ev-inspect">
         <div class="ev-line"><h3 id="ev-name">Select a guide</h3><button id="ev-pin">Pin</button></div>
         <div id="ev-origin"></div>
-        <table></table>
-        <div id="ev-result"></div>
+        <table aria-label="Initial beam screening estimates"></table>
+        <div>
+          <div id="ev-result"></div>
+          <div id="ev-pin-result" hidden></div>
+        </div>
         <h3>Lock blade widths <small>mm</small></h3>
         <div id="ev-widths"></div>
         <button id="ev-branch">Evolve from selection</button>
@@ -146,6 +149,54 @@
     animate();
   }
 
+  function screenResult(candidate) {
+    if (candidate.reason) return candidate.reason;
+    if (!candidate.metrics) return "No result returned.";
+    const misses = {z: "out-of-plane stiffness ratio", cross: "cross-axis stiffness ratio"};
+    const failed = candidate.metrics.failed;
+    return failed.length ? "Missed " + failed.map(key => misses[key] || key).join(", ")
+      : "All initial checks passed";
+  }
+
+  function driftPercent(value) {
+    if (!Number.isFinite(value)) return "—";
+    return value > 0 && value < 0.001 ? value.toExponential(2) : value.toFixed(3);
+  }
+
+  function showScreen(row) {
+    const table = get("table");
+    table.replaceChildren();
+    const header = table.insertRow();
+    for (const label of pin ? ["Screen", "Selected", "Pinned"] : ["Screen", "Selected"]) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = label;
+      header.append(cell);
+    }
+    const addRow = (label, read) => {
+      const tr = table.insertRow();
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = label;
+      tr.append(heading);
+      for (const candidate of pin ? [row, pin] : [row]) {
+        tr.insertCell().textContent = candidate.metrics ? read(candidate.metrics) : "—";
+      }
+    };
+    addRow("Force (N)", m => m.force?.toFixed(3) ?? "—");
+    addRow("Stress (MPa)", m => m.stress?.toFixed(1) ?? "—");
+    addRow("Travel (mm)", m => m.travel_mm?.toFixed(5) ?? "—");
+    addRow("Output direction", m => m.output_sign === 1 ? "Same" : m.output_sign === -1 ? "Opposite" : "—");
+    addRow("Drift (%)", m => driftPercent(m.drift));
+    addRow("Missed checks", m => m.failed.length);
+
+    const comparing = pin && pin !== row;
+    get("#ev-result").textContent = (comparing ? "Selected · " : "") + screenResult(row);
+    const pinned = get("#ev-pin-result");
+    pinned.hidden = !comparing;
+    pinned.textContent = comparing ? "Pinned · " + screenResult(pin) : "";
+  }
+
   function inspect() {
     const row = run?.selected;
     get(".ev-inspect").hidden = !row;
@@ -162,21 +213,7 @@
         choose(parent);
       }));
     }
-    const table = get("table");
-    table.replaceChildren();
-    const addRow = cells => {
-      const tr = table.insertRow();
-      for (const cell of cells) tr.insertCell().textContent = cell;
-    };
-    addRow(pin ? ["Screen", "Selected", "Pinned"] : ["Screen", "Selected"]);
-    for (const [label, key, digits] of [["Force (N)", "force", 3], ["Stress (MPa)", "stress", 1],
-      ["Travel (mm)", "travel_mm", 5], ["Missed checks", "failed", 0]]) {
-      const value = r => key === "failed" ? r.metrics?.failed.length ?? "—" : r.metrics?.[key]?.toFixed(digits) ?? "—";
-      addRow([label, value(row), ...(pin ? [value(pin)] : [])]);
-    }
-    const misses = {z: "out-of-plane stiffness ratio", cross: "cross-axis stiffness ratio"};
-    get("#ev-result").textContent = row.reason || (!row.metrics ? "No result returned." : row.metrics.failed.length ?
-      "Missed " + row.metrics.failed.map(key => misses[key] || key).join(", ") : "All initial checks passed");
+    showScreen(row);
     const widths = get("#ev-widths");
     widths.replaceChildren();
     const branch = get("#ev-branch");
