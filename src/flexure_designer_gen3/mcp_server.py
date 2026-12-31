@@ -645,7 +645,7 @@ def _freeform_modules(catalog: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def build_server(studio: Studio | None = None) -> MCPServer:
     """Create the MCP server. Tests pass a Studio bound to their own app."""
     local = studio or Studio()
-    session_designs = FreeformDesigns()
+    designs = FreeformDesigns()
     server = MCPServer(
         name="flexure-designer",
         title="Flexure Designer",
@@ -1052,7 +1052,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             raise ToolError("Give either a composition or a design_id.")
         design = None
         if design_id is not None:
-            design = session_designs.get(design_id)
+            design = designs.get(design_id)
             composition = design["composition"]
             key, revision = geometry_key(composition), design["revision"]
         result = await _validate(composition, process)
@@ -1098,7 +1098,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         """Apply edit(composition) -> (composition, info) to a design."""
         from flexure_designer_gen3 import freeform_edit as ff
 
-        design = session_designs.get(design_id, revision)
+        design = designs.get(design_id, revision)
         before = ff.joins(design["composition"])
         try:
             composition, info = edit(design["composition"])
@@ -1109,7 +1109,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             raise ToolError(
                 f"The edit failed ({type(exc).__name__}). Details are in the server log on stderr."
             ) from exc
-        session_designs.commit(design, composition)
+        designs.commit(design, composition)
         after = ff.joins(composition)
         focus = info.pop("focus", focus)
         if focus is not None:
@@ -1167,7 +1167,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             data = ff.canonical(data)
         except ff.EditError as exc:
             raise ToolError(str(exc)) from None
-        return _design_result(session_designs.new(data, source), source=source)
+        return _design_result(designs.new(data, source), source=source)
 
     @server.tool(title="Read a Freeform design")
     async def freeform_get(
@@ -1180,8 +1180,8 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         from flexure_designer_gen3 import freeform_edit as ff
 
         if design_id is None:
-            return _reference(designs=session_designs.summary())
-        design = session_designs.get(design_id)
+            return _reference(designs=designs.summary())
+        design = designs.get(design_id)
         composition = design["composition"]
         return _design_result(
             design,
@@ -1194,6 +1194,8 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             joins=sorted(map(list, ff.joins(composition))),
         )
 
+    get_revision = designs.get
+
     @server.tool(
         title="Compare Freeform revisions against one brief",
         annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
@@ -1204,14 +1206,17 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         objective: Literal["force", "stress", "drift", "footprint"] = "force",
     ) -> dict[str, Any]:
         """Compare distinct current session designs with a shared linear beam brief.
-        Use mm, N, MPa and percent tolerance. Supply each intended process explicitly.
+        Ratio is input travel / output travel. Drift and max_drift are percent of output
+        travel. Tilt is in µrad, max_rotation_deg in degrees. Travel is in mm, input_side_um
+        in µm, force in N, stress in MPa, footprint area in mm² and k_* in N/mm.
+        Supply each intended process explicitly.
         Inspect flags, unresolved rows and failed limits before using the ranking.
         No validation changes or export authorization."""
         if len({item.design_id for item in designs}) != len(designs):
             raise ToolError("Choose distinct design IDs for comparison.")
         rows = []
         for item in designs:
-            saved = session_designs.get(item.design_id, item.revision)
+            saved = get_revision(item.design_id, item.revision)
             rows.append(
                 {
                     "label": item.design_id,
@@ -1224,12 +1229,17 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         comparison = (await local.post("/api/builder/brief-compare", body)).json()
         # A concurrent edit can supersede a revision while the solver runs.
         for item in designs:
-            session_designs.get(item.design_id, item.revision)
+            get_revision(item.design_id, item.revision)
+        detail = comparison["ranking_note"]
+        if comparison["ranking"] is not None and all(
+            row["metrics"]["failed"] for row in comparison["designs"]
+        ):
+            detail += " No design meets all limits."
         return _envelope(
             "Beam estimate",
             "info" if comparison["ranking"] is not None else "incomplete",
             "Freeform comparison",
-            comparison["ranking_note"] + " No plate verification.",
+            detail + " No plate verification.",
             comparison=comparison,
         )
 
@@ -1253,7 +1263,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         mm and N, stop and step checks, and an optional target score. Defaults to the
         declared stroke and target direction (otherwise +1). Inspect trace.ok, ended,
         step_check and notes before interpreting any samples. No export authorization."""
-        design = session_designs.get(design_id, revision)
+        design = designs.get(design_id, revision)
         body = {"composition": design["composition"], "n_points": n_points}
         if direction is not None:
             if direction not in (-1, 1):
@@ -1292,7 +1302,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         force curve in mm and N. Read states.metrics.bistable_result, second_state_stability
         and states.note. A snapped shape alone does not establish stability. A finite trace
         can miss other equilibria. Does not edit, validate or authorize export."""
-        design = session_designs.get(design_id, revision)
+        design = designs.get(design_id, revision)
         path = f"/api/builder/bistable_states?max_arc_steps={max_arc_steps}"
         states = (await local.post(path, design["composition"])).json()
         metrics = states["metrics"]
