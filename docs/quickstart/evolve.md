@@ -16,10 +16,13 @@ cards to compare both ranks. Evolve only runs simulations you request.
 
 Screen rank is the card position. Simulation rank includes only guides that
 passed every simulation check and have an input force result. Lower force
-comes first, with trial ID breaking ties. For example, a guide ranked third
-on screen can lead the simulation passes while two other guides are still
-unchecked. The summary updates as more results arrive. A failed retry keeps
-the last completed result and marks it in the table.
+comes first, with trial ID breaking ties. Ranking uses the unrounded force
+value. The table displays force rounded to 0.001 N. The summary counts passed,
+failed, inconclusive, unchecked, checking and request error results separately.
+It names a leader after at least two guides pass. For example, a guide ranked
+third on screen can lead the simulation passes while other guides remain
+unchecked. The summary updates as results arrive. A failed retry keeps the last
+completed result and marks the request error in the table and summary.
 
 The comparison follows the selected generation. An older survivor keeps
 its simulation if it survives again in the same run. A new search starts

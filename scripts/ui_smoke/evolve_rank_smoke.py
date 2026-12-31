@@ -92,7 +92,8 @@ def main():
             if index == 0:
                 page.locator("#ev-ranks summary").click()
                 expect(page.locator("#ev-ranks")).to_be_visible()
-                expect(page.locator("#ev-ranks summary")).to_contain_text("1 of 4 passed")
+                expect(page.locator("#ev-ranks summary")).to_contain_text("1 passed · 3 unchecked")
+                expect(page.locator("#ev-ranks summary")).not_to_contain_text("leads among passes")
                 for unchecked in range(1, 4):
                     assert _cell(_row(page, unchecked), 4).inner_text() == "Unchecked"
 
@@ -108,6 +109,10 @@ def main():
         assert _cell(_row(page, 1), 2).inner_text() == "1"
         assert _cell(_row(page, 1), 3).inner_text() == "1.200 N"
         assert _cell(_row(page, 1), 4).inner_text() == "Passed"
+        expect(page.locator("#ev-ranks summary")).to_contain_text(
+            "2 passed · 1 failed · 1 inconclusive"
+        )
+        expect(page.locator("#ev-ranks summary")).to_contain_text("leads among passes")
         for index, status in ((2, "Failed"), (3, "Inconclusive")):
             assert _cell(_row(page, index), 2).inner_text() == "—"
             assert _cell(_row(page, index), 3).inner_text() == "—"
@@ -118,6 +123,9 @@ def main():
         cards.nth(1).click()
         page.locator("#ev-verify").click()
         expect(_cell(_row(page, 1), 4)).to_have_text("Passed · retry failed")
+        expect(page.locator("#ev-ranks summary")).to_contain_text(
+            "2 passed · 1 failed · 1 inconclusive · 1 request error"
+        )
         expect(_cell(_row(page, 1), 2)).to_have_text("1")
         expect(_cell(_row(page, 1), 3)).to_have_text("1.200 N")
 

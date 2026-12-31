@@ -47,6 +47,7 @@
       <details id="ev-ranks" hidden>
         <summary></summary>
         <p>Only full simulation passes rank, by lowest input force then trial ID.
+          Ranks use unrounded force values; the table displays force to 0.001 N.
           Screen order stays unchanged. A retry keeps the last completed result.</p>
         <table aria-label="Survivor rankings">
           <thead><tr><th>Guide</th><th>Screen rank</th><th>Simulation rank</th>
@@ -228,9 +229,20 @@
     // Match guide_finalists: a failed check never competes on force alone.
     const passing = rows.filter(r => r.verification?.status === "verified" && Number.isFinite(load(r)));
     passing.sort((a, b) => load(a) - load(b) || a.id - b.id);
-    const leader = passing[0];
+    const leader = passing.length >= 2 ? passing[0] : null;
     const summary = panel.querySelector("summary");
-    summary.textContent = "G" + run.index + " simulation · " + passing.length + " of " + rows.length + " passed";
+    const counts = {passed: passing.length, failed: 0, inconclusive: 0, unchecked: 0, checking: 0};
+    for (const row of rows) {
+      if (passing.includes(row)) continue;
+      if (row.verification?.status === "failed") counts.failed++;
+      else if (row.verification) counts.inconclusive++;
+      else if (row === verifying) counts.checking++;
+      else if (!row.verifyError) counts.unchecked++;
+    }
+    const parts = Object.entries(counts).filter(([, n]) => n).map(([label, n]) => n + " " + label);
+    const errors = rows.filter(r => r.verifyError).length;
+    if (errors) parts.push(errors + (errors === 1 ? " request error" : " request errors"));
+    summary.textContent = "G" + run.index + " simulation · " + parts.join(" · ");
     if (leader) {
       summary.textContent += " · " + title(leader) + " leads among passes (screen #" + (rows.indexOf(leader) + 1) + ")";
     }
