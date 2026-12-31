@@ -537,7 +537,9 @@ Ask your assistant to call `freeform_project` for the revision you chose. For a 
 }
 ```
 
-Save only the returned `project` object as `selected.flexure.json`. In **Project → Open project**, select that file and inspect **Tune flexures**. The right blade stays locked. Use an empty list for no locks. Only guided blade and notch hinge instance IDs are supported.
+Save only the returned `project` object as `selected.flexure.json`. In **Project → Open project**, select that file and inspect **Tune flexures**. The right blade stays locked. The lock list adds to existing locks. Pass an empty list to keep only the saved locks. Only guided blade and notch hinge instance IDs are supported.
+
+For a design imported from **Save JSON**, the project retains the interface brief, tuning keep-outs, minimum web and search settings. The new beam brief supplies stroke and ratio. Open linked stage files directly with **Load JSON** to retain their stage constraints.
 
 The brief must match the design’s anchor IDs and axes. The ratio is input travel divided by output travel. Drift is a percentage of output travel. Choose the intended process explicitly (`wire_edm`, `laser` or `fdm`). This prepares an editable copy and leaves the MCP session untouched. Run validation again in the builder before relying on any checks.
 

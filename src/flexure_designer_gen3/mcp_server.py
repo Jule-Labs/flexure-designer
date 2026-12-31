@@ -1494,7 +1494,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         locked: Annotated[list[str], Field(description="Blade or notch IDs to lock in tuning.")],
     ) -> dict[str, Any]:
         """Return a project for the current revision. Save just project as .flexure.json
-        and use Project → Open project. Use [] for no locks. Stroke is in mm, ratio is
+        and use Project → Open project. Locks add to saved locks. Stroke is in mm, ratio is
         input/output travel, tolerance and transverse drift are percentages. Force is
         in N, stress in MPa, rotation in degrees, cross and Z stiffness in multiples
         of travel stiffness or N/mm for *_n_mm. No file write or imported validation."""
@@ -1505,23 +1505,16 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         comp = composition_from_dict(composition)
         try:
             brief.bind(comp)
+            project = make_project(
+                composition,
+                brief.model_dump(mode="json"),
+                locked,
+                revision,
+                process=process,
+                design_id=design_id,
+            )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
-        tunable = {
-            m.instance_id
-            for m in comp.modules
-            if m.module_id in ("fixed_guided_blade", "notch_hinge")
-        }
-        if len(set(locked)) != len(locked) or not set(locked) <= tunable:
-            raise ToolError("Use distinct guided blade or notch hinge instance IDs for locks.")
-        project = make_project(
-            composition,
-            brief.model_dump(mode="json"),
-            locked,
-            revision,
-            process=process,
-            design_id=design_id,
-        )
         return _reference(design_id=design_id, revision=revision, project=project)
 
     @server.resource(

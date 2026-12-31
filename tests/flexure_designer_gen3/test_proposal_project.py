@@ -263,3 +263,40 @@ def test_rejected_no_op_edit_consumes_one_trial(monkeypatch):
     assert rejected["revision"] is None and "force_n" not in rejected
     assert valid["revision"] == 2
     assert report["selected"] == valid["design_id"] and project is not None
+
+
+def test_saved_builder_constraints_survive_project_handoff():
+    from copy import deepcopy
+
+    from flexure_designer_gen3.proposal_project import make_project
+
+    geometry = loop.composition_to_dict(loop.get_example("parallel_guide"))
+    interface = {"points": {key: {"x": 1, "y": 2} for key in ("a", "b", "input", "output")}}
+    original = {
+        "objective": "stress",
+        "min_web": 0.35,
+        "range_pct": 12,
+        "locked": ["left_blade"],
+        "keepouts": [{"x": 0, "y": 0, "width": 1, "height": 1}],
+    }
+    imported = {
+        **geometry,
+        "interface_brief": interface,
+        "flexure_tuning": {"settings": {**original, "stroke": 1, "ratio": 2}},
+    }
+    before = deepcopy(imported)
+    brief = {"stroke": 0.1, "ratio": 1}
+    project = make_project(imported, brief, [], 1)
+    data = project["designs"][0]["data"]
+    for item in (data, data["source"]):
+        assert item["composition"] == geometry
+        assert item["interfaceBrief"] == interface
+        assert item["settings"]["tuning"] == {**original, **brief}
+    assert imported == before
+    for invalid in (
+        {"link": {}},
+        {"settings": {"locked": ["gone"]}},
+        {"settings": {"keepouts": [{"x": 0}]}},
+    ):
+        with pytest.raises(ValueError):
+            make_project({**geometry, "flexure_tuning": invalid}, brief, [], 1)
