@@ -89,6 +89,50 @@
     return svg;
   }
 
+  function parentChanges(parent, row) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Changes from parent";
+    details.append(summary);
+    const list = document.createElement("ul");
+    const change = text => {
+      const item = document.createElement("li");
+      item.textContent = text;
+      list.append(item);
+    };
+    if (parent.family !== row.family) {
+      const name = family => family === "compound" ? "Compound" : "Direct";
+      change(name(parent.family) + " → " + name(row.family));
+      const length = (trial, id) => trial.data?.composition.modules
+        .find(m => m.instance_id === id)?.parameters.length_mm;
+      for (const id of Object.keys(parent.widths)) {
+        if (!Object.hasOwn(row.widths, id)) continue;
+        const from = length(parent, id);
+        const to = length(row, id);
+        if (!Number.isFinite(from) || !Number.isFinite(to)) {
+          change(id + " length change unavailable");
+        } else if (from !== to) {
+          change(id + " length " + from + " → " + to + " mm");
+        }
+      }
+    }
+    const before = parent.widths;
+    const after = row.widths;
+    for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (!Object.hasOwn(before, id)) {
+        change("Added " + id + " " + after[id].toFixed(4) + " mm");
+      } else if (!Object.hasOwn(after, id)) {
+        change("Removed " + id + " " + before[id].toFixed(4) + " mm");
+      } else if (before[id] !== after[id]) {
+        change(id + " " + before[id].toFixed(4) + " → " + after[id].toFixed(4) + " mm");
+      }
+    }
+    details.append(list);
+    details.open = !!row.changesOpen;
+    details.ontoggle = () => { row.changesOpen = details.open; };
+    return details;
+  }
+
   function choose(row) {
     run.selected = row;
     trials.value = row.id;
@@ -160,7 +204,7 @@
       origin.append(" from ", button(title(parent), () => {
         showGeneration(parent.generation);
         choose(parent);
-      }));
+      }), parentChanges(parent, row));
     }
     const table = get("table");
     table.replaceChildren();
