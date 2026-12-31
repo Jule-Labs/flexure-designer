@@ -38,6 +38,7 @@ from flexure_designer_gen3.builder.materials import (
     material_props,
     modal_density,
     print_fatigue_placeholders,
+    print_warnings,
     uses_user_material,
 )
 from flexure_designer_gen3.builder.plywood import (
@@ -263,15 +264,22 @@ def dynamics_fatigue_report(
             checks["resonance"]["reason"] = "First mode unavailable (density or modal solve)"
     if "min_fatigue_cycles" in spec:
         life = math.inf if fat.get("infinite") else fat["cycles"]
-        checks["fatigue"] = {"target_cycles": spec["min_fatigue_cycles"], "cycles": (None if fat.get("infinite") else fat["cycles"]),
-                             "infinite": fat.get("infinite", False),
-                             "pass": None if life is None else life >= spec["min_fatigue_cycles"]}
+        checks["fatigue"] = {
+            "target_cycles": spec["min_fatigue_cycles"],
+            "cycles": (None if fat.get("infinite") else fat["cycles"]),
+            "infinite": fat.get("infinite", False),
+            "pass": None if life is None else life >= spec["min_fatigue_cycles"],
+        }
         if caution:
             checks["fatigue"]["pass"] = None
             # Placeholder data prevents an assessment, but must not hide an
             # independent static-yield warning found by the stress calculation.
             mean, strength = fat.get("mean_stress_mpa"), fat.get("yield_mpa")
-            static_note = fat["note"] if mean is not None and strength is not None and mean >= strength else ""
+            static_note = (
+                fat["note"]
+                if mean is not None and strength is not None and mean >= strength
+                else ""
+            )
             checks["fatigue"]["reason"] = "; ".join(filter(None, (caution, static_note)))
         elif life is None:
             checks["fatigue"]["reason"] = fat["note"]
@@ -286,6 +294,7 @@ def dynamics_fatigue_report(
         "checks": checks,
         # User-supplied materials with their sources (issue #45).
         "user_materials": material_reports(comp),
+        "print_warnings": print_warnings(comp),
         "fidelity": caution or (
             ("EXPERIMENTAL isotropic plywood approximation; " if plywood_materials(comp) else "")
             + "linear modal with user-supplied material values; no fatigue-life estimate"

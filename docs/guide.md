@@ -282,6 +282,8 @@ The 3MF is in millimetres. It records the material name, sheet thickness and tec
 
 For PLA and PETG, expand the warning count in the validation card. The model assumes isotropic material at 100% infill. The generic stiffness and yield estimates have no recorded print orientation. A passing fatigue margin only compares stress with a placeholder. It cannot establish cycle life.
 
+The **Requirements** scorecard and printable report flag creep under constant load and loss of holding force at fixed deflection. The dynamics API returns these notes in `print_warnings`.
+
 In **Requirements**, a PLA or PETG flexure leaves the fatigue target unassessed, even in a mixed-material design. If another target fails, the scorecard and printable report show **DOES NOT MEET REQUIREMENTS**. If all other targets pass, they show **INCOMPLETE**. For example, a small stroke can put the estimated stress below the placeholder endurance limit. That does not demonstrate infinite life. The dynamics API keeps the raw estimate in `fatigue` for comparison. Read `checks.fatigue.pass` (null here) and `checks.fatigue.reason` for the target decision.
 
 For a flat blade bending in its own plane, compare the model with the X-Y column. Z describes loading across layers. The print notes include these typical values from Polymaker’s test specimens alongside the estimates used by the solver.
