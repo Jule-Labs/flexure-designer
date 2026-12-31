@@ -1,0 +1,10 @@
+{
+  "name": "flexure-designer-web-check",
+  "private": true,
+  "description": "Headless checks for the browser build (web/dist)",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "pyodide": "0.29.5"
+  }
+}

@@ -1,0 +1,5 @@
+dist/
+check/node_modules/
+check/.pyodide-cache/
+check-*.png
+check-*.zip

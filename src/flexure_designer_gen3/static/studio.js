@@ -83,6 +83,7 @@ const geometry = id("geometry");
 const numberFormat = new Intl.NumberFormat("en-US", {maximumFractionDigits: 3});
 const statusLabels = {
   candidate: "Beam estimate", fails: "Outside limits", incomplete: "Incomplete", pass: "Pass",
+  provisional: "Provisional (browser)",
 };
 
 function newSession(spec) {
@@ -1319,10 +1320,12 @@ function renderVerification() {
     incomplete: candidate.verified ? "Some simulation results are unavailable." :
       "Some preliminary estimates are unavailable.",
     pass: "Plate and beam checks passed. Z stiffness is a 3D beam estimate.",
+    provisional: "Checks passed on the browser mesher. Verify in the desktop app before cutting.",
   };
   const labels = {
     candidate: "Beam estimate", fails: "Outside target limits",
     incomplete: "Assessment incomplete", pass: "Simulation passed",
+    provisional: "Provisional (browser)",
   };
   const stage = candidate.verified ? "Simulation" : "Beam estimate";
   const dirty = isDirty();
@@ -1411,7 +1414,8 @@ function renderVerification() {
   const plateReady = !dirty && candidate.verified && candidate.status === "pass";
   for (const extension of ["svg", "dxf"]) {
     const button = make("button", {type: "button", class: "button",
-      title: plateReady ? "Download verified " + extension.toUpperCase() + " plate" : "Available after simulation passes",
+      title: plateReady ? "Download verified " + extension.toUpperCase() + " plate" : candidate.provisional ?
+        "Verified plate files need the desktop app" : "Available after simulation passes",
       "aria-label": "Export " + extension.toUpperCase(), "data-export": extension}, icon("download"), extension.toUpperCase());
     button.disabled = !plateReady;
     button.addEventListener("click", () => exportPlate(extension));

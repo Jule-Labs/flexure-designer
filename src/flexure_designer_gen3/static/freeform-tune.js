@@ -395,7 +395,7 @@ const freeformTune = (() => {
     ui.cancel.textContent = pending?.label || "Cancel run";
     ui.verify.hidden = !stage || !result || !!verification;
     ui.verify.disabled = busy;
-    ui.dxf.hidden = !verification?.converged || !verification.plate || !!verification.plate.failed?.length ||
+    ui.dxf.hidden = !verification?.converged || verification.provisional || !verification.plate || !!verification.plate.failed?.length ||
       verification.plate.drawing?.eligible === false || !!plateProblem();
     ui.dxf.disabled = busy;
     ui.apply.hidden = !result?.changes.length;
@@ -539,7 +539,8 @@ const freeformTune = (() => {
       updateActions();
       const failed = verification.plate?.failed?.length;
       const problem = plateProblem();
-      status(problem || (verification.converged ? failed ? "Plate check returned limit failures." : "Plate check converged."
+      status(problem || (verification.converged ? failed ? "Plate check returned limit failures."
+        : verification.provisional ? "Provisional plate check converged (browser mesher)." : "Plate check converged."
         : "Plate check did not converge."), !!problem || !verification.converged || !!failed);
       const panel = ui.results.querySelector(".ft-plate");
       panel?.querySelector("h4").focus({preventScroll: true});
@@ -605,7 +606,7 @@ const freeformTune = (() => {
     const svg = document.createElementNS(svgNS, "svg");
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Verified plate outline");
+    svg.setAttribute("aria-label", verification.provisional ? "Provisional plate outline" : "Verified plate outline");
     const outline = document.createElementNS(svgNS, "path");
     outline.setAttribute("d", path);
     outline.setAttribute("fill-rule", "evenodd");
@@ -624,14 +625,15 @@ const freeformTune = (() => {
     if (changes.length) {
       if (!useStage()) title = "Improved proposal";
       else if (problem) title = "Plate check rejected the proposal";
-      else title = verification ? "Plate-verified proposal" : "Beam proposal";
+      else title = verification?.provisional ? "Provisional plate proposal (browser)"
+        : verification ? "Plate-verified proposal" : "Beam proposal";
     }
     const plate = verification?.plate;
     const baseline = verification?.baseline;
     const plateColumns = baseline ? [["Before", baseline], ["Proposed", plate]] : [["Plate", plate]];
     const disagreement = plate && changes.length && !plate.failed?.length && data.after?.failed?.length;
     const verified = verification ? node("section", {class: "ft-subresult ft-plate"},
-      node("h4", {tabindex: "-1"}, "Plate verification"),
+      node("h4", {tabindex: "-1"}, verification.provisional ? "Provisional plate check" : "Plate verification"),
       problem ? node("p", {class: "ft-plate-warning"}, problem) : "",
       node("p", {class: "ft-quiet"}, verification.converged ? "Finite-element check converged." : "Finite-element check did not converge."),
       baseline?.converged === false ? node("p", {class: "ft-failures"}, "Baseline plate did not converge.") : "",

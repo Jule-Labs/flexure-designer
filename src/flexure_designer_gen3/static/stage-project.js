@@ -205,7 +205,8 @@ function describeStageProject() {
   const savedCheck = selection?.geometry ? (stockMatches ? savedStock.result : null) : record?.plate;
   let status = design ? "Beam estimate" : "Stage brief";
   if (check) status = !check.converged || check.unresolved?.length ? "Plate check incomplete" :
-    check.failed.length ? "Outside checked plate limits" : "Within checked plate limits";
+    check.failed.length ? "Outside checked plate limits" :
+    check.provisional ? "Provisional plate check (browser)" : "Within checked plate limits";
   else if (selection?.geometryError) status = "Saved slotted contour · unavailable for checks";
   else if (savedCheck) status = "Saved plate evidence · recheck required";
   else if (selection?.geometry) status = "Slotted plate · awaiting check";
