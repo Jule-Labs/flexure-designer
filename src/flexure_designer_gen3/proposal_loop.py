@@ -16,9 +16,9 @@ from .builder.composition import composition_from_dict, composition_to_dict
 from .builder.examples import get_example
 from .freeform_edit import canonical
 from .mcp_server import build_server
+from .proposal_plan import WIDTHS_MM, validate_plan
 from .proposal_project import make_project
 
-WIDTHS_MM = (0.7, 0.45, 0.4)
 LOCKED = ["right_blade"]
 
 
@@ -93,18 +93,9 @@ def _supports_pass(audit, stroke, tolerance):
     )
 
 
-def _validate_plan(widths_mm: tuple[float, ...], budget: int) -> None:
-    if type(budget) is not int or not 1 <= budget <= len(widths_mm):
-        raise ValueError("Choose a budget from 1 to the number of proposed widths.")
-    if any(type(w) not in (int, float) or not math.isfinite(w) or w <= 0 for w in widths_mm):
-        raise ValueError("Choose finite positive widths in mm.")
-    if len(set(widths_mm)) != len(widths_mm):
-        raise ValueError("Choose distinct widths in mm.")
-
-
 async def propose(client, max_force: float, budget: int, widths_mm: tuple[float, ...] = WIDTHS_MM):
     """Compare independent copies. A new brief always starts a new evaluation."""
-    _validate_plan(widths_mm, budget)
+    validate_plan(widths_mm, budget)
     brief = BeamBrief(
         stroke=0.1,
         ratio=1.0,
@@ -287,7 +278,7 @@ def main():
     widths = tuple(args.width_mm or WIDTHS_MM)
     budget = len(widths) if args.budget is None else args.budget
     try:
-        _validate_plan(widths, budget)
+        validate_plan(widths, budget)
     except ValueError as exc:
         parser.error(str(exc))
     if args.directory.exists():

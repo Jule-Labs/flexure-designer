@@ -479,7 +479,11 @@ If the direction is correct, the result is `not_found_within_limits` and `states
 
 ### Ask an assistant to propose a guide
 
-Start the loop yourself in a client connected to the local MCP server. Here is a reusable prompt. Change the budget, widths and limits before starting.
+Start the loop yourself in a client connected to the local MCP server. In clients with MCP prompt support, choose `explore_parallel_guide`. Retrieving the prompt only prepares text. Review it before asking your assistant to run the tools.
+
+The defaults match the example below. Pass arguments as strings. For example, `widths_mm="0.8,0.6,0.4"`, `budget="2"`, `max_force_n="4"` and `max_stress_mpa="120"` request the first two widths under 4 N and 120 MPa limits. Use distinct positive widths. The budget defaults to all supplied widths and cannot exceed their count. Rejected trials count toward the budget. These instructions guide the assistant. For a programmatically enforced trial count, use the local replay below.
+
+If your client lacks a prompt menu, paste this request and adjust the limits before sending.
 
 > Use the Flexure Designer MCP tools to explore up to three independent copies of parallel_guide. Keep the anchors, material, depth and right_blade fixed. For each freeform_new result, pass its revision to freeform_update_module and change only left_blade thickness_mm. Try 0.70, 0.45 and 0.40 mm in that order. Validate each design_id with wire_edm and read it back with freeform_get. Reject stale or incomplete evidence. At +0.10 mm X input require same-direction X output, 1:1 travel within 5%, at most 5 N input force and 150 MPa peak stress. Rank eligible designs by lowest input force. Report each ID, revision, evidence type and rejection reason. If a target is missing from the tool results, mark it unresolved. If the brief changes, start a new comparison. Stop at the budget. Do not claim a verified export or operate machinery.
 
