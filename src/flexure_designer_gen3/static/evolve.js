@@ -349,6 +349,7 @@
   trials.onchange = () => { run.browsing = true; choose(run.rows.get(Number(trials.value))); };
   function editable(row) {
     const data = structuredClone(row.data);
+    data.beamBrief = structuredClone(data.source.beamBrief);
     data.settings.tuning.locked = data.source.settings.tuning.locked = data.source.search.locked = [...row.locks];
     return data;
   }

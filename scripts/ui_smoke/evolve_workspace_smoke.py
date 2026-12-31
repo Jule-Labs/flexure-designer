@@ -124,6 +124,14 @@ def main():
             return designs.length === 4 &&
                 designs.some(d => d.id === active && d.ready && !d.problem);
         }""")
+        child.locator("#project-open").click()
+        child.locator("#project-compare summary").click()
+        with page.expect_response("**/api/builder/brief-compare") as comparison:
+            child.locator("#project-against button").click()
+        assert comparison.value.ok
+        payload = comparison.value.request.post_data_json
+        assert len(payload["designs"]) == 4
+        assert all(d["brief"] == payload["brief"] for d in payload["designs"])
         page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
         active = page.frame_locator("iframe[data-workspace-active]")
         expect(active.locator("#evolve-workspace")).to_be_visible()
