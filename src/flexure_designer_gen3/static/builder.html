@@ -7886,6 +7886,7 @@ async function runRequirements() {
       }).join("")
       + '<div class="rb-note rq-scope">' + _escHtml(requirementsScope(tolR)) + '</div>'
       + '<div class="rq-export"><button class="rq-mini" onclick="exportRequirementsReport()">Export report ↗</button></div>'
+      + (dynR?.print_warnings || []).map(w => '<div class="rb-note">' + _escHtml(w) + '</div>').join("")
       + freeformMaterial.plywoodHtml(dynR?.user_materials)
       + '<div class="rb-note">' + _escHtml(dynR?.fidelity || "Dynamics unavailable")
       + ' — not a validated sign-off</div>';
@@ -7927,6 +7928,7 @@ function exportRequirementsReport() {
     + "<tr><td>Max stress</td><td>" + t.max_stress_mpa + " MPa</td></tr>"
     + "<tr><td>Min batch yield</td><td>" + t.min_yield_pct + " %</td></tr></table>"
     + (userMaterials.length ? "<h2>Material</h2>" + freeformMaterial.plywoodHtml(userMaterials) + freeformMaterial.resultHtml(userMaterials) : "")
+    + (R.dynamics?.print_warnings || []).map(w => "<p>" + esc(w) + "</p>").join("")
     + "<div class='caveat'><b>Fidelity:</b> Linear beam model. "
     + esc(R.dynamics?.fidelity || "Dynamics unavailable").replace(/\.$/, "") + ". "
     + (userMaterials.length ? "User-supplied material values were not verified. " : "")

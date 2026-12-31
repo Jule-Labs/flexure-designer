@@ -16,11 +16,15 @@ import pytest
 from flexure_designer_gen3.builder.architectures import get_builder
 from flexure_designer_gen3.builder.bistable_toggle import build_bistable_toggle
 from flexure_designer_gen3.builder.composition import (
-    composition_from_dict, composition_to_dict,
+    composition_from_dict,
+    composition_to_dict,
 )
 from flexure_designer_gen3.builder.dynamics_fatigue import (
-    dynamics_fatigue_report, fatigue_life_cycles, resonance_hz,
+    dynamics_fatigue_report,
+    fatigue_life_cycles,
+    resonance_hz,
 )
+from flexure_designer_gen3.builder.materials import print_warnings, with_material
 
 
 def test_resonance_is_positive_and_finite():
@@ -91,8 +95,18 @@ def test_no_input_fails_closed():
     assert r["fatigue"]["cycles"] is None or r["fatigue"].get("infinite") is False
 
 
+def test_dynamics_fatigue_report_carries_material_print_warnings():
+    petg = with_material(build_bistable_toggle(), "petg")
+    assert "creep" in print_warnings(petg)[0]
+    assert dynamics_fatigue_report(petg)["print_warnings"] == print_warnings(petg)
+    metal = build_bistable_toggle()
+    assert print_warnings(metal) == []
+    assert dynamics_fatigue_report(metal)["print_warnings"] == []
+
+
 def test_endpoint_round_trips():
     from fastapi.testclient import TestClient
+
     from flexure_designer_gen3.server import app
     client = TestClient(app)
     comp = composition_to_dict(build_bistable_toggle())
