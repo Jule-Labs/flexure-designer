@@ -612,6 +612,41 @@ def test_freeform_project_rejects_stale_ports_locks_and_process():
     assert "process" in errors[4].lower()
 
 
+def test_freeform_project_names_saved_lock_removed_from_composition():
+    brief = _proposal_loop_brief()
+
+    async def script(client):
+        template = _ok(await client.call_tool("freeform_new", {"example_id": "parallel_guide"}))
+        composition = template["composition"]
+        composition["flexure_tuning"] = {"settings": {"locked": ["right_blade"]}}
+        design = _ok(await client.call_tool("freeform_new", {"composition": composition}))
+        removed = _ok(
+            await client.call_tool(
+                "freeform_remove_module",
+                {"design_id": design["design_id"], "instance_id": "right_blade"},
+            )
+        )
+        error = _error(
+            await client.call_tool(
+                "freeform_project",
+                {
+                    "design_id": design["design_id"],
+                    "revision": removed["revision"],
+                    "process": "laser",
+                    "brief": brief,
+                    "locked": [],
+                },
+            )
+        )
+        after = _ok(await client.call_tool("freeform_get", {"design_id": design["design_id"]}))
+        return error, after["composition"]
+
+    error, composition = session(script)
+    assert "right_blade" in error
+    assert "remove those ids" in error.lower()
+    assert "right_blade" in composition["flexure_tuning"]["settings"]["locked"]
+
+
 def test_freeform_bistable_states_reports_unresolved_without_input():
     async def script(client):
         seed = _ok(await client.call_tool("freeform_new", {"width_mm": 80, "height_mm": 60}))

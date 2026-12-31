@@ -55,6 +55,13 @@ def make_project(
         for m in geometry["modules"]
         if m["module_id"] in ("fixed_guided_blade", "notch_hinge")
     }
+    missing_saved_locks = sorted(set(options.locked) - tunable)
+    if missing_saved_locks:
+        missing = ", ".join(missing_saved_locks)
+        raise ValueError(
+            f"Saved locks refer to missing or non-tunable modules: {missing}. "
+            "Remove those IDs from saved tuning settings or restore the modules."
+        )
     locks = list(dict.fromkeys([*options.locked, *locked]))
     if len(set(locked)) != len(locked) or not set(locks) <= tunable:
         raise ValueError("Use distinct guided blade or notch hinge instance IDs for locks.")
