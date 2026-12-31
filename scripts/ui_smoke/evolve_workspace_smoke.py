@@ -130,6 +130,40 @@ def main():
         expect(page).to_have_url(os.environ["STUDIO_BASE"] + "/builder")
         page.goto(os.environ["STUDIO_BASE"] + "/builder#evolve")
         expect(page.locator("#evolve-workspace")).to_be_visible()
+        failed = {
+            "generation": 0,
+            "survivors": [],
+            "trials": [
+                {
+                    "id": i,
+                    "generation": 0,
+                    "family": "direct",
+                    "widths": {"bA": 0.6, "bB": 0.8},
+                    "status": "inconclusive",
+                    "reason": f"Test failure {i}",
+                }
+                for i in range(4)
+            ],
+        }
+        page.route(
+            "**/builder/evolve",
+            lambda route: route.fulfill(
+                content_type="application/x-ndjson", body=json.dumps(failed) + "\n"
+            ),
+        )
+        expect(page.locator("#ev-run")).to_be_visible(timeout=20000)
+        page.locator("#ev-run").click()
+        expect(page.locator(".ev-message")).to_contain_text("No survivors")
+        expect(page.locator("#ev-trials option")).to_have_count(4)
+        expect(page.locator("#ev-result")).to_have_text("Test failure 0")
+        page.locator("#ev-trials").select_option("3")
+        expect(page.locator("#ev-result")).to_have_text("Test failure 3")
+        for action in ["save", "branch", "copy", "verify"]:
+            expect(page.locator("#ev-" + action)).to_be_disabled()
+        page.locator("#ev-back").click()
+        expect(page.locator("#ev-save")).to_be_enabled()
+        page.locator("#ev-back").click()
+        expect(page.locator("#ev-result")).to_have_text("Test failure 3")
         assert not errors, errors
         browser.close()
 

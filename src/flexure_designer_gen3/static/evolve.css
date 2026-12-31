@@ -71,3 +71,5 @@
 .ev-verification summary { cursor: pointer; font-weight: 650; color: var(--workspace-active); }
 .ev-verification details { max-height: 165px; overflow-y: auto; }
 #ev-widths { font-size: 12px; }
+
+#ev-grid p { overflow-wrap: anywhere; white-space: normal; font-weight: 400; }

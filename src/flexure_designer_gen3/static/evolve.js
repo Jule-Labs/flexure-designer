@@ -26,7 +26,7 @@
       <section>
         <div class="ev-line"><h3>Generations</h3><span>Leader force · survivors by family</span><button id="ev-save" disabled>Save generation</button></div>
         <div id="ev-history"></div>
-        <div class="ev-line"><h3>Survivors</h3><select aria-label="Inspect any trial" id="ev-trials"></select>
+        <div class="ev-line"><h3 id="ev-grid-title">Survivors</h3><select aria-label="Inspect any trial" id="ev-trials"></select>
           <span>Motion ×4</span><button id="ev-play"></button></div>
         <div id="ev-grid"></div>
       </section>
@@ -100,12 +100,16 @@
 
   function showGeneration(index) {
     run.index = index;
-    get("#ev-save").disabled = false;
+    const step = run.steps[index];
+    const empty = !step.survivors.length;
+    get("#ev-save").disabled = empty;
+    get("#ev-play").disabled = empty;
+    get("#ev-grid-title").textContent = empty ? "Inconclusive trials" : "Survivors";
     const history = get("#ev-history");
     history.replaceChildren();
     run.steps.forEach(({survivors}, i) => {
       const rows = survivors.map(id => run.rows.get(id));
-      const b = button("G" + i + "   " + force(rows[0]), () => { run.browsing = true; showGeneration(i); });
+      const b = button("G" + i + "   " + (rows.length ? force(rows[0]) : "No survivors"), () => { run.browsing = true; showGeneration(i); });
       const mix = document.createElement("small");
       const direct = rows.filter(r => r.family === "direct").length;
       mix.textContent = direct + " direct · " + (rows.length - direct) + " compound";
@@ -120,7 +124,8 @@
     for (const row of run.rows.values()) {
       if (row.generation <= index) trials.add(new Option("G" + row.generation + " · " + title(row) + " · " + row.status, row.id));
     }
-    for (const id of run.steps[index].survivors) {
+    const ids = empty ? step.trials.map(row => row.id) : step.survivors;
+    for (const id of ids) {
       const row = run.rows.get(id);
       const card = button(title(row), () => { run.browsing = true; choose(row); });
       card.value = id;
@@ -129,10 +134,15 @@
       badge.className = row.status;
       card.append(badge);
       if (row.preview) card.append(preview(row.preview));
+      else {
+        const reason = document.createElement("p");
+        reason.textContent = row.reason || "No result returned.";
+        card.append(reason);
+      }
       if (row.metrics) card.append(force(row) + "  ·  " + row.metrics.stress.toFixed(1) + " MPa");
       grid.append(card);
     }
-    choose(run.rows.get(run.steps[index].survivors[0]));
+    choose(run.rows.get(ids[0]));
     animate();
   }
 
@@ -165,7 +175,7 @@
       addRow([label, value(row), ...(pin ? [value(pin)] : [])]);
     }
     const misses = {z: "out-of-plane stiffness ratio", cross: "cross-axis stiffness ratio"};
-    get("#ev-result").textContent = row.reason || (row.metrics.failed.length ?
+    get("#ev-result").textContent = row.reason || (!row.metrics ? "No result returned." : row.metrics.failed.length ?
       "Missed " + row.metrics.failed.map(key => misses[key] || key).join(", ") : "All initial checks passed");
     const widths = get("#ev-widths");
     widths.replaceChildren();
@@ -260,6 +270,9 @@
   function progress() {
     status.textContent = run.label + " · " + run.rows.size + " screened · " +
       run.steps.length + " of " + run.params.generations + " generations";
+    if (!run.steps.at(-1).survivors.length) {
+      status.textContent += " · No survivors. Inspect each trial for details.";
+    }
   }
 
   async function start(parent) {
@@ -293,7 +306,7 @@
           if (!line.trim()) continue;
           const step = JSON.parse(line);
           if (step.error) throw Error(step.error);
-          if (!step.survivors.length) throw Error("No resolved candidates. Try another seed.");
+          if (!step.trials.length) throw Error("No trials returned.");
           if (!next.steps.length) {
             previous = run;
             run = next;
@@ -310,6 +323,7 @@
           if (!follow) choose(selected);
           if (follow) get("#ev-history").lastChild.scrollIntoView({block: "nearest", inline: "nearest"});
           progress();
+          if (!step.survivors.length) return;
         }
       }
       if (next.steps.length !== params.generations) throw Error("The run ended early.");
