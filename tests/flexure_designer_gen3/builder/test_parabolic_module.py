@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import replace
+from typing import Any
 
 import pytest
 from shapely.geometry import LineString, Polygon
@@ -12,7 +13,7 @@ from flexure_designer_gen3.builder.examples import get_example
 from flexure_designer_gen3.builder.modules import notch_hinge as nh
 from flexure_designer_gen3.builder.variable_section import ParabolicNotchProfile
 
-BASE = {
+BASE: dict[str, Any] = {
     "profile": "parabolic",
     "notch_thickness_mm": 0.4,
     "notch_length_mm": 8.0,
@@ -23,7 +24,7 @@ BASE = {
 }
 
 
-def test_rotated_outline_has_exact_waist_and_end_widths():
+def test_rotated_outline_has_exact_waist_and_end_widths() -> None:
     params = dict(BASE, rest_angle_deg=30.0)
     x0, y0 = 8.0, -2.0 + 3.0 * math.sqrt(3)
     cut = Polygon(nh._geometry(params, 5, -2, 60)["outline"][1])
@@ -35,7 +36,7 @@ def test_rotated_outline_has_exact_waist_and_end_widths():
     assert cut.area == pytest.approx(8.0 * (0.4 + 2.0 * 1.5 / 3.0), rel=2e-3)
 
 
-def test_parabolic_fe_midpoint_widths_and_fragment():
+def test_parabolic_fe_midpoint_widths_and_fragment() -> None:
     frag = nh._analysis(BASE, instance_id="para")
     nodes = {node.name: node for node in frag.nodes}
     blades = [element for element in frag.elements if element.family == "blade"]
@@ -56,7 +57,7 @@ def test_parabolic_fe_midpoint_widths_and_fragment():
 
 
 @pytest.mark.parametrize("depth", [None, 0, -1, math.inf, math.nan, True])
-def test_parabolic_profile_requires_finite_positive_depth(depth):
+def test_parabolic_profile_requires_finite_positive_depth(depth: float | None) -> None:
     params = dict(BASE)
     if depth is None:
         params.pop("parabolic_depth_mm")
@@ -68,7 +69,7 @@ def test_parabolic_profile_requires_finite_positive_depth(depth):
         nh._analysis(params)
 
 
-def test_parabolic_audit_is_experimental_without_circular_validation_claims():
+def test_parabolic_audit_is_experimental_without_circular_validation_claims() -> None:
     result = nh._audit(BASE, target_output_stroke_mm=0.01)
     assert result["profile"] == "parabolic"
     assert result["profile_in_validated_range"] is None
@@ -77,14 +78,14 @@ def test_parabolic_audit_is_experimental_without_circular_validation_claims():
     assert "circular" not in note
 
 
-def test_odd_outline_resolution_still_includes_waist():
+def test_odd_outline_resolution_still_includes_waist() -> None:
     profile = ParabolicNotchProfile(4, 1.5, 0.4)
     assert (4, 0.2) in profile.outline_half_widths(5)
     with pytest.raises(ValueError):
         profile.outline_half_widths(0)
 
 
-def test_pivot_round_trip_keeps_profile_and_reports_overstress():
+def test_pivot_round_trip_keeps_profile_and_reports_overstress() -> None:
     design = get_example("flexure_pivot")
     (hinge,) = design.modules
     params = dict(hinge.parameters, profile="parabolic", parabolic_depth_mm=1.0, n_seg=32)
