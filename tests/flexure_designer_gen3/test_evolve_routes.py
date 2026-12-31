@@ -51,6 +51,16 @@ def test_evolve_streams_new_generation_rows_with_project_data(monkeypatch):
     )
 
 
+def test_evolve_stream_steps_pin_the_package_software_version(monkeypatch):
+    from flexure_designer_gen3 import __version__
+
+    client = _client(monkeypatch)
+    response = client.post("/api/builder/evolve", json=_request(generations=1))
+    steps = [json.loads(line) for line in response.text.splitlines()]
+    assert len(steps) == 1
+    assert steps[0]["software_version"] == __version__
+
+
 def test_custom_start_preserves_locked_inner_blade_and_precedes_four_children(monkeypatch):
     client = _client(monkeypatch)
     req = guide_evolution.control(17)
