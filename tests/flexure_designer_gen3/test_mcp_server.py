@@ -40,6 +40,7 @@ TOOLS = {
     "freeform_get",
     "freeform_force_curve",
     "freeform_bistable_states",
+    "freeform_tune",
     "freeform_add_module",
     "freeform_update_module",
     "freeform_remove_module",
@@ -492,6 +493,69 @@ def test_stdio_process_answers_json_rpc():
     assert {t["name"] for t in replies[2]["result"]["tools"]} == TOOLS
     found = replies[3]["result"]["structuredContent"]
     assert found["caveat"] == mcp_server.CAVEAT and found["candidates"]
+
+
+def test_freeform_tune_previews_only_unlocked_changes_and_preserves_validation():
+    from fastapi.testclient import TestClient
+
+    from flexure_designer_gen3.server import app
+
+    async def script(client):
+        tool = next(t for t in (await client.list_tools()).tools if t.name == "freeform_tune")
+        assert tool.annotations.read_only_hint
+        seed = _ok(await client.call_tool("freeform_new", {"example_id": "parallel_guide"}))
+        ref = {"design_id": seed["design_id"]}
+        _ok(await client.call_tool("validate_freeform", ref))
+        before = _ok(await client.call_tool("freeform_get", ref))
+        args = {
+            **ref,
+            "revision": seed["revision"],
+            "locked": ["right_blade"],
+            "stroke_mm": 0.1,
+            "ratio": 1,
+            "min_web_mm": 0.3,
+            "objective": "force",
+        }
+        result = _ok(await client.call_tool("freeform_tune", args))
+        fixed = _ok(
+            await client.call_tool(
+                "freeform_tune", {**args, "locked": ["right_blade", "left_blade"]}
+            )
+        )
+        assert not fixed["preview"]["changes"]
+        assert fixed["preview"]["after"] is None
+        for invalid in [
+            {"revision": 2},
+            {"locked": ["missing"]},
+            {"min_web_mm": 0.6},
+            {"range_pct": 61},
+            {"ratio": 0},
+        ]:
+            _error(await client.call_tool("freeform_tune", {**args, **invalid}))
+        assert before == _ok(await client.call_tool("freeform_get", ref))
+        return before, result
+
+    before, result = session(script)
+    assert before["builder_validation"]["verified"]
+    assert result["revision"] == before["revision"]
+    assert result["settings"]["locked"] == ["right_blade"]
+    assert "Unmet limits: force" in result["validation"]["detail"]
+    preview = result["preview"]
+    assert [change["id"] for change in preview["changes"]] == ["left_blade"]
+    assert preview["after"]["force"] < preview["before"]["force"]
+    expected = TestClient(app).post(
+        "/api/builder/tune",
+        json={
+            "composition": before["composition"],
+            "locked": ["right_blade"],
+            "stroke": 0.1,
+            "ratio": 1,
+            "min_web": 0.3,
+            "objective": "force",
+            "range_pct": 25,
+        },
+    )
+    assert preview == expected.json()
 
 
 def test_freeform_bistable_states_matches_route_and_preserves_validation():

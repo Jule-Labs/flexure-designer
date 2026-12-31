@@ -477,6 +477,22 @@ The trace always drives the input toward −Y regardless of its declared axis. R
 
 If the direction is correct, the result is `not_found_within_limits` and `states.metrics.trace_end` is `step_budget`, try increasing `max_arc_steps` from 240 to 600 (allowed range 20–2000). A longer trace still follows one path. For `unresolved`, report the diagnostic and leave stability undecided.
 
+### Preview unlocked thickness changes through MCP
+
+Start a `parallel_guide` with `freeform_new`. Call `freeform_tune` with its current ID and revision. This example minimizes estimated input force while holding the right blade fixed.
+
+```json
+{
+  "design_id": "freeform-1", "revision": 1, "locked": ["right_blade"],
+  "stroke_mm": 0.1, "ratio": 1, "min_web_mm": 0.3,
+  "range_pct": 25, "objective": "force"
+}
+```
+
+The native Freeform tuner tries up to 64 combinations of fixed-guided blade and notch thicknesses within the percentage range and part limits. Pass an empty lock list only when all eligible parts may change. The travel objective targets input travel divided by output travel. Other objectives minimize force (N), stress (MPa) or transverse drift (% of output travel). This uses the design’s anchor limits. It does not import a project brief, keep-outs or linked stage constraints.
+
+Read `preview.notes`, `before` and `after` inside the preview. An improvement can still miss a limit. In this example the proposed left blade reduces force but still misses the force limit. With no proposal, `after` is null. The saved design and validation stay unchanged. To adopt a change, edit the corresponding module with `freeform_update_module` using the current revision, then validate the resulting geometry again.
+
 ### Ask an assistant to propose a guide
 
 Start the loop yourself in a client connected to the local MCP server. In clients with MCP prompt support, choose `explore_parallel_guide`. Retrieving the prompt only prepares text. Review it before asking your assistant to run the tools.
