@@ -30,6 +30,25 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
    Reopen it with **Project → Open project**. The run history, pins and simulation
    results only live in the current editor session.
 
+## Replay a completed search
+
+After the last generation finishes, choose **Save run**. The `.evolve.json`
+file records the strategy, seed, generation budget, starting guide and locks
+used for that search. It also records the final survivors in rank order, even
+if you are viewing an earlier generation. Changing the controls or checking
+more locks after the search does not change those inputs.
+
+Choose **Replay run** and select that file. Evolve screens the guides again
+with the installed solver and bundled brief. Use the same software version
+for repeatable results. The message above the generations tells you whether
+the final trial IDs, families, widths, screening statuses and order match.
+It does not compare individual numerical scores or restore simulation results.
+A changed ranking stays available for inspection. **Previous run** returns
+to the search you were viewing before replay.
+
+Use **Save generation** for an editable Freeform project, including any
+new locks. Stopped searches can still export a completed generation.
+
 ## How selection works
 
 Survivors rank by fewest missed checks, then lowest input force, then smallest
