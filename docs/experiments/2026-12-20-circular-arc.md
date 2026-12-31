@@ -57,9 +57,9 @@ solve. The straight-axis compliance formula assumes collinear segments.
 
 This comparison covers linear in-plane bending and axial extension at the
 listed dimensions. It excludes shear deformation, plate effects, nonlinear
-snap-through and physical measurements. Freeform editing and slot-plate export
-remain open. Assembly-level process checks also remain open. The standalone
-export below checks radial blade width. It excludes web and slot clearance, tool
+snap-through and physical measurements. Freeform editing and assembly-level
+process checks remain open. The isolated outline command below checks radial
+blade width. It excludes web and slot clearance, tool
 access, mounts or the assembled plate.
 
 ### Choose the chord count by centreline error
@@ -125,3 +125,35 @@ This screen compares nominal material width only. It leaves the two radii
 unchanged and makes no claim about tool access, slot clearance, kerf,
 mounting geometry or physical performance. The Python method above still
 exports nominal geometry without a process check.
+
+## Cut a circular web between two slots
+
+The standalone plate keeps the blade ends attached to a rectangular frame.
+Run this example from the repository root with a new output file name.
+
+```sh
+uv run python - <<'PYTHON'
+from flexure_designer_gen3.builder.arc_blade import ArcBlade
+from flexure_designer_gen3.builder.arc_plate import arc_plate_dxf
+
+blade = ArcBlade(radius_mm=20, sweep_deg=-120, thickness_mm=0.8)
+drawing = arc_plate_dxf(blade, process="laser", slot_mm=2, margin_mm=5)
+with open("arc-plate.dxf", "xb") as output:
+    output.write(drawing)
+PYTHON
+```
+
+All three closed contours use the CUT layer in millimetres. The slot radii
+are 17.6 and 19.6 mm on one side and 20.4 and 22.4 mm on the other. The
+0.8 mm web follows the original centreline. Changing the sign of the sweep
+mirrors the plate across the X axis. The circular edges are independent of
+the beam discretization.
+
+Choose `laser` or `wire_edm`. The blade width and frame margin must meet the
+material floor. The radial slot width and shortest inner arc must meet the
+slot floor. Override these limits with `min_feature_mm` and `min_slot_mm`.
+The inner slot must leave a positive inner radius.
+
+These are nominal dimensions. Check tool access, corner radii, kerf and
+entry points before cutting. The surrounding frame also carries load, so
+the isolated blade calculation above cannot predict the plate response.
