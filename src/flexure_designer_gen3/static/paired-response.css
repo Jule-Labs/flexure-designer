@@ -1,0 +1,27 @@
+#paired-open { margin: 6px 0; width: 100%; }
+#paired-response {
+  margin: auto; width: min(460px, 94vw); padding: 22px;
+  background: var(--workspace-paper); color: var(--workspace-ink);
+  border: 1px solid var(--workspace-line); border-radius: 12px;
+  font: 13px/1.5 var(--workspace-font); overflow-wrap: anywhere;
+}
+#paired-response::backdrop { background: #101b394f; }
+#paired-response .pair-heading { display: flex; align-items: center; justify-content: space-between; }
+#paired-response h2 { font-size: 19px; margin: 0; text-transform: none; letter-spacing: normal; color: inherit; }
+#paired-response .pair-heading button { background: none; color: inherit; font-size: 20px; padding: 0 6px; }
+#paired-response p { margin: 8px 0; color: var(--workspace-muted); }
+#paired-response #pair-ports { color: var(--workspace-active); font-weight: 600; }
+#paired-response form { display: flex; align-items: end; gap: 10px; margin: 16px 0; flex-wrap: wrap; }
+#paired-response label { display: grid; gap: 4px; flex: 1; }
+#paired-response :is(input, select) {
+  height: 34px; padding: 4px; border-radius: 5px; background: var(--workspace-paper);
+  color: inherit; border: 1px solid var(--workspace-line); font: inherit;
+}
+#paired-response input { width: 110px; }
+#paired-response form button { height: 34px; }
+#paired-response table { margin-top: 10px; width: 100%; border-collapse: collapse; }
+#paired-response :is(td, th) { text-align: right; border-bottom: 1px solid var(--workspace-line); padding: 5px; }
+#paired-response :is(td, th):first-child { text-align: left; }
+#paired-response dl { background: var(--workspace-wash); display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 12px; border-radius: 6px; margin: 14px 0; }
+#paired-response dd { text-align: right; font-weight: 650; margin: 0; }
+#paired-response .pair-results { font-variant-numeric: tabular-nums; }

@@ -4,6 +4,27 @@ A piezo stack between two moving parts changes their separation. Use the
 linear paired load case to estimate the force at each end and the signed
 output motion for a specified change in that gap. Both ends can move.
 
+## Try it in Freeform
+
+1. Open [Freeform](http://127.0.0.1:8078/builder), choose **Load** and select
+   [paired-actuator.json](../examples/paired-actuator.json).
+2. In the **Design** panel, choose **Paired actuator**. This button appears
+   when a drawing has exactly two input anchors. Use two distinct ports on
+   the same X or Y line with matching force axes and one output anchor.
+3. Choose **Loaded stroke (mm)**, enter `0.1` and click **Calculate**.
+   Compare the two force and travel readings with the example below.
+4. Switch to **Force (N)** and enter `-0.1` to pull the tips together.
+   Calculate again. The gap change should be about −0.07031 mm.
+
+The calculation uses the current drawing and ignores the individual input
+slider settings. Changing the command clears the previous result. The canvas
+and validation keep their existing single-input behavior. The paired result
+is a linear estimate and does not check stress or travel limits.
+
+![Paired response for the opposed cantilever example](images/paired-response.png)
+
+## Prescribe loaded stroke from the command line
+
 From the repository root, run
 
 ```sh

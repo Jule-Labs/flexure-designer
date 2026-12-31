@@ -4129,6 +4129,23 @@ def builder_force_curve(body: dict) -> dict:
     return trace
 
 
+@app.post("/api/builder/paired-response")
+def builder_paired_response(body: dict) -> dict:
+    """Paired actuator response for one prescribed relative stroke or signed force."""
+    from flexure_designer_gen3.builder.paired_actuator import paired_response
+
+    if set(body) not in ({"composition", "stroke_mm"}, {"composition", "force_n"}):
+        raise HTTPException(
+            status_code=422,
+            detail="Provide composition and exactly one of stroke_mm or force_n.",
+        )
+    try:
+        comp = _builder_comp_from_dict(body["composition"])
+        return paired_response(comp, stroke_mm=body.get("stroke_mm"), force_n=body.get("force_n"))
+    except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.post("/api/builder/realized_deformation")
 async def builder_realized_deformation(body: dict) -> dict:
     return await _run_solver(_solve_realized_deformation, body)
