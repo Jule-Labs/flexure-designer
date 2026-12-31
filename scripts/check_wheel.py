@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from fastapi.testclient import TestClient
 
 import flexure_designer_next.problem
-from flexure_designer_gen3 import server
+from flexure_designer_gen3 import cli, server
 from flexure_designer_gen3.builder.indexer import Request
 from flexure_designer_gen3.builder.indexer_plate import FAMILIES, recorded
 from flexure_designer_gen3.builder.manufacturability_corpus import load_corpus
@@ -16,6 +16,7 @@ from flexure_designer_gen3.builder.proposer_bench import bench_goal_fewshot, loa
 
 def main():
     assert server._BUNDLED.is_dir(), "Install the wheel before running this check."
+    assert cli.main(["check", "--dry-run"]) == 2, "Wheels should explain the missing source tests."
     assert Path(flexure_designer_next.problem.__file__).is_file()
     assert server.app.version == version("flexure-designer")
     for helper in ("run_gen3_wli_v0", "run_tree_proposer", "audit_geometric_crossings"):

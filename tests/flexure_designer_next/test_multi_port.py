@@ -193,6 +193,7 @@ def test_v2a_forward_returns_loss_components_metrics():
     assert result.sensitivity is None
 
 
+@pytest.mark.slow  # Two full solves per cell of the 80 x 80 grid.
 def test_v2a_stroke_band_sensitivity_matches_fd():
     """V2(a) stroke-band term gradient matches central FD on a small toy problem.
     Mirrors V1's test_stroke_sensitivity_matches_fd at <5e-3 rel L2 error."""
@@ -219,6 +220,7 @@ def _replace_objective_terms(problem, kinds_to_keep: set[str]):
     return replace(problem, objective_terms=kept)
 
 
+@pytest.mark.slow  # Two full solves per cell of the 80 x 80 grid.
 def test_v2a_cross_coupling_sensitivity_matches_fd():
     """Asymmetric ρ on a V1-converted problem (single port, CC term active)."""
     from flexure_designer_next.experiments import wli_z_stage_testbed

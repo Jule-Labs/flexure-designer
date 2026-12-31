@@ -1,20 +1,7 @@
-"""Gen 3 Flexure Designer — FastAPI server (UI MVP v1).
+"""Current FastAPI application for Studio, Freeform, stage design and archive review.
 
-Day 94: viewer-only (read-only archive browser at GET /).
-Day 95 Step 2: adds spec persistence + run-trigger endpoints.
-
-New endpoints (Day 95):
-    POST /api/specs/synthesize
-    GET  /api/specs
-    GET  /api/specs/{hash}
-    POST /api/runs          (spawns driver subprocess)
-    GET  /api/runs/{spec}/{timestamp}/progress
-    DELETE /api/runs/{spec}/{timestamp}
-
-Day 94 viewer endpoints unchanged.
-
-Launch:
-    PYTHONPATH=src .venv/bin/python -m uvicorn flexure_designer_gen3.server:app --reload --port 8000
+Run ``uv run flexure-designer serve`` to listen on http://127.0.0.1:8078.
+The OpenAPI schema at /openapi.json describes the available endpoints.
 """
 from __future__ import annotations
 
@@ -3505,7 +3492,7 @@ def _solve_modal(body: dict[str, Any], process: _ProcessName = "wire_edm",
                                limits=limits, enforce_limits=False)
         result = verdict.to_dict()
         result["limit_failures"] = _limit_failures(comp, process, limits)
-        return result
+        return _plate_install_hint(result)
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "note": str(exc)}
 
@@ -4081,7 +4068,7 @@ def _solve_plate_ratio(body: dict[str, Any]) -> dict[str, Any]:
     soft = v.reason in (None, "not_articulating", "off_ratio")
     if (not soft) or ratio is None or ratio != ratio or ratio in (float("inf"), float("-inf")):
         out["reason"] = v.reason or "plate_ratio_unavailable"
-        return out
+        return _plate_install_hint(out)
     out["ok"] = True
     out["gate_warning"] = None if v.ok else v.reason
     out["plate_ratio"] = float(ratio)
@@ -4180,6 +4167,15 @@ def _solve_realized_deformation(body: dict[str, Any]) -> dict[str, Any]:
     limits = _body_limits(body, process)
     result = _rd(comp, process, limits=limits, enforce_limits=False)
     result["limit_failures"] = _limit_failures(comp, process, limits)
+    return _plate_install_hint(result)
+
+
+def _plate_install_hint(result: dict[str, Any]) -> dict[str, Any]:
+    """Keep the solver reason code intact for API clients."""
+    if result.get("reason") == "gmsh_unavailable" or result.get("error") == "gmsh_unavailable":
+        result["install_hint"] = (
+            "Install flexure-designer[plate] and check the Gmsh system dependencies."
+        )
     return result
 
 

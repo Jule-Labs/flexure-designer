@@ -1,4 +1,6 @@
-"""Gen 3 research browser — FastAPI router.
+"""Legacy archive browser router mounted by the first-generation FastAPI app.
+
+The current Studio and Freeform app is flexure_designer_gen3.server:app.
 
 Routes
 ------

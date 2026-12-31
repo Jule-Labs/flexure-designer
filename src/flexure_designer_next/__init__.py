@@ -1,6 +1,6 @@
 """Gen 2 research solver — density-first 2D flexure stage synthesis.
 
-Decisions and architecture: docs/superpowers/specs/2026-05-03-gen2-design.md
+The historical "next" import path is retained for existing Gen 2 studies.
 """
 from flexure_designer_next.problem import (
     Material2D,
