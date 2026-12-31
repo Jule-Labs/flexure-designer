@@ -91,6 +91,35 @@ test("results show sources and gaps, and escape user text", () => {
   assert.equal(api.resultHtml(undefined), "");
 });
 
+const materialResult = changes => ({
+  name: "Ply", experimental: true, properties: {}, stress_limit_mpa: null,
+  stress_limit_basis: "unavailable", unavailable: [], model_note: "", ...changes,
+});
+
+test("experimental grain offsets render an escaped table in degrees", () => {
+  const html = api.resultHtml([materialResult({grain_offsets_deg: {
+    aligned_blade: 0, tilted_blade: 42.5, near_limit: 1.000000002, "<img src=x onerror=alert(1)>": 1.25,
+  }})]);
+  assert.match(html, /<caption>Maximum offset from face grain<\/caption>/);
+  assert.match(html, /<tr><td>aligned_blade<\/td><td>0°<\/td><\/tr>/);
+  assert.match(html, /<tr><td>tilted_blade<\/td><td>42\.5°<\/td><\/tr>/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(html, /1\.25°/);
+  assert.match(html, /1\.000000002°/);
+  assert.doesNotMatch(html, /<img/);
+});
+
+test("grain offset table is omitted without experimental nonempty offsets", () => {
+  for (const result of [
+    materialResult({grain_offsets_deg: null}),
+    materialResult({}),
+    materialResult({grain_offsets_deg: {}}),
+    materialResult({experimental: false, grain_offsets_deg: {blade: 42.5}}),
+  ]) {
+    assert.doesNotMatch(api.resultHtml([result]), /<caption>Maximum offset from face grain<\/caption>/);
+  }
+});
+
 const plywood = {id: "user-ply-1", name: "Ply", thickness_mm: [4, 4], plies: 3, sheet_plies: 3,
   E_mpa: {value: 10000, status: "estimated", source: "Test value"}};
 
