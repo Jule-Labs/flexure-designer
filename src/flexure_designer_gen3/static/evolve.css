@@ -56,9 +56,10 @@
 #ev-grid path { fill: var(--workspace-line); stroke: var(--workspace-muted); stroke-width: .24; }
 #ev-grid path:last-child { fill: var(--workspace-accent); stroke: var(--workspace-active); fill-opacity: .8; }
 .ev-inspect table { width: 100%; border-collapse: collapse; }
-.ev-inspect td { border-bottom: 1px solid var(--workspace-line); padding: 5px 0; text-align: right; }
-.ev-inspect td:first-child { text-align: left; color: var(--workspace-muted); }
-.ev-inspect tr:first-child { font-weight: bold; }
+.ev-inspect :is(td, th) { border-bottom: 1px solid var(--workspace-line); padding: 3px 0; text-align: right; }
+.ev-inspect th[scope=row] { font-weight: normal; }
+.ev-inspect th:first-child { text-align: left; color: var(--workspace-muted); }
+#ev-pin-result { overflow-wrap: anywhere; }
 #ev-widths { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ev-verification:empty { display: none; }
 .ev-verification, #ev-result { overflow-wrap: anywhere; }

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -29,6 +30,12 @@ def main():
         page.locator("#ev-pin").click()
         cards.last.click()
         expect(page.locator(".ev-inspect table")).to_contain_text("Pinned")
+        direction = page.locator(".ev-inspect table tr").filter(has_text="Output direction")
+        expect(direction.locator("td")).to_have_text(["Same", "Same"])
+        drift = page.locator(".ev-inspect table tr").filter(has_text="Drift (%)")
+        expect(drift.locator("td")).to_have_text(["5.90e-4", re.compile(r"\d\.\d{2}e-\d+")])
+        expect(page.locator("#ev-result")).to_contain_text("stress, out-of-plane stiffness ratio")
+        expect(page.locator("#ev-pin-result")).to_have_text("Pinned · All initial checks passed")
         if os.getenv("EVOLVE_SCREENSHOT"):
             page.screenshot(path=os.environ["EVOLVE_SCREENSHOT"])
         cards.first.click()
@@ -96,6 +103,10 @@ def main():
             expect(page.locator("#ev-history button")).to_have_count(count)
         expect(page.locator("#ev-pinned-checks")).to_contain_text("failed · 2.400 N")
         expect(page.locator("#ev-pinned-checks")).to_contain_text("Test result")
+        expect(page.locator("#ev-pin-result")).to_have_text("Pinned · All initial checks passed")
+        page.locator("#ev-pin").click()
+        expect(page.locator("#ev-pin-result")).to_be_empty()
+        expect(direction.locator("td")).to_have_count(1)
         page.locator("#ev-widths input").last.check()
         page.locator("#ev-copy").click()
         page.wait_for_function(
@@ -187,6 +198,15 @@ def main():
         expect(page.locator("#ev-result")).to_have_text("Test failure 0")
         page.locator("#ev-trials").select_option("3")
         expect(page.locator("#ev-result")).to_have_text("Test failure 3")
+        page.locator("#ev-pin").click()
+        page.locator("#ev-trials").select_option("0")
+        for label in ("Output direction", "Drift (%)"):
+            row = page.locator(".ev-inspect table tr").filter(has_text=label)
+            expect(row.locator("td")).to_have_text(["—", "—"])
+        expect(page.locator("#ev-pin-result")).to_contain_text("Test failure 3")
+        page.locator("#ev-pin").click()
+        expect(page.locator("#ev-pin-result")).to_be_empty()
+        page.locator("#ev-trials").select_option("3")
         for action in ["save", "branch", "copy", "verify"]:
             expect(page.locator("#ev-" + action)).to_be_disabled()
         page.locator("#ev-back").click()

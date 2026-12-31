@@ -15,7 +15,11 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
    keep their place. Select a generation to see its survivors or use the trial
    menu to inspect candidates that dropped out.
 2. Pin **Compound #0**, then select **Direct #6** in G2. Compare the force,
-   stress and missed checks. The moving outline interpolates between the rest
+   stress, travel and missed checks in the two columns. **Output direction**
+   is relative to the input. **Drift** is transverse output motion as a
+   percentage of output travel. Small values use scientific notation, so
+   `5.90e-4` means 0.000590%. A dash means no value was available. The notes
+   below the table explain which checks each guide missed. The moving outline interpolates between the rest
    and driven beam shapes with displacement exaggerated four times. **Pause**
    holds the driven shape.
 3. Select **Compound #0** again. Lock **in_cB** and choose **Evolve from
