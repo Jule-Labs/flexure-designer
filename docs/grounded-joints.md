@@ -61,6 +61,53 @@ Parallel slots allow translation along them. Perpendicular slots allow
 rotation about the intersection of their reaction lines. For a simply
 supported horizontal beam, use a pin at one end and `pin_slot_x` at the other.
 
+For this linear solve, consecutive straight blade elements with identical
+material and section properties are combined across unloaded interior nodes.
+This preserves the end stiffness while reducing roundoff on fine meshes.
+Supports, loads, readouts, branches and changes in section remain separate.
+
+The joint study factors the beam strain energy with QR to reduce numerical
+cancellation where rigid links meet thin blades. One refinement step checks
+force equilibrium and displacement compatibility separately so rounding
+errors are less likely to split simultaneous contacts. The underlying linear
+beam stiffness is unchanged. Contact ties use the original load fractions
+before the reported load is limited to the requested endpoint.
+
+## Find the first rail end reached
+
+Use the same `study` from above to ramp the input from zero toward a signed
+load. Specify the available travel from rest in millimetres as two nonnegative
+distances, first toward the negative world axis and then toward the positive.
+
+```python
+from flexure_designer_gen3.builder.grounded_joints import rail_travel
+
+for kind in ("pin_slot_y", "slider_y"):
+    result = rail_travel(
+        study,
+        supports={"base": "clamp", "rail": kind},
+        force_n=0.1,
+        limits_mm={"rail": (0.03, 0.072)},
+    )
+    response = result["response"]
+    print(kind, result["contacts"], response["force_n"], response["output_mm"])
+```
+
+The pin reaches +0.072 mm at 0.05 N. The slider reaches only +0.036 mm
+at the requested 0.1 N, so its contact list is empty. A negative displacement
+uses the 0.03 mm allowance. A zero allowance stops motion immediately in
+that direction. A stationary rail does not trigger a stop. To suppress
+roundoff, travel at or below 1e-6 times the largest absolute input, output
+or support translation is treated as zero. This also suppresses genuine
+motion of up to 1 nm per mm of that translation.
+
+Give limits for one or more sliders or slotted pins. Omitted rails remain
+unlimited. The calculation uses linear displacement scaling to find the
+earliest contact. It uses a relative tolerance of 1e-12 for ties and
+contact at the requested load. The returned response gives displacements
+and reactions at that load, before any end-stop reaction develops. It does
+not predict the response after contact or check material strength.
+
 ## Checks and limits
 
 For a uniform beam with span L, modulus E and second moment I, the tests compare
