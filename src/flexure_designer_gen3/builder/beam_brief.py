@@ -1,9 +1,12 @@
 """Portable, single-drive targets for editing and comparing Freeform revisions."""
 
 from math import degrees
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+if TYPE_CHECKING:
+    from .composition import Composition
 
 
 class BeamBrief(BaseModel):
@@ -28,7 +31,7 @@ class BeamBrief(BaseModel):
     input_axis: Literal["x", "y"]
     output_axis: Literal["x", "y"]
 
-    def bind(self, comp):
+    def bind(self, comp: "Composition") -> None:
         ports = [(a.id, a.role) for a in comp.anchors]
         expected = [(self.input_id, "input"), (self.output_id, "output")]
         expected.extend((name, "mount") for name in self.mounts)

@@ -520,6 +520,27 @@ In **Project → Open project**, load `guide-run/selected.flexure.json`. Inspect
 
 If the local replay prints `Replay stopped`, the next line confirms that no files were written. The command exits with status 1 before creating the output directory, even if it already scored some widths. Retry the full brief after correcting the error.
 
+### Open a Freeform revision from MCP
+
+Ask your assistant to call `freeform_project` for the revision you chose. For a fresh `parallel_guide`, use the ID and revision from `freeform_get` in this example.
+
+```json
+{
+  "design_id": "freeform-1", "revision": 1,
+  "process": "wire_edm", "locked": ["right_blade"],
+  "brief": {
+    "stroke": 0.1, "ratio": 1, "tolerance": 5, "direction": "same",
+    "max_force": 5, "max_stress": 150,
+    "input_id": "drive", "output_id": "readout", "mounts": ["baseA", "baseB"],
+    "input_axis": "x", "output_axis": "x"
+  }
+}
+```
+
+Save only the returned `project` object as `selected.flexure.json`. In **Project → Open project**, select that file and inspect **Tune flexures**. The right blade stays locked. Use an empty list for no locks. Only guided blade and notch hinge instance IDs are supported.
+
+The brief must match the design’s anchor IDs and axes. The ratio is input travel divided by output travel. Drift is a percentage of output travel. Choose the intended process explicitly (`wire_edm`, `laser` or `fdm`). This prepares an editable copy and leaves the MCP session untouched. Run validation again in the builder before relying on any checks.
+
 ## Model limits
 
 - A guide has two blade roots and a folded parallelogram. A reducer has two pivots and a vertical coupler in its local Y-travel frame. Each family constrains the port layout. Changing axes rotates the layout and plate together. The search varies blade or hinge thickness, plate depth, the internal lever split and a reducer's coupler width. It samples a finite set of dimensions. A failed shortlist does not establish that the problem is impossible.

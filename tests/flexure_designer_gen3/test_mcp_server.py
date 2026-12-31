@@ -45,6 +45,7 @@ TOOLS = {
     "freeform_remove_module",
     "freeform_connect",
     "freeform_disconnect",
+    "freeform_project",
     "validate_freeform",
     "model_limits",
 }
@@ -521,6 +522,94 @@ def test_freeform_bistable_states_matches_route_and_preserves_validation():
     assert expected["metrics"]["solver_steps"] == 20
     assert result["states"] == expected
     assert result["validation"]["status"] == "info"
+
+
+def _proposal_loop_brief():
+    from flexure_designer_gen3.builder.beam_brief import BeamBrief
+
+    return BeamBrief(
+        stroke=0.1,
+        ratio=1.0,
+        tolerance=5.0,
+        direction="same",
+        max_force=1.0,
+        max_stress=150.0,
+        input_id="drive",
+        output_id="readout",
+        mounts=["baseA", "baseB"],
+        input_axis="x",
+        output_axis="x",
+    ).model_dump()
+
+
+def test_freeform_project_exports_proposal_brief_without_mutation():
+    brief = _proposal_loop_brief()
+    locked = ["right_blade"]
+    process = "laser"
+
+    async def script(client):
+        families = _ok(await client.call_tool("list_families", {}))
+        assert "freeform_project" in families["freeform"]["tools"]
+        seed = _ok(await client.call_tool("freeform_new", {"example_id": "parallel_guide"}))
+        design = {"design_id": seed["design_id"], "revision": seed["revision"]}
+        _ok(await client.call_tool("validate_freeform", {"design_id": seed["design_id"]}))
+        before = _ok(await client.call_tool("freeform_get", {"design_id": design["design_id"]}))
+        result = _ok(
+            await client.call_tool(
+                "freeform_project",
+                {**design, "process": process, "brief": brief, "locked": locked},
+            )
+        )
+        after = _ok(await client.call_tool("freeform_get", {"design_id": design["design_id"]}))
+        return seed, before, result, after
+
+    seed, before, result, after = session(script)
+    assert before["builder_validation"]["verified"]
+    assert before == after
+    assert result["design_id"] == seed["design_id"]
+    assert result["revision"] == seed["revision"]
+    assert result["validation"]["status"] == "info"
+    project = result["project"]
+    assert project["format"] == "flexure-designer-project"
+    saved = project["designs"][0]
+    assert seed["design_id"] in saved["label"]
+    assert str(seed["revision"]) in saved["label"]
+    data = saved["data"]
+    source = data["source"]
+    assert data["beamBrief"] == source["beamBrief"] == brief
+    assert data["settings"]["analysis"]["realizedProcess"] == process
+    assert data["settings"]["tuning"]["locked"] == locked
+    assert "analysis" not in data and "verified" not in json.dumps(project)
+
+
+def test_freeform_project_rejects_stale_ports_locks_and_process():
+    brief = _proposal_loop_brief()
+
+    async def script(client):
+        seed = _ok(await client.call_tool("freeform_new", {"example_id": "parallel_guide"}))
+        args = {
+            "design_id": seed["design_id"],
+            "revision": seed["revision"],
+            "process": "laser",
+            "brief": brief,
+            "locked": ["right_blade"],
+        }
+        wrong_port = {**args, "brief": {**brief, "input_id": "not_an_input"}}
+        duplicate_lock = {**args, "locked": ["right_blade", "right_blade"]}
+        unknown_lock = {**args, "locked": ["unknown_blade"]}
+        invalid_process = {**args, "process": "steel"}
+        stale = {**args, "revision": seed["revision"] + 1}
+        return [
+            _error(await client.call_tool("freeform_project", candidate))
+            for candidate in (stale, wrong_port, duplicate_lock, unknown_lock, invalid_process)
+        ]
+
+    errors = session(script)
+    assert "revision" in errors[0].lower()
+    assert "port" in errors[1].lower()
+    assert "distinct" in errors[2].lower() and "lock" in errors[2].lower()
+    assert any(word in errors[3].lower() for word in ("unknown", "not found", "blade"))
+    assert "process" in errors[4].lower()
 
 
 def test_freeform_bistable_states_reports_unresolved_without_input():
