@@ -25,6 +25,14 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
 4. Choose **Verify in simulation** and expand the result to see the individual
    checks. This can take several minutes. A promising screen can still fail
    verification. Both are model predictions and require physical validation.
+   Choose **Export results (JSON)** before closing the editor to keep a
+   read-only report. It includes every trial in the current run, even those
+   dropped from selection. Match trial IDs to each generation’s ordered
+   survivors. Compare the completed generations with `params.generations`
+   for a stopped search. A null `verification` means no simulation completed.
+   If a request failed, `request_failed` is true and any earlier result remains.
+   Export waits until screening and simulation finish. The report cannot be
+   opened as an editable project.
 5. Choose **Open copy in Freeform** to edit the selected guide alongside your
    original. **Save generation** downloads all survivors as an editable project.
    Reopen it with **Project → Open project**. The run history, pins and simulation
