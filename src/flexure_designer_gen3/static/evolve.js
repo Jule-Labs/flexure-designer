@@ -21,7 +21,10 @@
       <button class="primary" id="ev-run">Run from baseline</button>
       <button type="button" id="ev-stop" hidden>Stop</button>
     </form>
-    <div class="ev-line ev-message"><span role="status"></span><button id="ev-back" hidden>Previous run</button></div>
+    <div class="ev-line ev-message"><span role="status"></span>
+      <button id="ev-back" hidden>Previous run</button>
+      <button id="ev-report" disabled>Export results (JSON)</button>
+    </div>
     <div class="ev-main">
       <section>
         <div class="ev-line"><h3>Generations</h3><span>Leader force · survivors by family</span><button id="ev-save" disabled>Save generation</button></div>
@@ -147,6 +150,7 @@
   }
 
   function inspect() {
+    get("#ev-report").disabled = !!controller || !!verifying || !run?.steps.length;
     const row = run?.selected;
     get(".ev-inspect").hidden = !row;
     if (!row) return;
@@ -347,6 +351,15 @@
   };
   get("#ev-pin").onclick = () => { pin = pin ? null : run.selected; inspect(); };
   trials.onchange = () => { run.browsing = true; choose(run.rows.get(Number(trials.value))); };
+  get("#ev-report").onclick = () => {
+    const report = evolveGuideReport(run);
+    const link = document.createElement("a");
+    link.download = "guide-" + run.params.seed + ".results.json";
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type: "application/json"}));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+
   function editable(row) {
     const data = structuredClone(row.data);
     data.beamBrief = structuredClone(data.source.beamBrief);
