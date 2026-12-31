@@ -53,7 +53,8 @@ generations to produce children.
 With seed 17 and **Protect both families**, select G2. In the trial menu,
 choose **Compound #11** and expand **Changes from parent**. This trial
 switched from direct to compound, added two inner blades and widened bA
-from 0.6000 to 0.6210 mm. The list omits unchanged blades.
+from 0.6000 to 0.6210 mm. Both bA and bB grew from 32 to 44 mm long.
+The list omits unchanged widths. A width lock does not fix a blade’s length.
 
 Select **Direct #6** beside the birth generation to inspect the parent.
 Its own changes show how bB reached 0.6165 mm. Follow **Direct #2** back

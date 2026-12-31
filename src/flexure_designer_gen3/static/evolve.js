@@ -103,6 +103,18 @@
     if (parent.family !== row.family) {
       const name = family => family === "compound" ? "Compound" : "Direct";
       change(name(parent.family) + " → " + name(row.family));
+      const length = (trial, id) => trial.data?.composition.modules
+        .find(m => m.instance_id === id)?.parameters.length_mm;
+      for (const id of Object.keys(parent.widths)) {
+        if (!Object.hasOwn(row.widths, id)) continue;
+        const from = length(parent, id);
+        const to = length(row, id);
+        if (!Number.isFinite(from) || !Number.isFinite(to)) {
+          change(id + " length change unavailable");
+        } else if (from !== to) {
+          change(id + " length " + from + " → " + to + " mm");
+        }
+      }
     }
     const before = parent.widths;
     const after = row.widths;

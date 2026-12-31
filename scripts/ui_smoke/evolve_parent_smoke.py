@@ -27,7 +27,8 @@ def main():
         expect(details).to_contain_text("bA 0.6000 → 0.6210 mm")
         expect(details).to_contain_text("Added in_cA 0.6000 mm")
         expect(details).to_contain_text("Added in_cB 0.6000 mm")
-        expect(details).not_to_contain_text("bB")
+        expect(details).to_contain_text("bB length 32 → 44 mm")
+        expect(details).to_contain_text("bA length 32 → 44 mm")
 
         page.locator("#ev-origin button").click()
         expect(page.locator("#ev-name")).to_have_text("Direct #6")
@@ -45,6 +46,7 @@ def main():
         page.locator("#ev-trials").select_option("9")
         details = _changes(page)
         expect(details).to_contain_text("Compound → Direct")
+        expect(details).to_contain_text("bB length 44 → 32 mm")
         expect(details).to_contain_text("Removed in_cA")
         expect(details).to_contain_text("Removed in_cB")
 
