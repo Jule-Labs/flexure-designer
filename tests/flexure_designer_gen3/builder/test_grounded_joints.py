@@ -501,3 +501,36 @@ def test_reversed_cardinal_blade_keeps_symmetric_x_slot_contacts(reverse):
     )
 
     assert result["contacts"] == ["left", "right"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_symmetric_angled_rigid_sides_keep_x_slot_contacts(reverse):
+    comp = _rigid_sides_with_rail_mounts(reverse)
+    side_length = 30 * 2**0.5
+    modules = []
+    for module in comp.modules:
+        if module.module_id == "fixed_guided_blade":
+            params = {**module.parameters, "thickness_mm": 0.3}
+            if module.instance_id == "b2":
+                module = replace(module, x_mm=20, parameters={**params, "length_mm": 60})
+            elif module.instance_id == "b3":
+                module = replace(module, x_mm=80, parameters={**params, "length_mm": 60})
+            else:
+                module = replace(module, parameters=params)
+        elif module.instance_id == "b4":
+            module = replace(
+                module, rotation_deg=135, parameters={"length_mm": side_length, "link_width_mm": 6}
+            )
+        elif module.instance_id == "b5":
+            module = replace(
+                module, rotation_deg=45, parameters={"length_mm": side_length, "link_width_mm": 6}
+            )
+        modules.append(module)
+    result = rail_travel(
+        replace(comp, modules=tuple(modules)),
+        force_n=0.1,
+        supports={"top": "clamp", "left": "pin_slot_x", "right": "pin_slot_x"},
+        limits_mm={"left": (0.000002, 0.000002), "right": (0.000002, 0.000002)},
+    )
+
+    assert result["contacts"] == ["left", "right"]

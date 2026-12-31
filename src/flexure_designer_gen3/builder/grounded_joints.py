@@ -4,7 +4,7 @@ from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal, localcontext
-from math import atan2, hypot, isclose, isfinite, sqrt
+from math import hypot, isclose, isfinite, sqrt
 from numbers import Real
 from typing import Any, Literal
 
@@ -19,7 +19,6 @@ from flexure_designer_gen3.nonlinear_compiler import (
 from flexure_designer_gen3.nonlinear_linear_solve import (
     LinearSolveError,
     _build_dof_map,
-    _global_transform,
 )
 
 from .composition import Composition
@@ -100,6 +99,7 @@ def _strain_matrix(model: NonlinearModel, dofs: dict[str, tuple[int, int, int]])
         length = hypot(dx, dy)
         if length <= 0:
             raise LinearSolveError("Zero-length beam")
+        cosine, sine = dx / length, dy / length
         axial = sqrt(e.E_mpa * e.area_mm2 / length)
         bend = sqrt(e.E_mpa * e.inertia_mm4 / length)
         shear = sqrt(12) * bend / length
@@ -114,7 +114,17 @@ def _strain_matrix(model: NonlinearModel, dofs: dict[str, tuple[int, int, int]])
             ]
         )
         cols = dofs[e.node_a] + dofs[e.node_b]
-        matrix[3 * i : 3 * i + 3, cols] = local @ _global_transform(atan2(dy, dx))
+        transform = np.array(
+            [
+                [cosine, sine, 0, 0, 0, 0],
+                [-sine, cosine, 0, 0, 0, 0],
+                [0, 0, 1, 0, 0, 0],
+                [0, 0, 0, cosine, sine, 0],
+                [0, 0, 0, -sine, cosine, 0],
+                [0, 0, 0, 0, 0, 1],
+            ]
+        )
+        matrix[3 * i : 3 * i + 3, cols] = local @ transform
     return matrix
 
 
