@@ -10,7 +10,7 @@ function run() {
   };
   const child = {
     id: 1, generation: 1, parent: 0, family: "direct", widths: {bA: 1, bB: 1.1},
-    status: "inconclusive", reason: "No solution",
+    status: "inconclusive", reason: "Solver failed at /local/example.py",
   };
   return {
     params: {seed: 7, generations: 3},
@@ -30,7 +30,7 @@ test("a stopped run preserves survivor order and every attempt exactly once", ()
   assert.equal(out.trials[1].parent, 0);
   assert.equal(out.trials[1].verification, null);
   assert.deepEqual(out.trials[1].screen, {
-    status: "inconclusive", metrics: null, reason: "No solution",
+    status: "inconclusive", metrics: null, reason: "Screening inconclusive",
   });
 });
 
@@ -44,4 +44,22 @@ test("a failed retry keeps the last simulation alongside the screen without raw 
   assert.deepEqual(out.trials[0].verification, row.verification);
   assert.deepEqual(out.trials[0].screen.metrics, row.metrics);
   assert.doesNotMatch(JSON.stringify(out), /private request details|preview|"data"/);
+});
+
+test("verification report omits local diagnostic paths and preserves public check values", () => {
+  const search = run();
+  const row = search.rows.get(0);
+  const check = {key: "stress", ok: true, value: 12.5, unit: "MPa"};
+  row.verification = {
+    status: "inconclusive",
+    checks: [check],
+    notes: ["Child exited at /local/solver.py"],
+    scorecard: {diagnostics: [{hint: "File /local/model.py"}]},
+  };
+  const out = report(search);
+  assert.equal(out.trials[0].request_failed, false);
+  assert.deepEqual(out.trials[0].verification, {status: "inconclusive", checks: [check]});
+  assert.doesNotMatch(JSON.stringify(out), /\/local\//);
+  assert.equal(out.units.drift, "%");
+  assert.equal(out.units.tilt, "µrad");
 });

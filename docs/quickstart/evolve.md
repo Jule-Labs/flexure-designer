@@ -31,6 +31,8 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
    survivors. Compare the completed generations with `params.generations`
    for a stopped search. A null `verification` means no simulation completed.
    If a request failed, `request_failed` is true and any earlier result remains.
+   The report includes simulation status and checks. It omits solver notes,
+   scorecards and raw errors because diagnostics can include local paths.
    Export waits until screening and simulation finish. The report cannot be
    opened as an editable project.
 5. Choose **Open copy in Freeform** to edit the selected guide alongside your
