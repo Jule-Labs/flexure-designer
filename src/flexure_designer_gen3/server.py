@@ -47,6 +47,7 @@ from flexure_designer._json_strict import dumps_strict
 from flexure_designer.page_policy import DataPolicyMiddleware, page_response
 from flexure_designer_gen3 import __version__
 from flexure_designer_gen3 import size_limits as _size_limits
+from flexure_designer_gen3.evolve_routes import router as evolve_router
 from flexure_designer_gen3.generation_status import NO_VERIFIED_CANDIDATE
 from flexure_designer_gen3.studio_routes import router as studio_router
 
@@ -83,6 +84,7 @@ MEASUREMENTS_BASE_DIR: Path = Path(
 # /openapi.json still describes the API.
 app = FastAPI(title="Flexure Designer", version=__version__, docs_url=None, redoc_url=None)
 app.add_middleware(DataPolicyMiddleware)
+app.include_router(evolve_router)
 app.include_router(studio_router)
 
 

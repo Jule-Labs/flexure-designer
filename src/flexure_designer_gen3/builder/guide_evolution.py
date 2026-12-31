@@ -83,20 +83,20 @@ def _mutate(req, parent, target, rng, seen):
     raise ValueError("No distinct width mutation found. Reduce the generation count.")
 
 
-def run(req: guides.GuideSearch, mode: str, generations: int) -> dict:
-    """Screen four fresh designs per generation, retaining parents as possible survivors."""
-    if mode not in MODES or generations < 1:
-        raise ValueError("Choose a supported strategy and at least one generation.")
-    if req != control(req.seed, bool(req.locked)):
-        raise ValueError("This benchmark requires the fixed parallel guide control.")
+def iter_generations(req: guides.GuideSearch, mode: str, generations: int, start=None):
+    """Yield new trials and survivor IDs for a validated guide run."""
     rng = Random(req.seed)
     bases = {family: guides.build(req.selection, family) for family in guides.FAMILIES}
     original = {family: guides.widths(base) for family, base in bases.items()}
-    trials, history, pool = [], [], []
+    pool, next_id = [], 0
     seen = {family: set() for family in bases}
     for generation in range(generations):
         children = []
-        if generation == 0:
+        if generation == 0 and start is not None:
+            family, sizes = start["family"], start["widths"]
+            children.append((family, sizes, None))
+            seen[family].add(tuple(sizes.items()))
+        elif generation == 0:
             for family, widths in original.items():
                 for offset in (0, 0.2):
                     sizes = {k: v if k in req.locked else v + offset for k, v in widths.items()}
@@ -108,17 +108,34 @@ def run(req: guides.GuideSearch, mode: str, generations: int) -> dict:
                 parent = pool[i % len(pool)]
                 family = parent["family"]
                 if mode != "dimensions" and i == switch:
-                    family = "direct" if family == "compound" else "compound"
+                    target = "direct" if family == "compound" else "compound"
+                    # A recipe switch must preserve every lock and allow a mutation.
+                    if set(req.locked) < set(original[target]):
+                        family = target
                 sizes = _mutate(req, parent, original[family], rng, seen[family])
                 children.append((family, sizes, parent["id"]))
                 seen[family].add(tuple(sizes.items()))
+        rows = []
         for family, sizes, parent_id in children:
-            row = _trial(req, bases[family], family, sizes, len(trials), generation, parent_id)
-            trials.append(row)
-        pool = survivors(pool + trials[-POPULATION:], POPULATION, mode == "protected")
-        history.append([row["id"] for row in pool])
+            row = _trial(req, bases[family], family, sizes, next_id, generation, parent_id)
+            rows.append(row)
+            next_id += 1
+        pool = survivors(pool + rows, POPULATION, mode == "protected")
+        yield rows, [row["id"] for row in pool]
         if not pool:
             break
+
+
+def run(req: guides.GuideSearch, mode: str, generations: int) -> dict:
+    """Screen four fresh designs per generation, retaining parents as possible survivors."""
+    if mode not in MODES or generations < 1:
+        raise ValueError("Choose a supported strategy and at least one generation.")
+    if req != control(req.seed, bool(req.locked)):
+        raise ValueError("This benchmark requires the fixed parallel guide control.")
+    trials, history = [], []
+    for rows, ids in iter_generations(req, mode, generations):
+        trials.extend(rows)
+        history.append(ids)
     return {"mode": mode, "trials": trials, "survivors": history}
 
 

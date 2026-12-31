@@ -25,6 +25,8 @@ New to flexures? The [quick starts](docs/quickstart/README.md) explain [what a f
 
 Open the [mechanism library](http://127.0.0.1:8078/studio#library) to preview nine designs. Choose **Edit in Freeform**, then open **Project** to lock a blade, revise the brief or compare an edit with its source. See the [guide walkthrough and model limits](docs/experiments/2026-12-17-library-revisions.md).
 
+Try [Evolve](http://127.0.0.1:8078/builder#evolve) in Freeform to watch parallel guides move, pin a candidate and breed a new generation with selected blade widths locked. See the [experiment walkthrough and limits](docs/quickstart/evolve.md).
+
 To compare two guide layouts, choose **Parallel guide → Edit in Freeform → Project → Compare guide families**. Select a goal and click **Compare guides**. Open a proposal as a new copy to keep your current design intact. See [guide search limits and examples](docs/family-library.md#fixed-interface-guide-comparison).
 
 Try the [3 mm aluminum guide](examples/guide-6061-laser.flexure.json) with **Open brief** in Point design. See the [simulation results and width coupon](docs/experiments/2026-12-17-guide-stock.md) and [original guide study plan](docs/roadmap-2026-12-17.md). Run a [width study](docs/width-study.md) on a saved guide or reducer to see how fabrication variation affects the predictions.

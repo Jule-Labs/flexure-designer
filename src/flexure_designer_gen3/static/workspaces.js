@@ -32,6 +32,7 @@ window.flexureWorkspace = (() => {
     const previousDoc = previous.frame ? previous.frame.contentDocument : document;
     previousDoc?.querySelector("#project-dialog[open]")?.close();
     previousDoc?.querySelector("#start-guide[open]")?.close();
+    previousDoc?.querySelector("#evolve-workspace[open]")?.close();
     if (previous.frame) {
       previous.frame.removeAttribute("data-workspace-active");
       previous.frame.parentElement.close();
@@ -149,7 +150,20 @@ window.flexureWorkspace = (() => {
     group.recent.set(route, 0);
     // A hard reload begins a fresh session even if this history entry was a copy.
     history.replaceState({flexureView: 0}, "");
+    window.addEventListener("hashchange", event => {
+      const doc = current().frame?.contentDocument || document;
+      if (location.hash === "#evolve" && current().route === "/builder") {
+        doc.getElementById("evolve-open")?.click();
+      } else if (new URL(event.oldURL).hash === "#evolve") {
+        doc.querySelector("#evolve-workspace[open]")?.close();
+      }
+    });
     window.addEventListener("popstate", event => {
+      if (!event.state && location.hash === "#evolve" && location.pathname === "/builder" &&
+          current().route === "/builder") {
+        history.replaceState({flexureView: active}, "");
+        return;
+      }
       const id = event.state?.flexureView ?? 0;
       const destination = location.pathname === "/" ? "/builder" : location.pathname;
       if (views.get(id)?.route === destination) show(id, false);
@@ -396,7 +410,15 @@ window.flexureWorkspace = (() => {
   const script = document.createElement("script");
   script.src = "/static/project.js";
   document.head.append(script);
-  return {open, take, registerProject, registerView, project, projectDialog};
+  function clearEvolveLink(id = ownId) {
+    if (host) return host.clearEvolveLink(ownId);
+    if (id !== active || location.hash !== "#evolve") return;
+    const url = location.pathname + location.search;
+    history.replaceState(history.state, "", url);
+    current().url = url;
+  }
+
+  return {open, take, registerProject, registerView, project, projectDialog, clearEvolveLink};
 })();
 
 function makeStartGuide() {
