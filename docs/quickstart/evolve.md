@@ -8,6 +8,23 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
 
 ![A direct guide compared with a pinned compound guide](../images/evolve.png)
 
+## Compare screening and simulation ranks
+
+Select a survivor and choose **Verify in simulation**. Repeat for another
+survivor in the same generation. Expand the simulation summary below the
+cards to compare both ranks. Evolve only runs simulations you request.
+
+Screen rank is the card position. Simulation rank includes only guides that
+passed every simulation check and have an input force result. Lower force
+comes first, with trial ID breaking ties. For example, a guide ranked third
+on screen can lead the simulation passes while two other guides are still
+unchecked. The summary updates as more results arrive. A failed retry keeps
+the last completed result and marks it in the table.
+
+The comparison follows the selected generation. An older survivor keeps
+its simulation if it survives again in the same run. A new search starts
+with fresh results. Physical validation is still required.
+
 ## Try a branch
 
 1. Leave the seed at 17 and the generation count at 3. The starting generation

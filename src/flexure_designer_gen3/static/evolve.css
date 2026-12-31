@@ -73,3 +73,10 @@
 #ev-widths { font-size: 12px; }
 
 #ev-grid p { overflow-wrap: anywhere; white-space: normal; font-weight: 400; }
+
+#ev-ranks { grid-column: 1 / -1; display: block; overflow-x: auto; border-top: 1px solid var(--workspace-line); }
+#ev-ranks summary { cursor: pointer; color: var(--workspace-active); font-weight: 650; }
+#ev-ranks p { margin: 6px 0; color: var(--workspace-muted); }
+#ev-ranks table { width: 100%; border-collapse: collapse; font-size: 12px; }
+#ev-ranks :is(th,td) { text-align: right; padding: 4px; border-bottom: 1px solid var(--workspace-line); }
+#ev-ranks th:first-child { text-align: left; }
