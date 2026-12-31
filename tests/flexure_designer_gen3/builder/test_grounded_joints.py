@@ -1,4 +1,5 @@
 from dataclasses import replace
+from decimal import Inexact, localcontext
 
 import numpy as np
 import pytest
@@ -235,6 +236,23 @@ def test_numpy_float32_allowance_at_boundary_does_not_create_false_contact():
     assert full["supports"]["end"]["y_mm"] == pytest.approx(0.1)
     assert result["contacts"] == []
     assert result["response"] == full
+
+
+def test_slotted_cantilever_residual_does_not_inherit_decimal_inexact_trap():
+    comp = beam()
+    supports = {"base": "clamp", "end": "pin_slot_y"}
+    with localcontext() as decimal_context:
+        decimal_context.traps[Inexact] = True
+        result = rail_travel(
+            comp,
+            supports=supports,
+            force_n=0.1 / 1.44,
+            limits_mm={"end": (0.1001, 0.1001)},
+        )
+        assert decimal_context.traps[Inexact]
+
+    assert result["contacts"] == []
+    assert result["response"]["supports"]["end"]["y_mm"] == pytest.approx(0.1)
 
 
 def test_rail_travel_zero_allowance_contacts_at_zero_force():

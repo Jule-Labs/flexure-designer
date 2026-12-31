@@ -3,7 +3,7 @@
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
-from decimal import Decimal, localcontext
+from decimal import Context, Decimal, DivisionByZero, InvalidOperation, Overflow, localcontext
 from math import hypot, isclose, isfinite, sqrt
 from numbers import Real
 from typing import Any, Literal
@@ -75,8 +75,7 @@ def _merge_uniform_spans(model: NonlinearModel, keep: set[str]) -> NonlinearMode
 
 def _precise_residual(target: np.ndarray, matrix: np.ndarray, vector: np.ndarray) -> np.ndarray:
     """Compute target - matrix @ vector with extra precision for cancellation."""
-    with localcontext() as context:
-        context.prec = 50
+    with localcontext(Context(prec=50, traps=[InvalidOperation, DivisionByZero, Overflow])):
         residual = []
         for expected, row in zip(target, matrix, strict=True):
             value = Decimal.from_float(float(expected))
