@@ -758,6 +758,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                     "freeform_get",
                     "freeform_force_curve",
                     "freeform_bistable_states",
+                    "freeform_tune",
                     "freeform_add_module",
                     "freeform_update_module",
                     "freeform_remove_module",
@@ -1301,6 +1302,56 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             design_id=design_id,
             revision=revision,
             states=states,
+        )
+
+    @server.tool(
+        title="Preview Freeform thickness changes",
+        annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    )
+    async def freeform_tune(
+        design_id: DesignIdArg,
+        revision: Annotated[int, Field(strict=True, ge=1)],
+        locked: Annotated[
+            list[str], Field(max_length=500, description="Module instance IDs to keep fixed.")
+        ],
+        stroke_mm: Annotated[float, Field(strict=True, ge=0.001, le=2)],
+        ratio: Annotated[
+            float, Field(strict=True, ge=0.05, le=100, description="Input / output travel.")
+        ],
+        min_web_mm: Annotated[float, Field(strict=True, ge=0.05, le=2)],
+        objective: Literal["travel", "force", "stress", "drift"] = "travel",
+        range_pct: Annotated[float, Field(strict=True, ge=1, le=60)] = 25,
+    ) -> dict[str, Any]:
+        """Preview unlocked blade and notch thickness changes on one native Freeform revision.
+        Use one input and output. Pass [] only if all flexures may vary. Travel targets
+        the requested ratio. Other objectives minimize force (N), stress (MPa) or drift
+        (% of output travel). Thicknesses and travel are in mm, tilt in µrad.
+        Uses anchor limits only. No edits, plate verification or export authorization."""
+        design = designs.get(design_id, revision)
+        settings = {
+            "locked": locked,
+            "stroke": stroke_mm,
+            "ratio": ratio,
+            "min_web": min_web_mm,
+            "objective": objective,
+            "range_pct": range_pct,
+        }
+        body = {**settings, "composition": design["composition"]}
+        preview = (await local.post("/api/builder/tune", body)).json()
+        designs.get(design_id, revision)
+        detail = "No edits or plate verification."
+        failed = (preview["after"] or preview["before"])["failed"]
+        if failed:
+            detail += " Unmet limits: " + ", ".join(failed) + "."
+        return _envelope(
+            "Beam estimate",
+            "info",
+            "Thickness preview" if preview["changes"] else "No change proposed",
+            detail,
+            design_id=design_id,
+            revision=revision,
+            settings=settings,
+            preview=preview,
         )
 
     @server.tool(title="Add a Freeform module")
