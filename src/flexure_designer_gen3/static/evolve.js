@@ -209,7 +209,7 @@
     result.replaceChildren();
     if (!candidate) return;
     const v = candidate.verification;
-    if (candidate.verifyError) result.textContent = prefix + candidate.verifyError;
+    if (candidate.verifyError) result.textContent = prefix + (v ? "Retry failed. Showing previous simulation. " : "") + candidate.verifyError;
     else if (candidate === verifying) result.textContent = prefix + "Simulation in progress";
     else if (!v && prefix) result.textContent = "Pinned design has no simulation result.";
 
@@ -244,7 +244,7 @@
 
   get("#ev-verify").onclick = async () => {
     const row = verifying = run.selected;
-    row.verifyError = row.verification = null;
+    row.verifyError = null;
     inspect();
     try {
       const result = await (await post("/verify", design(row))).json();
@@ -387,7 +387,11 @@
   }
   get("#ev-close").onclick = closeWorkspace;
   panel.oncancel = () => window.flexureWorkspace.clearEvolveLink();
-  panel.onclose = () => { controller?.abort(); cancelAnimationFrame(frame); };
+  panel.onclose = () => {
+    if (panel.open) return; // A queued close can arrive after reopening.
+    controller?.abort();
+    cancelAnimationFrame(frame);
+  };
   function open() {
     panel.showModal();
     motion();

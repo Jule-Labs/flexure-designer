@@ -13,7 +13,13 @@ def main():
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(os.environ["STUDIO_BASE"] + "/builder")
-        page.locator("#evolve-open").click()
+        # Reopen before the previous dialog close event is dispatched.
+        page.evaluate("""() => {
+            const open = document.getElementById("evolve-open");
+            open.click();
+            document.getElementById("ev-close").click();
+            open.click();
+        }""")
         cards = page.locator("#ev-grid button")
         expect(cards).to_have_count(4, timeout=20000)
         expect(page.locator("#ev-run")).to_be_visible(timeout=20000)
@@ -67,6 +73,21 @@ def main():
         expect(page.locator("#ev-checks")).to_contain_text("Simulation failed · 2.400 N")
         cards.last.click()
         expect(page.locator("#ev-checks")).to_be_empty()
+        checks = page.locator("#ev-checks")
+        page.route(
+            "**/builder/evolve/verify",
+            lambda route: route.fulfill(
+                json={"status": "verified", "checks": [], "notes": ["Previous result"]}
+            ),
+            times=1,
+        )
+        page.locator("#ev-verify").click()
+        expect(checks).to_contain_text("Simulation verified")
+        page.route("**/builder/evolve/verify", lambda route: route.fulfill(status=503), times=1)
+        page.locator("#ev-verify").click()
+        expect(checks).to_contain_text("(503)")
+        expect(checks).to_contain_text("Simulation verified")
+        expect(checks).to_contain_text("Previous result")
         cards.first.click()
         for count in (2, 7):
             page.locator("#ev-count").fill(str(count))
