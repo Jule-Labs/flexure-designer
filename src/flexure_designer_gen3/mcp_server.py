@@ -31,6 +31,7 @@ from pydantic import Field
 
 from flexure_designer_gen3 import __version__
 from flexure_designer_gen3.builder.force_target import ForceTarget
+from flexure_designer_gen3.proposal_plan import explore_parallel_guide
 
 logger = logging.getLogger(__name__)
 
@@ -660,6 +661,8 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             "every result, and read model_limits before recommending a design. " + CAVEAT
         ),
     )
+
+    server.prompt(title="Explore parallel guide widths")(explore_parallel_guide)
 
     @server.tool(title="List design families")
     async def list_families() -> dict[str, Any]:
