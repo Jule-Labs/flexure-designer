@@ -32,6 +32,7 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import INVALID_PARAMS, ToolAnnotations
 from pydantic import Field
 
+import flexure_designer_gen3.builder.beam_brief as briefs
 from flexure_designer_gen3 import __version__
 from flexure_designer_gen3.builder.force_target import ForceTarget
 from flexure_designer_gen3.proposal_plan import explore_parallel_guide
@@ -763,6 +764,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
                     "freeform_remove_module",
                     "freeform_connect",
                     "freeform_disconnect",
+                    "freeform_project",
                     "validate_freeform",
                 ],
             },
@@ -1079,6 +1081,7 @@ def build_server(studio: Studio | None = None) -> MCPServer:
             design = designs.get(design_id)
             composition = design["composition"]
             key, revision = geometry_key(composition), design["revision"]
+        assert composition is not None  # Exactly one source was required above.
         result = await _validate(composition, process)
         if design is None:
             return result
@@ -1478,6 +1481,41 @@ def build_server(studio: Studio | None = None) -> MCPServer:
     async def model_limits() -> dict[str, Any]:
         """The Model limits section of the user guide. State these caveats with results."""
         return _reference(model_limits=model_limits_text(), evidence="docs/validation.md")
+
+    @server.tool(
+        title="Prepare an editable Freeform project",
+        annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+    )
+    async def freeform_project(
+        design_id: DesignIdArg,
+        revision: Annotated[int, Field(strict=True, ge=1)],
+        brief: briefs.BeamBrief,
+        process: Literal["wire_edm", "laser", "fdm"],
+        locked: Annotated[list[str], Field(description="Blade or notch IDs to lock in tuning.")],
+    ) -> dict[str, Any]:
+        """Return a project for the current revision. Save just project as .flexure.json
+        and use Project → Open project. Locks add to saved locks. Stroke is in mm, ratio is
+        input/output travel, tolerance and transverse drift are percentages. Force is
+        in N, stress in MPa, rotation in degrees, cross and Z stiffness in multiples
+        of travel stiffness or N/mm for *_n_mm. No file write or imported validation."""
+        from flexure_designer_gen3.builder.composition import composition_from_dict
+        from flexure_designer_gen3.proposal_project import make_project
+
+        composition = designs.get(design_id, revision)["composition"]
+        comp = composition_from_dict(composition)
+        try:
+            brief.bind(comp)
+            project = make_project(
+                composition,
+                brief.model_dump(mode="json"),
+                locked,
+                revision,
+                process=process,
+                design_id=design_id,
+            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        return _reference(design_id=design_id, revision=revision, project=project)
 
     @server.resource(
         "flexure://docs/guide",
