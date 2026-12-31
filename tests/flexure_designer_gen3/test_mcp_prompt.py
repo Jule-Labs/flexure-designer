@@ -6,6 +6,7 @@ import pytest
 pytest.importorskip("mcp")
 
 from mcp import Client, MCPError  # noqa: E402
+from mcp.types import INVALID_PARAMS  # noqa: E402
 
 from flexure_designer_gen3 import mcp_server  # noqa: E402
 
@@ -76,3 +77,22 @@ def test_explore_parallel_guide_rejects_invalid_arguments(overrides):
         assert error.value.error.code == -32602
 
     session(script)
+
+
+def test_explore_parallel_guide_unknown_argument_is_invalid_params_and_not_advertised():
+    async def script(client):
+        listing = await client.list_prompts()
+        prompt = next(item for item in listing.prompts if item.name == "explore_parallel_guide")
+        with pytest.raises(MCPError) as error:
+            await client.get_prompt("explore_parallel_guide", arguments={"max_force": "1"})
+        return prompt, error.value
+
+    prompt, error = session(script)
+    assert {argument.name for argument in prompt.arguments} == {
+        "widths_mm",
+        "budget",
+        "max_force_n",
+        "max_stress_mpa",
+    }
+    assert error.code == INVALID_PARAMS
+    assert "max_force" in error.message and "Unknown" in error.message

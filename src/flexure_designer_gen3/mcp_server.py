@@ -26,7 +26,10 @@ from urllib.parse import quote
 import httpx
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.server.mcpserver.prompts import Prompt
+from mcp.server.mcpserver.prompts.base import PromptArgument as ServerPromptArgument
+from mcp.shared.exceptions import MCPError
+from mcp.types import INVALID_PARAMS, ToolAnnotations
 from pydantic import Field
 
 from flexure_designer_gen3 import __version__
@@ -662,7 +665,38 @@ def build_server(studio: Studio | None = None) -> MCPServer:
         ),
     )
 
-    server.prompt(title="Explore parallel guide widths")(explore_parallel_guide)
+    # The SDK turns unexpected keywords into internal errors before a typed
+    # handler runs. Advertise only supported keys and reject typos explicitly.
+    prompt_fields = {
+        "widths_mm": "Comma-separated blade widths in mm.",
+        "budget": "Optional number of widths to request.",
+        "max_force_n": "Maximum input force in newtons.",
+        "max_stress_mpa": "Maximum stress in MPa.",
+    }
+
+    def explore_parallel_guide_prompt(**arguments: str) -> str:
+        unknown = arguments.keys() - prompt_fields.keys()
+        if unknown:
+            raise MCPError(
+                INVALID_PARAMS,
+                f"Unknown prompt argument(s): {', '.join(sorted(unknown))}. "
+                f"Use {', '.join(prompt_fields)}.",
+            )
+        return explore_parallel_guide(**arguments)
+
+    server.add_prompt(
+        Prompt(
+            name="explore_parallel_guide",
+            title="Explore parallel guide widths",
+            description=explore_parallel_guide.__doc__ or "",
+            arguments=[
+                ServerPromptArgument(name=name, description=description)
+                for name, description in prompt_fields.items()
+            ],
+            fn=explore_parallel_guide_prompt,
+            context_kwarg=None,
+        )
+    )
 
     @server.tool(title="List design families")
     async def list_families() -> dict[str, Any]:
