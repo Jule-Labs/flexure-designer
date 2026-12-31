@@ -44,6 +44,17 @@
         <button id="ev-copy" class="primary">Open copy in Freeform</button>
         <small>Screening estimates only. Check finalists before fabrication. Your original stays in the project.</small>
       </div>
+      <details id="ev-ranks" hidden>
+        <summary></summary>
+        <p>Only full simulation passes rank, by lowest input force then trial ID.
+          Ranks use unrounded force values; the table displays force to 0.001 N.
+          Screen order stays unchanged. A retry keeps the last completed result.</p>
+        <table aria-label="Survivor rankings">
+          <thead><tr><th>Guide</th><th>Screen rank</th><th>Simulation rank</th>
+            <th>Simulated force</th><th>Simulation</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </details>
     </div>`;
   document.body.append(panel);
   const get = selector => panel.querySelector(selector);
@@ -201,8 +212,59 @@
     const verify = get("#ev-verify");
     verify.disabled = !!verifying || !row.data;
     verify.textContent = verifying ? "Verifying " + title(verifying) + "…" : "Verify in simulation";
+    showRanks();
     showVerification(get("#ev-checks"), row, "");
     showVerification(get("#ev-pinned-checks"), pin !== row ? pin : null, "Pinned ");
+  }
+
+  function showRanks() {
+    const panel = get("#ev-ranks");
+    const rows = run.steps[run.index].survivors.map(id => run.rows.get(id));
+    panel.hidden = !rows.some(r => r.verification || r.verifyError || r === verifying);
+    const body = panel.querySelector("tbody");
+    body.replaceChildren();
+    if (panel.hidden) return;
+
+    const load = r => r.verification?.checks.find(c => c.key === "force")?.value;
+    // Match guide_finalists: a failed check never competes on force alone.
+    const passing = rows.filter(r => r.verification?.status === "verified" && Number.isFinite(load(r)));
+    passing.sort((a, b) => load(a) - load(b) || a.id - b.id);
+    const leader = passing.length >= 2 ? passing[0] : null;
+    const summary = panel.querySelector("summary");
+    const counts = {passed: passing.length, failed: 0, inconclusive: 0, unchecked: 0, checking: 0};
+    for (const row of rows) {
+      if (passing.includes(row)) continue;
+      if (row.verification?.status === "failed") counts.failed++;
+      else if (row.verification) counts.inconclusive++;
+      else if (row === verifying) counts.checking++;
+      else if (!row.verifyError) counts.unchecked++;
+    }
+    const parts = Object.entries(counts).filter(([, n]) => n).map(([label, n]) => n + " " + label);
+    const errors = rows.filter(r => r.verifyError).length;
+    if (errors) parts.push(errors + (errors === 1 ? " request error" : " request errors"));
+    summary.textContent = "G" + run.index + " simulation · " + parts.join(" · ");
+    if (leader) {
+      summary.textContent += " · " + title(leader) + " leads among passes (screen #" + (rows.indexOf(leader) + 1) + ")";
+    }
+    rows.forEach((row, i) => {
+      const rank = passing.indexOf(row) + 1;
+      const tr = body.insertRow();
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = title(row);
+      tr.append(heading);
+      tr.insertCell().textContent = i + 1;
+      tr.insertCell().textContent = rank || "—";
+      const force = load(row);
+      tr.insertCell().textContent = Number.isFinite(force) ? force.toFixed(3) + " N" : "—";
+      let state = "Unchecked";
+      if (row.verification) {
+        state = rank ? "Passed" : row.verification.status === "failed" ? "Failed" : "Inconclusive";
+      }
+      if (row === verifying) state = row.verification ? state + " · retrying" : "Checking";
+      if (row.verifyError) state = row.verification ? state + " · retry failed" : "Request failed";
+      tr.insertCell().textContent = state;
+    });
   }
 
   function showVerification(result, candidate, prefix) {
