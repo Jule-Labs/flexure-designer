@@ -21,7 +21,8 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
 3. Select **Compound #0** again. Lock **in_cB** and choose **Evolve from
    selection**. The parent becomes the only member of G0. Its inner blade
    must remain, so this branch cannot switch to the direct layout. Leave at
-   least one blade unlocked. **Previous run** switches between the last two runs.
+   least one blade unlocked. **Previous run** switches to the immediately
+   preceding run only; it is a one-step toggle, not full run history.
 4. Choose **Verify in simulation** and expand the result to see the individual
    checks. This can take several minutes. A promising screen can still fail
    verification. Both are model predictions and require physical validation.
@@ -35,16 +36,20 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
 After the last generation finishes, choose **Save run**. The `.evolve.json`
 file records the strategy, seed, generation budget, starting guide and locks
 used for that search. It also records the final survivors in rank order, even
-if you are viewing an earlier generation. Changing the controls or checking
-more locks after the search does not change those inputs.
+if you are viewing an earlier generation, plus the software version that
+screened them. Changing the controls or checking more locks after the search
+does not change those inputs.
 
 Choose **Replay run** and select that file. Evolve screens the guides again
 with the installed solver and bundled brief. Use the same software version
 for repeatable results. The message above the generations tells you whether
 the final trial IDs, families, widths, screening statuses and order match.
 It does not compare individual numerical scores or restore simulation results.
+Older files without a software version remain replayable. When the file records
+a version and either the version or the finalist comparison differs, the
+replay message shows both software versions.
 A changed ranking stays available for inspection. **Previous run** returns
-to the search you were viewing before replay.
+to the search you were viewing before replay, and can only step back once.
 
 Use **Save generation** for an editable Freeform project, including any
 new locks. Stopped searches can still export a completed generation.

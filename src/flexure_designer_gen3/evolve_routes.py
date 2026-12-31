@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body
 from fastapi.responses import StreamingResponse
 
+from . import __version__
 from .builder import guide_evolution, guide_finalists, guide_search, studio
 from .builder.guide_generation import generation_project
 
@@ -97,6 +98,7 @@ def _stream(body: Any):
             yield _line(
                 {
                     "generation": i,
+                    "software_version": __version__,
                     "trials": [_decorate(req, row, mode, i, budget) for row in rows],
                     "survivors": ids,
                 }

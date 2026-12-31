@@ -276,6 +276,7 @@
     status.textContent = run.label + " · " + run.rows.size + " screened · " +
       run.steps.length + " of " + run.params.generations + " generations";
     if (run.replayResult) status.textContent += " · " + run.replayResult;
+    if (run.versionNote) status.textContent += " · " + run.versionNote;
     if (!run.steps.at(-1).survivors.length) {
       status.textContent += " · No survivors. Inspect each trial for details.";
     }
@@ -305,6 +306,10 @@
     });
   }
 
+  const validSoftwareVersion = value =>
+    typeof value === "string" &&
+    /^\d+\.\d+\.\d+(?:(?:a|b|rc)\d+|\.dev\d+)?(?:\+[0-9A-Za-z.-]+)?$/.test(value);
+
   function sameFinalists(actual, saved) {
     return actual.length === saved.length && actual.every((row, i) => {
       const other = saved[i];
@@ -314,9 +319,9 @@
     });
   }
 
-  async function screen(params, label, expected = null) {
+  async function screen(params, label, expected = null, expectedVersion = null) {
     controller = new AbortController();
-    const next = {params, label, rows: new Map(), steps: []};
+    const next = {params, label, rows: new Map(), steps: [], softwareVersion: null};
     busy(true);
     status.textContent = label + " · screening…";
     try {
@@ -332,6 +337,12 @@
           if (!line.trim()) continue;
           const step = JSON.parse(line);
           if (step.error) throw Error(step.error);
+          if (step.software_version != null && !validSoftwareVersion(step.software_version)) {
+            throw Error("The Evolve stream has an invalid software version.");
+          }
+          if (next.softwareVersion == null && step.software_version != null) {
+            next.softwareVersion = step.software_version;
+          }
           if (!step.trials.length) throw Error("No trials returned.");
           if (!next.steps.length) {
             if (expected) {
@@ -367,8 +378,11 @@
       if (next.steps.length !== params.generations) throw Error("The run ended early.");
       next.complete = true;
       if (expected) {
-        next.replayResult = sameFinalists(finalists(next), expected)
-          ? "Finalists and order match" : "Finalists or order changed";
+        const matches = sameFinalists(finalists(next), expected);
+        next.replayResult = matches ? "Finalists and order match" : "Finalists or order changed";
+        if (expectedVersion && next.softwareVersion && (!matches || expectedVersion !== next.softwareVersion)) {
+          next.versionNote = `Saved software ${expectedVersion} · current software ${next.softwareVersion}`;
+        }
         progress();
       }
     } catch (error) {
@@ -423,9 +437,9 @@
 
   const runFormat = "flexure-designer-evolve-guide";
   get("#ev-save-run").onclick = () => {
-    download("guide-" + run.params.seed + ".evolve.json", {
-      format: runFormat, version: 1, params: run.params, finalists: finalists(run)
-    });
+    const saved = {format: runFormat, version: 1, params: run.params, finalists: finalists(run)};
+    if (validSoftwareVersion(run.softwareVersion)) saved.software_version = run.softwareVersion;
+    download("guide-" + run.params.seed + ".evolve.json", saved);
   };
   const fileInput = get("#ev-replay-file");
   get("#ev-replay").onclick = () => fileInput.click();
@@ -438,7 +452,10 @@
       const saved = JSON.parse(await file.text());
       if (controller || !panel.open) return;
       const {params, finalists: expected} = saved;
+      const hasSoftwareVersion = Object.hasOwn(saved, "software_version");
+      const expectedVersion = hasSoftwareVersion ? saved.software_version : null;
       if (saved.format !== runFormat || saved.version !== 1 || !params ||
+          (hasSoftwareVersion && !validSoftwareVersion(expectedVersion)) ||
           !Array.isArray(expected) || !expected.length || expected.length > 4 ||
           !expected.every(row => Number.isInteger(row?.id) && row.widths &&
             typeof row.widths === "object" && typeof row.status === "string" &&
@@ -446,7 +463,7 @@
       // The server validates the search parameters before yielding the first generation.
       const label = (params.start ? "Replay branch" : "Replay baseline") +
         " · " + params.mode + " · seed " + params.seed;
-      await screen(params, label, expected);
+      await screen(params, label, expected, expectedVersion);
     } catch {
       status.textContent = "Invalid Evolve run. Choose a .evolve.json file from Save run.";
     }
