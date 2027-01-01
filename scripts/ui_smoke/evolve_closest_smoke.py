@@ -17,12 +17,12 @@ def main():
         box = page.locator("#ev-closest")
         links = box.locator("button")
 
-        def verify(index, status, **outcomes):
+        def verify(index, status, notes=None, **outcomes):
             checks = [
                 {"key": k, "label": k, "ok": ok, "value": None, "source": "Fixture"}
                 for k, ok in outcomes.items()
             ]
-            response = {"status": status, "checks": checks, "notes": []}
+            response = {"status": status, "checks": checks, "notes": notes or []}
             page.route(
                 "**/builder/evolve/verify", lambda route: route.fulfill(json=response), times=1
             )
@@ -38,6 +38,8 @@ def main():
         expect(links).to_have_text(["Compound #8", "Direct #6"])
         expect(box).to_contain_text("stress")
         expect(box).to_contain_text("drift")
+        expect(box).to_contain_text("Only listed misses count")
+        expect(box).to_contain_text("Check simulation notes for other failures")
         links.first.click()
         expect(page.locator("#ev-name")).to_have_text("Compound #8")
         page.locator("#ev-history button").first.click()
@@ -49,7 +51,17 @@ def main():
         verify(3, "inconclusive")
         expect(links).to_have_text(["Compound #0"])
         verify(0, "inconclusive")
-        expect(box).to_contain_text("Too few complete checks")
+        expect(box).to_contain_text("No survivor in this generation passes simulation")
+        expect(links).to_have_count(0)
+        verify(
+            0,
+            "failed",
+            notes=["Solver stopped after completing listed checks."],
+            stress=True,
+            drift=True,
+        )
+        expect(box).to_contain_text("No complete set of checks lists a miss")
+        expect(box).to_contain_text("Check simulation notes for other failures")
         expect(links).to_have_count(0)
         verify(0, "verified", force=True)
         expect(box).to_be_hidden()

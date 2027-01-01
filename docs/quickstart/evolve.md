@@ -46,9 +46,10 @@ retained. A failed trial can survive, particularly when protecting both families
 Verify each survivor in a generation. If none passes, **Fewest missed checks**
 lists the failed guides with the smallest number of misses beneath the cards.
 Select a guide there to inspect its results or branch from it. Ties stay in
-screen order. Inconclusive results and guides with unknown checks are excluded.
-The count says nothing about the size or severity of a miss. If a retry fails,
-the last completed simulation still counts.
+screen order. Counts include only listed misses. Consult each simulation's notes for other
+failures. Inconclusive results and guides with unknown checks are excluded. The
+count says nothing about the size or severity of a miss. If a retry fails, the
+last completed simulation still counts.
 
 ## Start another search
 

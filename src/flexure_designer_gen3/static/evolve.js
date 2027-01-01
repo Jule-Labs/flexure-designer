@@ -116,13 +116,15 @@
       if (misses.length) candidates.push({row, misses});
     }
     box.hidden = false;
+    const verdict = "No survivor in this generation passes simulation.";
+    const notes = "Check simulation notes for other failures.";
     if (!candidates.length) {
-      box.textContent = "No simulation passes. Too few complete checks to compare misses.";
+      box.textContent = verdict + " No complete set of checks lists a miss. " + notes;
       return;
     }
     const fewest = Math.min(...candidates.map(c => c.misses.length));
     const heading = document.createElement("strong");
-    heading.textContent = "No simulation passes · Fewest missed checks";
+    heading.textContent = verdict + " Fewest missed checks";
     box.append(heading);
     for (const {row, misses} of candidates) {
       if (misses.length !== fewest) continue;
@@ -136,7 +138,7 @@
       if (row.verifyError) line.append(" (last result, retry failed)");
       box.append(line);
     }
-    box.append("Counts misses among complete results only. A single miss can still be severe.");
+    box.append("Only listed misses count. A single miss can still be severe. " + notes);
   }
 
   function showGeneration(index) {
