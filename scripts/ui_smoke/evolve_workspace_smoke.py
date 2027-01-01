@@ -28,7 +28,7 @@ def main():
         cards.first.click()
         page.locator("#ev-pin").click()
         cards.last.click()
-        expect(page.locator(".ev-inspect > table")).to_contain_text("Pinned")
+        expect(page.locator(".ev-inspect table")).to_contain_text("Pinned")
         if os.getenv("EVOLVE_SCREENSHOT"):
             page.screenshot(path=os.environ["EVOLVE_SCREENSHOT"])
         cards.first.click()

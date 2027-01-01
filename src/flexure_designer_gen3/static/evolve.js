@@ -39,10 +39,10 @@
         <div id="ev-widths"></div>
         <details id="ev-pin-widths" hidden>
           <summary>Compare blade widths (mm)</summary>
-          <table aria-label="Blade widths in millimetres">
+          <template><table aria-label="Blade widths in millimetres">
             <thead><tr><th>Blade</th><th>Selected</th><th>Pinned</th></tr></thead>
             <tbody></tbody>
-          </table>
+          </table></template>
           <small>— means the blade is absent. Locks apply to widths only.</small>
         </details>
         <button id="ev-branch">Evolve from selection</button>
@@ -152,28 +152,6 @@
     }
     choose(run.rows.get(ids[0]));
     animate();
-  }
-
-  function compareWidths(row) {
-    const details = get("#ev-pin-widths");
-    const body = details.querySelector("tbody");
-    body.replaceChildren();
-    details.hidden = !pin || row === pin;
-    if (details.hidden) return;
-    const ids = new Set([...Object.keys(row.widths), ...Object.keys(pin.widths)]);
-    for (const id of ids) {
-      const tr = body.insertRow();
-      const heading = document.createElement("th");
-      heading.scope = "row";
-      heading.textContent = id;
-      tr.append(heading);
-      for (const trial of [row, pin]) {
-        const cell = tr.insertCell();
-        cell.textContent = Object.hasOwn(trial.widths, id)
-          ? trial.widths[id].toFixed(4) + (trial.locks.has(id) ? " locked" : "")
-          : "—";
-      }
-    }
   }
 
   function inspect() {
@@ -408,6 +386,31 @@
     closeWorkspace();
     window.flexureWorkspace.project.openExample("Evolve · " + title(row), data);
   };
+  get("#ev-pin-widths").ontoggle = () => compareWidths(run.selected);
+  function compareWidths(row) {
+    const details = get("#ev-pin-widths");
+    details.hidden = !pin || row === pin;
+    details.querySelector("table")?.remove();
+    if (details.hidden || !details.open) return;
+    const template = details.querySelector("template");
+    template.after(template.content.cloneNode(true));
+    const body = details.querySelector("tbody");
+    const ids = new Set([...Object.keys(row.widths), ...Object.keys(pin.widths)]);
+    for (const id of ids) {
+      const tr = body.insertRow();
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = id;
+      tr.append(heading);
+      for (const trial of [row, pin]) {
+        const cell = tr.insertCell();
+        cell.textContent = Object.hasOwn(trial.widths, id)
+          ? trial.widths[id].toFixed(4) + (trial.locks.has(id) ? " locked" : "")
+          : "—";
+      }
+    }
+  }
+
   function motion() {
     get("#ev-play").textContent = playing ? "Pause" : "Play";
     animate();
