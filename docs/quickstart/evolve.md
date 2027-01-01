@@ -6,6 +6,19 @@ and 3 mm laser-cut 6061-T6 aluminum. It leaves the current drawing alone.
 This experiment varies blade widths and switches between two known guide
 layouts. It cannot evolve an arbitrary Freeform drawing.
 
+## Return to an earlier branch
+
+After a second run produces its first generation, use **Run** in the header
+to revisit any run in this editor session. Each entry has a run number so
+you can distinguish repeated seeds. Branches also show the source run and
+trial. **Previous run** switches back to the run you just left.
+
+Try branching twice, then choose run 1. Its selected generation, trial,
+blade locks and simulation results are still available. You can start another
+branch there without losing either descendant. The controls for the next
+search keep your current settings. Switching is disabled during screening.
+Reloading the page clears this history. Save any generations you want to keep.
+
 ![A direct guide compared with a pinned compound guide](../images/evolve.png)
 
 ## Try a branch

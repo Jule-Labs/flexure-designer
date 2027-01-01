@@ -13,6 +13,7 @@
 #evolve-workspace::backdrop { background: #0c193c70; backdrop-filter: blur(4px); }
 #evolve-workspace [hidden] { display: none; }
 #evolve-workspace :is(h2,h3) { margin: 0; color: inherit; letter-spacing: -.025em; }
+#ev-runs { max-width: min(320px, 60vw); }
 #evolve-workspace h2 { font-size: 24px; }
 #evolve-workspace h3 { font-size: 16px; }
 #evolve-workspace :is(span, small, #ev-origin) { font-size: 12px; color: var(--workspace-muted); }

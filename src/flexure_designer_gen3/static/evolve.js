@@ -6,6 +6,7 @@
   panel.innerHTML = `
     <div class="ev-line ev-heading">
       <h2 id="ev-title">Evolve</h2><strong>Experimental</strong>
+      <label hidden>Run <select id="ev-runs"></select></label>
       <span>Parallel guide · 1 mm travel · 3 mm 6061-T6 · Laser cut</span>
       <button id="ev-close" aria-label="Close Evolve">×</button>
     </div>
@@ -54,10 +55,13 @@
     return b;
   };
   const title = row => (row.family === "compound" ? "Compound" : "Direct") + " #" + row.id;
+  const runTitle = row => title(row) + " · run " + row.runNumber;
   const force = row => row.metrics ? row.metrics.force.toFixed(3) + " N" : "—";
   const status = get(".ev-message span");
   const form = get("form");
   const trials = get("#ev-trials");
+  const picker = get("#ev-runs");
+  const runs = [];
   let run, previous, pin, controller, verifying;
   let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let frame;
@@ -151,8 +155,8 @@
     get(".ev-inspect").hidden = !row;
     if (!row) return;
     get("#ev-name").textContent = title(row);
-    get("#ev-pin").textContent = pin ? "Unpin " + title(pin) : "Pin";
-    get("#ev-pin").title = pin?.runLabel || "Compare this design across runs";
+    get("#ev-pin").textContent = pin ? "Unpin " + runTitle(pin) : "Pin";
+    get("#ev-pin").title = pin ? "Run " + pin.runNumber + " · " + pin.runLabel : "Compare this design across runs";
     const origin = get("#ev-origin");
     origin.textContent = "Born in G" + row.generation;
     if (row.parent != null) {
@@ -200,7 +204,7 @@
     get("#ev-copy").disabled = !row.data;
     const verify = get("#ev-verify");
     verify.disabled = !!verifying || !row.data;
-    verify.textContent = verifying ? "Verifying " + title(verifying) + "…" : "Verify in simulation";
+    verify.textContent = verifying ? "Verifying " + runTitle(verifying) + "…" : "Verify in simulation";
     showVerification(get("#ev-checks"), row, "");
     showVerification(get("#ev-pinned-checks"), pin !== row ? pin : null, "Pinned ");
   }
@@ -259,6 +263,8 @@
   };
 
   function busy(value) {
+    picker.disabled = value;
+    picker.parentElement.hidden = runs.length < 2;
     for (const control of form.elements) control.disabled = value;
     get("#ev-stop").hidden = !value;
     get("#ev-stop").disabled = false;
@@ -310,10 +316,15 @@
           if (!next.steps.length) {
             previous = run;
             run = next;
+            const source = parent ? "from run " + (runs.indexOf(previous) + 1) + " · " : "";
+            picker.add(new Option((runs.length + 1) + " · " + source + label, runs.length));
+            picker.selectedIndex = runs.length;
+            runs.push(run);
           }
           const follow = !run.steps.length || (run.index === run.steps.length - 1 && !run.browsing);
           for (const row of step.trials) {
             row.runLabel = label;
+            row.runNumber = runs.length;
             row.locks = new Set(params.locked);
             run.rows.set(row.id, row);
           }
@@ -338,13 +349,21 @@
   form.onsubmit = event => { event.preventDefault(); start(null); };
   get("#ev-stop").onclick = () => controller?.abort();
   get("#ev-branch").onclick = () => start(run.selected);
-  get("#ev-back").onclick = () => {
+  picker.onchange = () => {
+    const target = runs[picker.selectedIndex];
+    if (controller || !target || target === run) return;
+    previous = target;
+    swapRuns();
+  };
+  get("#ev-back").onclick = swapRuns;
+  function swapRuns() {
     [run, previous] = [previous, run];
     const row = run.selected;
     showGeneration(run.index);
     choose(row);
     progress();
-  };
+    picker.selectedIndex = runs.indexOf(run);
+  }
   get("#ev-pin").onclick = () => { pin = pin ? null : run.selected; inspect(); };
   trials.onchange = () => { run.browsing = true; choose(run.rows.get(Number(trials.value))); };
   function editable(row) {
@@ -366,7 +385,7 @@
       name: "Evolve · " + run.label + " · G" + run.index
     };
     const link = document.createElement("a");
-    link.download = "evolve-" + run.params.seed + "-g" + run.index + ".flexure.json";
+    link.download = "evolve-" + run.params.seed + "-run" + (runs.indexOf(run) + 1) + "-g" + run.index + ".flexure.json";
     link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], {type: "application/json"}));
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
