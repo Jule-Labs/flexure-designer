@@ -78,3 +78,21 @@ simulation of `c3` missed both payload frequency floors. The platform
 layout assumes a grounded interior mount. Inspect the fallback frame and
 trapped-island warnings before using these geometries. These fractions
 are simulation estimates with no physical yield data.
+
+### Interpreting matched draws
+
+The ±0.02 mm width and ±0.05 mm depth spreads are three-standard-deviation
+assumptions from `_PROCESS_TOLERANCE_MM` in
+[`tolerance.py`](../../src/flexure_designer_gen3/builder/tolerance.py).
+They have no machine-specific calibration here. Width offsets are independent
+within a design. Only depth is shared. Matching reuses each feature’s draw
+across designs. A wire offset that shifts all finished widths together needs
+a separate [systematic bias study](https://github.com/Jule-Labs/flexure-designer/issues/72).
+
+The five 20/20 designs tied in both sets. Identical counts for designs with
+the same widths and draws give no independent confirmation. Pooling the two
+seeds for each design gives 3/40 for p0 and 10/40 for c0. Approximate 95%
+Wilson intervals are 3–20% and 14–40% respectively. These intervals describe
+sampling uncertainty under the assumed model only. The [full sibling
+comparison](https://github.com/Jule-Labs/flexure-designer/pull/266) shows
+why the payload checks still matter.
