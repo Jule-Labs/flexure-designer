@@ -13,6 +13,7 @@ from numpy.linalg import LinAlgError
 from shapely.errors import GEOSException
 
 from .audit import audit_composition
+from .composition import Composition
 from .fabrication import _PROCESS_FLOOR_MM, minimum_web_between_loops, refine_slot_plate
 from .lowering import compliant_body_model
 from .manufacturability_gate import PROCESS_LIMIT_CHECKS, GateFailure
@@ -229,7 +230,14 @@ def _response_changes(nominal, reference, variation_ranges):
 @compliant_body_model()
 def study(selection: Selection, plan: WidthPlan) -> dict:
     """Hold placement, depth, material and stroke fixed across all cases."""
-    comp = selection.build()
+    report = study_composition(selection.build(), selection.spec.process, plan)
+    return {"selection": selection.model_dump(mode="json"), **report}
+
+
+@compliant_body_model()
+def study_composition(comp: Composition, process: str, plan: WidthPlan) -> dict[str, Any]:
+    """Evaluate an existing composition with the same beam model as Studio."""
+
     features = {}
     for m in comp.modules:
         if m.module_id == "rigid_island":
@@ -246,7 +254,7 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
 
     def run(name, bias, offsets):
         widths = {k: f["nominal_mm"] + bias + offsets.get(k, 0) for k, f in features.items()}
-        result = _evaluate(comp, selection.spec.process, widths)
+        result = _evaluate(comp, process, widths)
         cases.append(dict(name=name, bias_mm=bias, offsets_mm=offsets, widths_mm=widths, **result))
 
     run("nominal", 0.0, {})
@@ -261,7 +269,6 @@ def study(selection: Selection, plan: WidthPlan) -> dict:
         values = [case[key] for case in cases if case[key] is not None]
         ranges[key] = [min(values), max(values)] if values else None
     report = {
-        "selection": selection.model_dump(mode="json"),
         "plan": plan.model_dump(),
         "features": features,
         "feature_effects": _feature_effects(plan, cases),

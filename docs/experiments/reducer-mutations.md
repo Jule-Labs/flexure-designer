@@ -1,6 +1,7 @@
 # Matched first-generation S6 mutations
 
 Generate the first proposed children for the three [Evolve strategies](https://github.com/Jule-Labs/flexure-designer/issues/88).
+To check how these designs respond to a systematic machining offset, run the [shared width study](reducer-bias.md).
 Run from the repository root and keep each file for replay.
 
 ```sh
