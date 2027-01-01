@@ -97,8 +97,7 @@ def main():
         expect(checks).to_contain_text("Unknown · Stiffness — · limit ≥ 5 N/mm")
         expect(checks).to_contain_text("Miss · Ratio 1.050001:1 · target 1:1 ± 5%")
         cards.last.click()
-        expect(page.locator("#ev-checks")).to_be_empty()
-        checks = page.locator("#ev-checks")
+        expect(checks).to_be_empty()
         page.route(
             "**/builder/evolve/verify",
             lambda route: route.fulfill(
@@ -114,6 +113,7 @@ def main():
         expect(checks).to_contain_text("Simulation verified")
         expect(checks).to_contain_text("Previous result")
         cards.first.click()
+        expect(page.locator("#ev-pinned-checks")).to_contain_text("limit ≤ 2 N")
         for count in (2, 7):
             page.locator("#ev-count").fill(str(count))
             page.locator("#ev-run").click()
@@ -121,7 +121,6 @@ def main():
             expect(page.locator("#ev-history button")).to_have_count(count)
         expect(page.locator("#ev-pinned-checks")).to_contain_text("failed · 2.400 N")
         expect(page.locator("#ev-pinned-checks")).to_contain_text("Test result")
-        expect(page.locator("#ev-pinned-checks")).to_contain_text("limit ≤ 2 N")
         page.locator("#ev-widths input").last.check()
         page.locator("#ev-copy").click()
         page.wait_for_function(
