@@ -18,6 +18,11 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
    stress and missed checks. The moving outline interpolates between the rest
    and driven beam shapes with displacement exaggerated four times. **Pause**
    holds the driven shape.
+   Expand **Compare blade widths (mm)** below the locks. The two columns
+   match blades by ID. A dash means that layout lacks the blade. For example,
+   the direct guide has no inner pair. Tick a width to see its lock in the
+   selected column. A shared ID can have different blade lengths across
+   layouts, so equal widths alone do not imply equal stiffness.
 3. Select **Compound #0** again. Lock **in_cB** and choose **Evolve from
    selection**. The parent becomes the only member of G0. Its inner blade
    must remain, so this branch cannot switch to the direct layout. Leave at

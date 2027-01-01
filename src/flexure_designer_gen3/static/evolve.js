@@ -37,6 +37,14 @@
         <div id="ev-result"></div>
         <h3>Lock blade widths <small>mm</small></h3>
         <div id="ev-widths"></div>
+        <details id="ev-pin-widths" hidden>
+          <summary>Compare blade widths (mm)</summary>
+          <table aria-label="Blade widths in millimetres">
+            <thead><tr><th>Blade</th><th>Selected</th><th>Pinned</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <small>— means the blade is absent. Locks apply to widths only.</small>
+        </details>
         <button id="ev-branch">Evolve from selection</button>
         <button id="ev-verify">Verify in simulation</button>
         <div id="ev-checks" class="ev-verification" role="status"></div>
@@ -146,6 +154,28 @@
     animate();
   }
 
+  function compareWidths(row) {
+    const details = get("#ev-pin-widths");
+    const body = details.querySelector("tbody");
+    body.replaceChildren();
+    details.hidden = !pin || row === pin;
+    if (details.hidden) return;
+    const ids = new Set([...Object.keys(row.widths), ...Object.keys(pin.widths)]);
+    for (const id of ids) {
+      const tr = body.insertRow();
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = id;
+      tr.append(heading);
+      for (const trial of [row, pin]) {
+        const cell = tr.insertCell();
+        cell.textContent = Object.hasOwn(trial.widths, id)
+          ? trial.widths[id].toFixed(4) + (trial.locks.has(id) ? " locked" : "")
+          : "—";
+      }
+    }
+  }
+
   function inspect() {
     const row = run?.selected;
     get(".ev-inspect").hidden = !row;
@@ -181,6 +211,7 @@
     widths.replaceChildren();
     const branch = get("#ev-branch");
     const update = () => {
+      compareWidths(row);
       branch.disabled = !!controller || !row.data || row.locks.size === Object.keys(row.widths).length;
     };
     for (const [key, width] of Object.entries(row.widths)) {
