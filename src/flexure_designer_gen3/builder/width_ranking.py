@@ -194,6 +194,10 @@ def _study(report):
     summary = {
         "selection": selection.model_dump(mode="json"),
         "nominal_force_n": nominal_force,
+        "cases_with_warnings": sorted(k for k, row in results.items() if row["audit_warnings"]),
+        "cases_without_audit_data": sorted(
+            k for k, row in results.items() if row["audit_warnings"] is None
+        ),
         "cases": results,
         "evaluated_variations": len(names),
         "passed": passed,

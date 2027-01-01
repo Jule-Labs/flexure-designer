@@ -38,6 +38,7 @@ def test_audit_warnings_are_preserved_copied_and_optional(pair):
     for index, case in enumerate(pair["thin"]["cases"]):
         case["audit_warnings"] = [f"thin case note {index}"]
     pair["wide"]["cases"][0]["audit_warnings"] = None
+    pair["wide"]["cases"][2]["audit_warnings"] = []
     fresh = report(65, 42)
     for index, case in enumerate(fresh["cases"]):
         case["audit_warnings"] = [f"fresh case note {index}"]
@@ -52,6 +53,12 @@ def test_audit_warnings_are_preserved_copied_and_optional(pair):
     assert candidate_cases["sample_1"]["audit_warnings"] == ["thin case note 1"]
     assert result["candidates"]["wide"]["cases"]["nominal"]["audit_warnings"] is None
     assert result["candidates"]["wide"]["cases"]["sample_1"]["audit_warnings"] is None
+    wide = result["candidates"]["wide"]
+    assert wide["cases"]["sample_2"]["audit_warnings"] == []
+    assert wide["cases_with_warnings"] == []
+    assert wide["cases_without_audit_data"] == ["nominal", "sample_1"]
+    assert result["recheck"]["cases_with_warnings"] == ["nominal", "sample_1", "sample_2"]
+    assert result["recheck"]["cases_without_audit_data"] == []
     fresh_cases = result["recheck"]["cases"]
     assert fresh_cases["nominal"]["audit_warnings"] == ["fresh case note 0"]
     assert fresh_cases["nominal"]["audit_warnings"] is not fresh["cases"][0]["audit_warnings"]

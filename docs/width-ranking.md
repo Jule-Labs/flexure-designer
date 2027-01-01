@@ -86,6 +86,10 @@ Keep the original JSON precision. You can reorder rows and keys. If an offset di
 
 ## Inspect warnings before accepting a result
 
+Each candidate and the independent recheck list `cases_with_warnings` and
+`cases_without_audit_data`. Both include nominal and perturbed cases where
+applicable. Cases with an empty warning list appear in neither group.
+
 Read `candidates.<design>.cases.<scenario>.audit_warnings` and compare it with
 `recheck.cases.<scenario>.audit_warnings` for the independent sample. A passing
 case can still use a hinge outside the model’s validated range. Warnings
