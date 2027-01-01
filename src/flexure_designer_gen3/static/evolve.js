@@ -223,8 +223,19 @@
       for (const c of v.checks) {
         const line = document.createElement("div");
         const state = c.ok == null ? "Unknown" : c.ok ? "Pass" : "Miss";
-        const value = c.value == null ? "—" : Number(Number(c.value).toPrecision(5)) + " " + (c.unit || "");
-        line.textContent = state + " · " + c.label + " " + value + " (" + c.source + ")";
+        const unit = c.unit === ":1" ? ":1" : c.unit ? " " + c.unit : "";
+        // Keep a near miss distinguishable from the bound it would round to.
+        const value = c.value == null ? "—" : (c.ok === false ? c.value : Number(c.value.toPrecision(5))) + unit;
+        let requirement = "";
+        if (Number.isFinite(c.limit)) {
+          if (c.op === "±") {
+            requirement = " · target " + c.limit + unit;
+            if (Number.isFinite(c.tolerance_pct)) requirement += " ± " + c.tolerance_pct + "%";
+          } else if (c.op === "<=" || c.op === ">=") {
+            requirement = " · limit " + (c.op === "<=" ? "≤ " : "≥ ") + c.limit + unit;
+          }
+        }
+        line.textContent = state + " · " + c.label + " " + value + requirement + " (" + c.source + ")";
         details.append(line);
       }
       details.append(v.notes.join(" "));

@@ -293,6 +293,7 @@ def _check(key, label, value, op, limit, unit, source, tolerance=None):
         "value": value,
         "op": op,
         "limit": limit,
+        **({"tolerance_pct": tolerance} if op == "±" else {}),
         "unit": unit,
         "ok": ok,
         "source": source,
