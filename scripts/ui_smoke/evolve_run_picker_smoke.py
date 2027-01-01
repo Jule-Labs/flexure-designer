@@ -23,13 +23,18 @@ def main():
         page.locator("#ev-count").fill("2")
         page.locator("#ev-history button").first.click()
         page.locator("#ev-grid button").last.click()
+        original_name = page.locator("#ev-name").inner_text()
+        page.locator("#ev-pin").click()
         original = page.locator("#ev-trials").input_value()
         page.locator("#ev-widths input").first.check()
         page.locator("#ev-branch").click()
         wait_for_run(page, 2)
+        page.locator("#ev-widths input").nth(1).check()
         page.locator("#ev-branch").click()
         wait_for_run(page, 3)
 
+        expect(page.locator("#ev-pin")).to_contain_text("run 1")
+        expect(page.locator("#ev-widths input").nth(1)).to_be_checked()
         latest_selection = page.locator("#ev-trials").input_value()
         latest_name = page.locator("#ev-name").inner_text()
         latest_locks = [box.is_checked() for box in page.locator("#ev-widths input").all()]
@@ -40,6 +45,11 @@ def main():
         expect(page.locator("#ev-runs")).to_have_value("0")
         expect(page.locator("#ev-trials")).to_have_value(original)
         expect(page.locator("#ev-widths input").first).to_be_checked()
+        expect(page.locator("#ev-name")).to_have_text(original_name)
+        expect(page.locator("#ev-widths input").nth(1)).not_to_be_checked()
+        with page.expect_download() as download:
+            page.locator("#ev-save").click()
+        assert download.value.suggested_filename == "evolve-17-run1-g0.flexure.json"
         expect(page.locator("#ev-back")).to_be_visible()
         page.locator("#ev-back").click()
         expect(page.locator("#ev-runs")).to_have_value("2")

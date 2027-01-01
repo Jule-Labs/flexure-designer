@@ -55,6 +55,7 @@
     return b;
   };
   const title = row => (row.family === "compound" ? "Compound" : "Direct") + " #" + row.id;
+  const runTitle = row => title(row) + " · run " + row.runNumber;
   const force = row => row.metrics ? row.metrics.force.toFixed(3) + " N" : "—";
   const status = get(".ev-message span");
   const form = get("form");
@@ -154,8 +155,8 @@
     get(".ev-inspect").hidden = !row;
     if (!row) return;
     get("#ev-name").textContent = title(row);
-    get("#ev-pin").textContent = pin ? "Unpin " + title(pin) : "Pin";
-    get("#ev-pin").title = pin?.runLabel || "Compare this design across runs";
+    get("#ev-pin").textContent = pin ? "Unpin " + runTitle(pin) : "Pin";
+    get("#ev-pin").title = pin ? "Run " + pin.runNumber + " · " + pin.runLabel : "Compare this design across runs";
     const origin = get("#ev-origin");
     origin.textContent = "Born in G" + row.generation;
     if (row.parent != null) {
@@ -203,7 +204,7 @@
     get("#ev-copy").disabled = !row.data;
     const verify = get("#ev-verify");
     verify.disabled = !!verifying || !row.data;
-    verify.textContent = verifying ? "Verifying " + title(verifying) + "…" : "Verify in simulation";
+    verify.textContent = verifying ? "Verifying " + runTitle(verifying) + "…" : "Verify in simulation";
     showVerification(get("#ev-checks"), row, "");
     showVerification(get("#ev-pinned-checks"), pin !== row ? pin : null, "Pinned ");
   }
@@ -323,6 +324,7 @@
           const follow = !run.steps.length || (run.index === run.steps.length - 1 && !run.browsing);
           for (const row of step.trials) {
             row.runLabel = label;
+            row.runNumber = runs.length;
             row.locks = new Set(params.locked);
             run.rows.set(row.id, row);
           }
@@ -383,7 +385,7 @@
       name: "Evolve · " + run.label + " · G" + run.index
     };
     const link = document.createElement("a");
-    link.download = "evolve-" + run.params.seed + "-g" + run.index + ".flexure.json";
+    link.download = "evolve-" + run.params.seed + "-run" + (runs.indexOf(run) + 1) + "-g" + run.index + ".flexure.json";
     link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], {type: "application/json"}));
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
