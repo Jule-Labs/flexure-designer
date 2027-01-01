@@ -89,6 +89,7 @@ def _feature_effects(plan: WidthPlan, cases: list[dict[str, Any]]) -> dict[str, 
 def _evaluate(comp, process, widths):
     row = dict.fromkeys(_METRICS)
     row.update(
+        audit_warnings=None,
         solve_error=None,
         gate_error=None,
         process_limits=None,
@@ -116,6 +117,7 @@ def _evaluate(comp, process, widths):
         return row
     gate = audit.manufacturability_gate or {}
     row.update(
+        audit_warnings=list(audit.composition_warnings),
         geometry_passed=gate.get("geometry_passed"),
         process_limits_passed=gate.get("process_limits_passed"),
         failures=list(gate.get("failures", [])),

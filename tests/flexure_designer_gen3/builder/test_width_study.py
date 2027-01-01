@@ -86,6 +86,21 @@ def test_clearance_loss_is_distinct_from_failed_solve(guide):
     assert failed["solve_error"] and failed["force_n"] is failed["motion_clearance"] is None
 
 
+def test_out_of_band_width_retains_audit_warnings(guide):
+    report = study(guide, WidthPlan(bias_mm=2.5))
+    nominal, wide = report["cases"]
+    blade_warning = "bA: thickness_mm=3.1 outside validated band"
+    assert not any(blade_warning in warning for warning in nominal["audit_warnings"])
+    assert wide["solve_error"] is None
+    assert wide["force_n"] is not None
+    assert isinstance(wide["audit_warnings"], list)
+    assert any(blade_warning in warning for warning in wide["audit_warnings"])
+
+    unavailable = study(guide, WidthPlan(bias_mm=-guide.thickness))["cases"][1]
+    assert unavailable["solve_error"]
+    assert unavailable["audit_warnings"] is None
+
+
 def test_solver_failure_does_not_discard_later_cases(guide, monkeypatch):
     from flexure_designer_gen3.builder import width_study
 
