@@ -11,7 +11,7 @@ The example screens four blades at a 1 mm input stroke. With the illustrative ±
 
 ## Find clearance losses
 
-Check `cases[].audit_warnings` before comparing results. A beam solve can converge even when a hinge lies outside its validated parameter range. Each case lists the composition audit warnings for its finished dimensions. An empty list means the audit returned no warnings. A null value means no audit result was available. Warnings alone leave the solve count and process checks unchanged.
+Check `cases[].audit_warnings` before comparing results. A beam solve can converge even when a hinge lies outside its validated parameter range. Each case lists the composition audit warnings for its finished dimensions. An empty list means the audit returned no warnings. A null value means no audit result was available. A warning may describe a failure already recorded in `solve_error` or `failures`. Count that event once. Warnings alone leave the solve count and process checks unchanged.
 
 Read `clearance_summary` separately for `motion_clearance` (collisions during travel) and `slot_clearance` (slots wide enough for the process). Compare `nominal_passed` with `reference_passed` to see the effect of the shared bias. Thin webs between cuts appear under `process_limits_passed` and `failures` as `min_web`, outside the clearance summary. The reference is the bias-only case when bias is nonzero and the nominal case otherwise.
 
