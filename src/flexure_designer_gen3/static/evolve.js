@@ -6,6 +6,7 @@
   panel.innerHTML = `
     <div class="ev-line ev-heading">
       <h2 id="ev-title">Evolve</h2><strong>Experimental</strong>
+      <label hidden>Run <select id="ev-runs"></select></label>
       <span>Parallel guide · 1 mm travel · 3 mm 6061-T6 · Laser cut</span>
       <button id="ev-close" aria-label="Close Evolve">×</button>
     </div>
@@ -58,6 +59,8 @@
   const status = get(".ev-message span");
   const form = get("form");
   const trials = get("#ev-trials");
+  const picker = get("#ev-runs");
+  const runs = [];
   let run, previous, pin, controller, verifying;
   let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let frame;
@@ -259,6 +262,8 @@
   };
 
   function busy(value) {
+    picker.disabled = value;
+    picker.parentElement.hidden = runs.length < 2;
     for (const control of form.elements) control.disabled = value;
     get("#ev-stop").hidden = !value;
     get("#ev-stop").disabled = false;
@@ -310,6 +315,10 @@
           if (!next.steps.length) {
             previous = run;
             run = next;
+            const source = parent ? "from run " + (runs.indexOf(previous) + 1) + " · " : "";
+            picker.add(new Option((runs.length + 1) + " · " + source + label, runs.length));
+            picker.selectedIndex = runs.length;
+            runs.push(run);
           }
           const follow = !run.steps.length || (run.index === run.steps.length - 1 && !run.browsing);
           for (const row of step.trials) {
@@ -338,13 +347,21 @@
   form.onsubmit = event => { event.preventDefault(); start(null); };
   get("#ev-stop").onclick = () => controller?.abort();
   get("#ev-branch").onclick = () => start(run.selected);
-  get("#ev-back").onclick = () => {
+  picker.onchange = () => {
+    const target = runs[picker.selectedIndex];
+    if (controller || !target || target === run) return;
+    previous = target;
+    swapRuns();
+  };
+  get("#ev-back").onclick = swapRuns;
+  function swapRuns() {
     [run, previous] = [previous, run];
     const row = run.selected;
     showGeneration(run.index);
     choose(row);
     progress();
-  };
+    picker.selectedIndex = runs.indexOf(run);
+  }
   get("#ev-pin").onclick = () => { pin = pin ? null : run.selected; inspect(); };
   trials.onchange = () => { run.browsing = true; choose(run.rows.get(Number(trials.value))); };
   function editable(row) {
