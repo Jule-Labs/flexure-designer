@@ -205,6 +205,20 @@
     showVerification(get("#ev-pinned-checks"), pin !== row ? pin : null, "Pinned ");
   }
 
+  function displayMeasurement(c) {
+    const rounded = Number(c.value.toPrecision(5));
+    if (c.ok) return rounded;
+    // Keep the original value if rounding could make a miss look acceptable.
+    if (c.ok !== false || !Number.isFinite(c.limit)) return c.value;
+    if (c.op === "<=" && rounded > c.limit) return rounded;
+    if (c.op === ">=" && rounded < c.limit) return rounded;
+    if (c.op === "±" && Number.isFinite(c.tolerance_pct)) {
+      const delta = c.limit * c.tolerance_pct / 100;
+      if (rounded < c.limit - delta || rounded > c.limit + delta) return rounded;
+    }
+    return c.value;
+  }
+
   function showVerification(result, candidate, prefix) {
     result.replaceChildren();
     if (!candidate) return;
@@ -224,8 +238,7 @@
         const line = document.createElement("div");
         const state = c.ok == null ? "Unknown" : c.ok ? "Pass" : "Miss";
         const unit = c.unit === ":1" ? ":1" : c.unit ? " " + c.unit : "";
-        // Keep a near miss distinguishable from the bound it would round to.
-        const value = c.value == null ? "—" : (c.ok === false ? c.value : Number(c.value.toPrecision(5))) + unit;
+        const value = c.value == null ? "—" : displayMeasurement(c) + unit;
         let requirement = "";
         if (Number.isFinite(c.limit)) {
           if (c.op === "±") {

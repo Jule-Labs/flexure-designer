@@ -68,6 +68,24 @@ def main():
                             "source": "Test",
                         },
                         {
+                            "label": "Long miss",
+                            "ok": False,
+                            "value": 123.456789,
+                            "unit": "N",
+                            "limit": 100,
+                            "op": "<=",
+                            "source": "Test",
+                        },
+                        {
+                            "label": "Boundary miss",
+                            "ok": False,
+                            "value": 2.000004,
+                            "unit": "N",
+                            "limit": 2,
+                            "op": "<=",
+                            "source": "Test",
+                        },
+                        {
                             "label": "Stiffness",
                             "ok": None,
                             "value": None,
@@ -94,6 +112,8 @@ def main():
         expect(page.locator("#ev-checks")).to_contain_text("Simulation failed · 2.400 N")
         checks = page.locator("#ev-checks")
         expect(checks).to_contain_text("Force 2.4 N · limit ≤ 2 N")
+        expect(checks).to_contain_text("Long miss 123.46 N · limit ≤ 100 N")
+        expect(checks).to_contain_text("Boundary miss 2.000004 N · limit ≤ 2 N")
         expect(checks).to_contain_text("Unknown · Stiffness — · limit ≥ 5 N/mm")
         expect(checks).to_contain_text("Miss · Ratio 1.050001:1 · target 1:1 ± 5%")
         cards.last.click()
