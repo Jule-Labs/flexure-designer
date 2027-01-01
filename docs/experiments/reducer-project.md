@@ -39,3 +39,25 @@ Batch yield tests manufacturing variation. The 0.35 mm guide blades sit
 at the wire EDM process minimum. At both depths, 190 of 200 simulated
 samples had a feature below that minimum. This explains the 5% yield
 even though the nominal 8 mm geometry passes the S6 simulation.
+
+## Open a seeded S6 population
+
+To inspect the [first-generation mutations](reducer-mutations.md), use a seed
+in place of the reference depth. Choose an unused filename.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.reducer_project trials.flexure.json --seed 17 --active c3-switch
+```
+
+Open the file with **Project → Open project**. It contains four parents and
+five children at 8 mm depth, including both alternatives for the switched
+layout. With seed 17, the selected platform drive `c3-switch` and the
+intermediate drive `c3` both descend from `p3`. Open the project panel to see
+their parent links. Duplicate a design before editing to keep the original.
+
+Without `--active`, the project opens on `p0`. The switched ID depends on the
+seed. An unknown ID lists available choices. Generation uses the current
+recipes and runs no solver. All designs start unchecked, including any you
+previously simulated. Confirm the geometry and mount access before relying
+on any earlier results. The platform design still needs a separate ground
+attachment at `in_mB`.
