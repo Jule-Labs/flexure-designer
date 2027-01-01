@@ -38,6 +38,7 @@ jobs:
             tests/flexure_designer_gen3/test_server_path_containment.py \
             tests/flexure_designer_gen3/test_size_limits.py \
             tests/flexure_designer_gen3/test_page_policy.py \
+            tests/flexure_designer_gen3/builder/test_width_ranking.py \
             tests/flexure_designer_gen3/test_mcp_server.py \
             tests/flexure_designer_gen3/test_mcp_freeform_edit.py \
             tests/flexure_designer_gen3/builder/test_brief_comparison.py \

@@ -83,3 +83,14 @@ cases before relying on that choice.
 For a uniform study with a nonzero band, the comparison regenerates each sample from the saved seed in sorted feature ID order. It checks the offsets for each named sample in every candidate and in the independent recheck. This catches altered draws even when both candidates agree. It does not rerun the mechanical solver.
 
 Keep the original JSON precision. You can reorder rows and keys. If an offset differs, regenerate the study from the intended plan before comparing it. Different seeds can produce identical draws, so the recheck also rejects samples shared with the ranking run.
+
+## Inspect warnings before accepting a result
+
+Read `candidates.<design>.cases.<scenario>.audit_warnings` and compare it with
+`recheck.cases.<scenario>.audit_warnings` for the independent sample. A passing
+case can still use a hinge outside the model’s validated range. Warnings
+provide context and leave eligibility, pass fractions and ordering unchanged.
+
+An empty list means the audit reported no warnings. A null value means the
+audit was unavailable or the saved study predates warning capture. Ranking
+reads the saved reports and cannot reconstruct missing warnings.

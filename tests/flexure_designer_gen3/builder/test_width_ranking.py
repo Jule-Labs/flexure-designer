@@ -34,6 +34,43 @@ def test_reversal_and_independent_recheck(pair):
     assert pair == original
 
 
+def test_audit_warnings_are_preserved_copied_and_optional(pair):
+    for index, case in enumerate(pair["thin"]["cases"]):
+        case["audit_warnings"] = [f"thin case note {index}"]
+    pair["wide"]["cases"][0]["audit_warnings"] = None
+    fresh = report(65, 42)
+    for index, case in enumerate(fresh["cases"]):
+        case["audit_warnings"] = [f"fresh case note {index}"]
+
+    result = compare(pair, recheck=fresh)
+
+    assert result["selected"] == "wide"
+    candidate_cases = result["candidates"]["thin"]["cases"]
+    thin_warnings = candidate_cases["nominal"]["audit_warnings"]
+    assert thin_warnings == ["thin case note 0"]
+    assert thin_warnings is not pair["thin"]["cases"][0]["audit_warnings"]
+    assert candidate_cases["sample_1"]["audit_warnings"] == ["thin case note 1"]
+    assert result["candidates"]["wide"]["cases"]["nominal"]["audit_warnings"] is None
+    assert result["candidates"]["wide"]["cases"]["sample_1"]["audit_warnings"] is None
+    fresh_cases = result["recheck"]["cases"]
+    assert fresh_cases["nominal"]["audit_warnings"] == ["fresh case note 0"]
+    assert fresh_cases["nominal"]["audit_warnings"] is not fresh["cases"][0]["audit_warnings"]
+    assert fresh_cases["sample_1"]["audit_warnings"] == ["fresh case note 1"]
+    assert fresh_cases["sample_1"]["audit_warnings"] is not fresh["cases"][1]["audit_warnings"]
+
+    pair["thin"]["cases"][0]["audit_warnings"].append("later mutation")
+    fresh["cases"][0]["audit_warnings"].append("later mutation")
+    assert thin_warnings == ["thin case note 0"]
+    assert fresh_cases["nominal"]["audit_warnings"] == ["fresh case note 0"]
+
+
+@pytest.mark.parametrize("warnings", ["not a list", ["valid", 7]])
+def test_invalid_audit_warnings_are_rejected(pair, warnings):
+    pair["thin"]["cases"][1]["audit_warnings"] = warnings
+    with pytest.raises(ValueError, match="audit warnings"):
+        compare(pair)
+
+
 def test_paired_scenarios_follow_names_and_ignore_objective_and_recheck(pair):
     expected = compare(pair, recheck=report(65, 42))["paired_scenarios"]
     assert expected["baseline"] == "thin"
