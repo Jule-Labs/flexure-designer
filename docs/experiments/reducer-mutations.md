@@ -129,3 +129,28 @@ Protection kept two intermediate parents despite both missing the in-plane
 and out-of-plane payload frequency floors. All nine fast scorecards were
 `unjudgeable`. This single generation shows how protection changed the
 population. Whether it improves later verified results remains open.
+
+The table below gives the fast measurements behind the ordering. Selection
+uses the unrounded values.
+
+| Trial | Drive | Signed reduction | In-plane (Hz) | Out-of-plane (Hz) |
+|---|---|---:|---:|---:|
+| p0 | platform | 99.44706 | 1024.5 | 161.6 |
+| p1 | platform | 99.46528 | 1039.0 | 167.3 |
+| p2 | intermediate | 102.40605 | 71.6 | 130.6 |
+| p3 | intermediate | 102.41027 | 80.9 | 135.9 |
+| c0 | platform | 99.47833 | 1043.0 | 170.4 |
+| c1 | platform | 99.47613 | 1047.4 | 170.5 |
+| c2 | intermediate | 102.45908 | 71.7 | 135.5 |
+| c3-switch | platform | 99.51826 | 1053.9 | 174.9 |
+| c3 | intermediate | 102.68973 | 81.0 | 143.5 |
+
+Treat close positions as provisional. For example, `p1` beats `p0` for the
+last structural slot by about 0.018 in reduction ratio. The [8 mm reference
+simulation](reducer-verification.md) moved by 0.042 between meshes. That
+comparison illustrates sensitivity to mesh resolution. It does not establish
+whether these two designs would change places.
+
+Every platform-drive scorecard reports the [blocked mount tab](reducer-starts.md)
+at `in_mB`. The model assumes a grounded mount. The warning contributes no
+miss to this ranking, and the physical attachment remains unresolved.
