@@ -34,6 +34,7 @@ jobs:
           uv run --locked pytest -q -m 'not slow' \
             tests/flexure_designer_gen3/test_{generate_backend,server_generate,modal}.py \
             tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py \
+            tests/flexure_designer_gen3/builder/test_{reducer_selection,guide_survivors}.py \
             tests/flexure_designer_gen3/test_verify_on_demand_endpoint.py \
             tests/flexure_designer_gen3/test_server_path_containment.py \
             tests/flexure_designer_gen3/test_size_limits.py \
