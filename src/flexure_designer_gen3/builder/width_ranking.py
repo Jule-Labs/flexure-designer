@@ -167,7 +167,13 @@ def _study(report):
         if any(width <= 0 for width in widths.values()):
             verdict["status"] = "unresolved"
             verdict["reasons"].append("Nonpositive finished width.")
+        warnings = case.get("audit_warnings")
+        if warnings is not None and (
+            not isinstance(warnings, list) or not all(isinstance(w, str) for w in warnings)
+        ):
+            raise ValueError("Expected a list of audit warnings or null.")
         results[name] = {
+            "audit_warnings": warnings.copy() if warnings is not None else None,
             **verdict,
             "solve_error": case.get("solve_error"),
             "gate_error": case.get("gate_error"),
@@ -188,6 +194,10 @@ def _study(report):
     summary = {
         "selection": selection.model_dump(mode="json"),
         "nominal_force_n": nominal_force,
+        "cases_with_warnings": sorted(k for k, row in results.items() if row["audit_warnings"]),
+        "cases_without_audit_data": sorted(
+            k for k, row in results.items() if row["audit_warnings"] is None
+        ),
         "cases": results,
         "evaluated_variations": len(names),
         "passed": passed,
