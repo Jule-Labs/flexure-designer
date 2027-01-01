@@ -44,3 +44,37 @@ The linear screen leaves motion direction, full-stroke behavior and payload
 modes unchecked. Verify those independently for each modified design.
 The frame generator also warns about the interior mount `in_mB` and trapped
 islands. Inspect grounding and cuts before using any exported geometry.
+
+## Compare the first generation under matching offsets
+
+Use `--search-seed` in place of nominal widths to regenerate the four S6
+parents and five [children](reducer-mutations.md). The separate `--seed`
+controls the manufacturing draws. For example, keep search 17 fixed and
+repeat the study with two independent sets of offsets.
+
+```sh
+for draw in 0 7; do
+  uv run python -m flexure_designer_gen3.builder.reducer_yield --search-seed 17 --samples 20 --seed "$draw" > "variation-$draw.json" 2> "frame-$draw.log"
+done
+```
+
+Each trial restarts the same random stream. Corresponding guide blades,
+couplers and lever hinges get matching width offsets across designs. A
+single depth offset applies to the whole plate in each draw. The comparison
+stops if module IDs or types differ in order. Each row keeps the nominal
+composition, trial ID, parent, family and analysis. Check `analysis.ok`
+before reading `yield_frac`. Unsolved draws remain in the denominator.
+
+| Trial IDs | Passes with seed 0 | Passes with seed 7 |
+|---|---:|---:|
+| p0, p2 | 3/20 each | 0/20 each |
+| c0, c2 | 6/20 each | 4/20 each |
+| p1, p3, c1, c3, c3-switch | 20/20 each | 20/20 each |
+
+All misses in this small example were minimum-feature failures. The
+linear model excludes payload modes and motion direction. For example,
+both `c3` and `c3-switch` cleared all 40 draws, yet the nominal full S6
+simulation of `c3` missed both payload frequency floors. The platform
+layout assumes a grounded interior mount. Inspect the fallback frame and
+trapped-island warnings before using these geometries. These fractions
+are simulation estimates with no physical yield data.
