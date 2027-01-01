@@ -29,6 +29,7 @@
         <div class="ev-line"><h3 id="ev-grid-title">Survivors</h3><select aria-label="Inspect any trial" id="ev-trials"></select>
           <span>Motion ×4</span><button id="ev-play"></button></div>
         <div id="ev-grid"></div>
+        <div id="ev-closest" role="status" hidden></div>
       </section>
       <div class="ev-inspect">
         <div class="ev-line"><h3 id="ev-name">Select a guide</h3><button id="ev-pin">Pin</button></div>
@@ -98,6 +99,48 @@
     inspect();
   }
 
+  // Match guide_finalists._fewest_misses. An unknown check cannot count as a pass.
+  function showClosest() {
+    const box = get("#ev-closest");
+    box.hidden = true;
+    box.replaceChildren();
+    const rows = run.steps[run.index].survivors.map(id => run.rows.get(id));
+    if (!rows.length || rows.some(r => r === verifying || !r.verification ||
+        r.verification.status === "verified")) return;
+
+    const candidates = [];
+    for (const row of rows) {
+      const {status, checks} = row.verification;
+      if (status !== "failed" || checks.some(c => c.ok == null)) continue;
+      const misses = checks.filter(c => c.ok === false);
+      if (misses.length) candidates.push({row, misses});
+    }
+    box.hidden = false;
+    const verdict = "No survivor in this generation passes simulation.";
+    const notes = "Check simulation notes for other failures.";
+    if (!candidates.length) {
+      box.textContent = verdict + " No complete set of checks lists a miss. " + notes;
+      return;
+    }
+    const fewest = Math.min(...candidates.map(c => c.misses.length));
+    const heading = document.createElement("strong");
+    heading.textContent = verdict + " Fewest missed checks";
+    box.append(heading);
+    for (const {row, misses} of candidates) {
+      if (misses.length !== fewest) continue;
+      const line = document.createElement("p");
+      const select = button(title(row), () => {
+        run.browsing = true;
+        choose(row);
+        get("#ev-trials").focus();
+      });
+      line.append(select, " · " + misses.map(c => c.label || c.key).join(", "));
+      if (row.verifyError) line.append(" (last result, retry failed)");
+      box.append(line);
+    }
+    box.append("Only listed misses count. A single miss can still be severe. " + notes);
+  }
+
   function showGeneration(index) {
     run.index = index;
     const step = run.steps[index];
@@ -143,6 +186,7 @@
       grid.append(card);
     }
     choose(run.rows.get(ids[0]));
+    showClosest();
     animate();
   }
 
@@ -245,6 +289,7 @@
   get("#ev-verify").onclick = async () => {
     const row = verifying = run.selected;
     row.verifyError = null;
+    showClosest();
     inspect();
     try {
       const result = await (await post("/verify", design(row))).json();
@@ -254,6 +299,7 @@
       row.verifyError = error.message;
     } finally {
       verifying = null;
+      showClosest();
       inspect();
     }
   };
