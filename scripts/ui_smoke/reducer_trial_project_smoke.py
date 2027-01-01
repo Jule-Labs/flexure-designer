@@ -26,16 +26,23 @@ def main():
         view = page.frame_locator("iframe[data-workspace-active]")
         view.locator("#project-open").click(timeout=15000)
         expect(view.locator(".project-design.selected small")).to_contain_text("p3")
+        expect(view.locator(".project-design.selected")).to_contain_text("c3-switch")
+        sibling = view.locator(".project-design").filter(has_text="S6 c3 · intermediate")
+        sibling.get_by_role("button", name="Open", exact=True).click()
+        view.locator("#project-open").click(timeout=15000)
+        expect(view.locator(".project-design.selected")).to_contain_text("S6 c3 · intermediate")
+        expect(view.locator(".project-design.selected small")).to_contain_text("p3")
         saved = save(page, view, Path(directory) / "saved.flexure.json")
         assert len(saved["designs"]) == 9
         active = next(d for d in saved["designs"] if d["id"] == saved["active"])
-        assert "c3-switch" in active["label"]
+        assert "S6 c3 · intermediate" in active["label"]
         parent = next(d for d in saved["designs"] if d["id"] == active["parentId"])
         assert "p3" in parent["label"]
         # Freeform omits the standalone composition file headers when saving.
         by_label = {d["label"]: d for d in saved["designs"]}
         for expected in project["designs"]:
             actual = by_label[expected["label"]]
+            assert actual["data"]["source"]["s6Trial"] == expected["data"]["source"]["s6Trial"]
             assert composition_from_dict(actual["data"]["composition"]) == composition_from_dict(
                 expected["data"]["composition"]
             )

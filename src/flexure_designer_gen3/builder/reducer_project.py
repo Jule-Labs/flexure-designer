@@ -49,7 +49,13 @@ def trial_project(seed: int, active: str = "p0") -> dict[str, Any]:
         label = f"S6 {key} · {row['family']} · unchecked"
         parent = ids[row["parent"]] if "parent" in row else None
         comp = composition_from_dict(row["composition"])
-        designs.append(_design(req, comp, ids[key], parent, label))
+        design = _design(req, comp, ids[key], parent, label)
+        design["data"]["source"]["s6Trial"] = {
+            "seed": seed,
+            "trialId": key,
+            "spec_sha256": run["spec_sha256"],
+        }
+        designs.append(design)
     return _project(f"S6 reducer · seed {seed}", ids[active], designs)
 
 

@@ -27,6 +27,11 @@ def test_trial_project_preserves_generation_order_geometry_and_parent_links():
         assert source["id"] in design["label"]
         assert design["data"]["composition"] == source["composition"]
         assert design["data"]["settings"] == settings
+        assert design["data"]["source"]["s6Trial"] == {
+            "seed": seed,
+            "trialId": source["id"],
+            "spec_sha256": generated["spec_sha256"],
+        }
         assert "scorecard" not in design["data"]
         assert "scorecard" not in design
         parent = source.get("parent")

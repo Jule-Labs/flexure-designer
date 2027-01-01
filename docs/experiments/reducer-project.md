@@ -58,6 +58,15 @@ their parent links. Duplicate a design before editing to keep the original.
 Without `--active`, the project opens on `p0`. The switched ID depends on the
 seed. An unknown ID lists available choices. Generation uses the current
 recipes and runs no solver. All designs start unchecked, including any you
-previously simulated. Confirm the geometry and mount access before relying
+previously simulated. Freeform runs its own beam validation when you open
+a design. Even a VERIFIED badge does not establish an S6 pass. For example,
+the seed 17 intermediate child misses both S6 payload frequency floors.
+
+Each design stores its original seed, trial ID and S6 brief checksum in
+`data.source.s6Trial`. The checksum covers the requirements only. Keep the
+software revision and compare geometry before reusing earlier results,
+especially after editing or regenerating the design.
+
+Confirm the geometry and mount access before relying
 on any earlier results. The platform design still needs a separate ground
 attachment at `in_mB`.
