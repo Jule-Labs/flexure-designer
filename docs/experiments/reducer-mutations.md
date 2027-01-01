@@ -82,3 +82,50 @@ With a 0.32 kg payload, `c3` misses both frequency limits and `c3-switch`
 clears both in the fast screen. The frequency estimates use a beam model.
 The switch changes both coupler length and attachment, so this comparison
 cannot isolate either effect.
+
+## Select the first four survivors
+
+Run the same starting population and mutations through all three selection
+rules. The command screens nine distinct designs once each. Each strategy
+is charged for four starts and four children, including unsuccessful attempts.
+
+```sh
+uv run python -m flexure_designer_gen3.builder.reducer_selection --seed 17 > selection-17.json
+jq '{attempts_per_strategy, survivors}' selection-17.json
+```
+
+Look up each ID in `parents` or `children` to see its geometry, scorecard and
+selection evidence. A child competes with the whole population, including
+its parent. Each strategy can keep up to four designs.
+
+- `excluded` explains why a trial cannot occupy a slot. Solver errors, flagged
+  plate readouts and missing ratio or payload frequency measurements exclude
+  a trial. If fewer than four qualify, the remaining slots stay empty.
+- `missed` counts each metric once. It includes negative diagnostic margins,
+  a signed reduction outside the inclusive 70–130 band and either payload
+  frequency below 150 Hz. Fast screening reports the ratio without enforcing
+  the band, so selection checks it explicitly.
+- `rank` sorts first by miss count, then by absolute distance from the signed
+  target of +100. Trial ID breaks exact ties. This is a search heuristic.
+  The S6 footprint objective is graded only after full verification.
+- `dimensions` uses width edits only. `structural` and `protected` share the
+  same children, including one change of drive layout. Only `protected`
+  reserves two slots per available family, filling spare places in rank order.
+
+An `unjudgeable` fast scorecard can supply these screening measurements.
+Even zero misses cannot establish a pass. Inspect the full scorecards before
+choosing designs for [independent verification](reducer-verification.md).
+
+### Seed 17 simulation
+
+| Strategy | Survivors in rank order | Platform / intermediate |
+|---|---|---|
+| Dimensions | c0, c1, p1, p0 | 4 / 0 |
+| Structural | c3-switch, c0, c1, p1 | 4 / 0 |
+| Protected | c3-switch, c0, p2, p3 | 2 / 2 |
+
+Both strategies that allowed a layout switch retained `c3-switch` first.
+Protection kept two intermediate parents despite both missing the in-plane
+and out-of-plane payload frequency floors. All nine fast scorecards were
+`unjudgeable`. This single generation shows how protection changed the
+population. Whether it improves later verified results remains open.
