@@ -205,20 +205,6 @@
     showVerification(get("#ev-pinned-checks"), pin !== row ? pin : null, "Pinned ");
   }
 
-  function displayMeasurement(c) {
-    const rounded = Number(c.value.toPrecision(5));
-    if (c.ok) return rounded;
-    // Keep the original value if rounding could make a miss look acceptable.
-    if (c.ok !== false || !Number.isFinite(c.limit)) return c.value;
-    if (c.op === "<=" && rounded > c.limit) return rounded;
-    if (c.op === ">=" && rounded < c.limit) return rounded;
-    if (c.op === "±" && Number.isFinite(c.tolerance_pct)) {
-      const delta = c.limit * c.tolerance_pct / 100;
-      if (rounded < c.limit - delta || rounded > c.limit + delta) return rounded;
-    }
-    return c.value;
-  }
-
   function showVerification(result, candidate, prefix) {
     result.replaceChildren();
     if (!candidate) return;
@@ -254,6 +240,20 @@
       details.append(v.notes.join(" "));
       result.append(details);
     }
+  }
+
+  function displayMeasurement(c) {
+    const rounded = Number(c.value.toPrecision(5));
+    if (c.ok) return rounded;
+    // Keep the original value if rounding could make a miss look acceptable.
+    if (c.ok !== false || !Number.isFinite(c.limit)) return c.value;
+    if (c.op === "<=" && rounded > c.limit) return rounded;
+    if (c.op === ">=" && rounded < c.limit) return rounded;
+    if (c.op === "±" && Number.isFinite(c.tolerance_pct)) {
+      const delta = c.limit * c.tolerance_pct / 100;
+      if (rounded < c.limit - delta || rounded > c.limit + delta) return rounded;
+    }
+    return c.value;
   }
 
   const design = ({family, widths}) => ({family, widths});
