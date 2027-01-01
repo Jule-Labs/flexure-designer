@@ -35,6 +35,7 @@ jobs:
             tests/flexure_designer_gen3/test_{generate_backend,server_generate,modal}.py \
             tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py \
             tests/flexure_designer_gen3/test_verify_on_demand_endpoint.py \
+            tests/flexure_designer_gen3/builder/test_reducer_bias.py \
             tests/flexure_designer_gen3/test_server_path_containment.py \
             tests/flexure_designer_gen3/test_size_limits.py \
             tests/flexure_designer_gen3/test_page_policy.py \
