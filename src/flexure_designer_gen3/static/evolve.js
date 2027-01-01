@@ -67,7 +67,6 @@
   let frame;
   let pictures = [];
 
-  const misses = {z: "out-of-plane stiffness ratio", cross: "cross-axis stiffness ratio"};
   let displayedTip;
   function showLineage(tip) {
     const details = get("#ev-lineage");
@@ -83,12 +82,12 @@
       for (const trial of path) {
         const item = button("G" + trial.generation + " · " + title(trial), () => {
           run.browsing = true;
-          choose(trial, tip);
+          selectTrial(trial, tip);
         });
         item.value = trial.id;
         const score = document.createElement("small");
         score.textContent = trial.status + " · " + force(trial);
-        if (trial.metrics?.failed.length) score.textContent += " · missed " + trial.metrics.failed.map(key => misses[key] || key).join(", ");
+        if (trial.metrics?.failed.length) score.textContent += " · " + trial.metrics.failed.length + " missed";
         item.append(score);
         list.append(item);
       }
@@ -124,7 +123,11 @@
     return svg;
   }
 
-  function choose(row, tip = row) {
+  function choose(row) {
+    selectTrial(row, row);
+  }
+
+  function selectTrial(row, tip) {
     run.selected = row;
     trials.value = row.id;
     run.tip = tip;
@@ -135,7 +138,7 @@
     inspect();
   }
 
-  function showGeneration(index, selection, tip) {
+  function showGeneration(index) {
     run.index = index;
     const step = run.steps[index];
     const empty = !step.survivors.length;
@@ -179,7 +182,7 @@
       if (row.metrics) card.append(force(row) + "  ·  " + row.metrics.stress.toFixed(1) + " MPa");
       grid.append(card);
     }
-    choose(selection ?? run.rows.get(ids[0]), tip);
+    choose(run.rows.get(ids[0]));
     animate();
   }
 
@@ -211,6 +214,7 @@
       const value = r => key === "failed" ? r.metrics?.failed.length ?? "—" : r.metrics?.[key]?.toFixed(digits) ?? "—";
       addRow([label, value(row), ...(pin ? [value(pin)] : [])]);
     }
+    const misses = {z: "out-of-plane stiffness ratio", cross: "cross-axis stiffness ratio"};
     get("#ev-result").textContent = row.reason || (!row.metrics ? "No result returned." : row.metrics.failed.length ?
       "Missed " + row.metrics.failed.map(key => misses[key] || key).join(", ") : "All initial checks passed");
     const widths = get("#ev-widths");
@@ -354,8 +358,9 @@
             run.rows.set(row.id, row);
           }
           run.steps.push(step);
-          if (follow) showGeneration(step.generation);
-          else showGeneration(run.index, run.selected, run.tip);
+          const {selected, tip} = run;
+          showGeneration(follow ? step.generation : run.index);
+          if (!follow) selectTrial(selected, tip);
           if (follow) get("#ev-history").lastChild.scrollIntoView({block: "nearest", inline: "nearest"});
           progress();
           if (!step.survivors.length) return;
@@ -375,7 +380,10 @@
   get("#ev-branch").onclick = () => start(run.selected);
   get("#ev-back").onclick = () => {
     [run, previous] = [previous, run];
-    showGeneration(run.index, run.selected, run.tip);
+    const row = run.selected;
+    const tip = run.tip;
+    showGeneration(run.index);
+    selectTrial(row, tip);
     progress();
   };
   get("#ev-pin").onclick = () => { pin = pin ? null : run.selected; inspect(); };

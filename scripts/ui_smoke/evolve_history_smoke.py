@@ -24,7 +24,7 @@ def main():
         expect(path.last).to_contain_text("G2 · Compound #11")
         expect(path.last).to_contain_text(" N")
         expect(path.last).to_contain_text("promising")
-        expect(path.nth(1)).to_contain_text("missed stress, out-of-plane stiffness ratio")
+        expect(path.nth(1)).to_contain_text("2 missed")
         cards = page.locator("#ev-grid button")
         before = cards.all_text_contents()
         path.nth(1).click()

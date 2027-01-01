@@ -41,13 +41,13 @@
 .ev-main { display: grid; grid-template-columns: minmax(0,1fr) 336px; }
 .ev-main > * { min-width: 0; padding: 16px 22px 20px; display: flex; flex-direction: column; gap: 10px; }
 .ev-inspect { border-left: 1px solid var(--workspace-line); }
+#ev-history { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+#ev-history button { min-width: 140px; white-space: pre; }
+#ev-history small { display: block; font-weight: 400; }
 #ev-lineage summary { cursor: pointer; color: var(--workspace-active); font-weight: 650; }
 #ev-lineage > div { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; }
 #ev-lineage button { flex: 0 0 180px; text-align: left; }
 #ev-lineage small { display: block; font-weight: 400; white-space: normal; }
-#ev-history { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-#ev-history button { min-width: 140px; white-space: pre; }
-#ev-history small { display: block; font-weight: 400; }
 #ev-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; flex: 1; }
 #evolve-workspace #ev-grid button {
   text-align: left; padding: 12px 15px; font-size: 13px;

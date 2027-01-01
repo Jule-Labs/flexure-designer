@@ -15,8 +15,8 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
    keep their place. Select a generation to see its survivors or use the trial
    menu to inspect candidates that dropped out.
    Select **Compound #11** and expand **Trial history**. Each button shows a
-   design’s birth generation, screening status, estimated force and missed
-   checks. Select **Direct #6** to inspect its widths, then **Compound #11**
+   design’s birth generation, screening status, estimated force and number
+   of missed checks. Select **Direct #6** to inspect its widths, then **Compound #11**
    to return. The survivor grid stays on G2. A parent can survive several
    generations before producing a child, so the numbers can skip generations.
    Choosing a different card or trial starts a new path. Starting guides
