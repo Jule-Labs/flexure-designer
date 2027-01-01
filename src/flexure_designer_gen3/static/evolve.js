@@ -26,6 +26,10 @@
       <section>
         <div class="ev-line"><h3>Generations</h3><span>Leader force · survivors by family</span><button id="ev-save" disabled>Save generation</button></div>
         <div id="ev-history"></div>
+        <details id="ev-lineage" hidden>
+          <summary></summary>
+          <div></div>
+        </details>
         <div class="ev-line"><h3 id="ev-grid-title">Survivors</h3><select aria-label="Inspect any trial" id="ev-trials"></select>
           <span>Motion ×4</span><button id="ev-play"></button></div>
         <div id="ev-grid"></div>
@@ -63,6 +67,37 @@
   let frame;
   let pictures = [];
 
+  const misses = {z: "out-of-plane stiffness ratio", cross: "cross-axis stiffness ratio"};
+  let displayedTip;
+  function showLineage(tip) {
+    const details = get("#ev-lineage");
+    const list = details.querySelector("div");
+    if (displayedTip !== tip) {
+      displayedTip = tip;
+      list.replaceChildren();
+      const path = [];
+      for (let trial = tip; trial; trial = run.rows.get(trial.parent)) path.unshift(trial);
+      details.hidden = path.length < 2;
+      details.querySelector("summary").textContent = "Trial history · " + title(tip) +
+        " · " + path.length + " designs";
+      for (const trial of path) {
+        const item = button("G" + trial.generation + " · " + title(trial), () => {
+          run.browsing = true;
+          choose(trial, tip);
+        });
+        item.value = trial.id;
+        const score = document.createElement("small");
+        score.textContent = trial.status + " · " + force(trial);
+        if (trial.metrics?.failed.length) score.textContent += " · missed " + trial.metrics.failed.map(key => misses[key] || key).join(", ");
+        item.append(score);
+        list.append(item);
+      }
+    }
+    for (const item of list.children) {
+      item.setAttribute("aria-pressed", item.value === trials.value);
+    }
+  }
+
   function animate(time = 0) {
     cancelAnimationFrame(frame);
     const t = playing ? 2 * (1 - Math.cos(time / 500)) : 4;
@@ -89,16 +124,18 @@
     return svg;
   }
 
-  function choose(row) {
+  function choose(row, tip = row) {
     run.selected = row;
     trials.value = row.id;
+    run.tip = tip;
+    showLineage(tip);
     for (const card of get("#ev-grid").children) {
       card.setAttribute("aria-pressed", card.value === trials.value);
     }
     inspect();
   }
 
-  function showGeneration(index) {
+  function showGeneration(index, selection, tip) {
     run.index = index;
     const step = run.steps[index];
     const empty = !step.survivors.length;
@@ -142,7 +179,7 @@
       if (row.metrics) card.append(force(row) + "  ·  " + row.metrics.stress.toFixed(1) + " MPa");
       grid.append(card);
     }
-    choose(run.rows.get(ids[0]));
+    choose(selection ?? run.rows.get(ids[0]), tip);
     animate();
   }
 
@@ -174,7 +211,6 @@
       const value = r => key === "failed" ? r.metrics?.failed.length ?? "—" : r.metrics?.[key]?.toFixed(digits) ?? "—";
       addRow([label, value(row), ...(pin ? [value(pin)] : [])]);
     }
-    const misses = {z: "out-of-plane stiffness ratio", cross: "cross-axis stiffness ratio"};
     get("#ev-result").textContent = row.reason || (!row.metrics ? "No result returned." : row.metrics.failed.length ?
       "Missed " + row.metrics.failed.map(key => misses[key] || key).join(", ") : "All initial checks passed");
     const widths = get("#ev-widths");
@@ -318,9 +354,8 @@
             run.rows.set(row.id, row);
           }
           run.steps.push(step);
-          const selected = run.selected;
-          showGeneration(follow ? step.generation : run.index);
-          if (!follow) choose(selected);
+          if (follow) showGeneration(step.generation);
+          else showGeneration(run.index, run.selected, run.tip);
           if (follow) get("#ev-history").lastChild.scrollIntoView({block: "nearest", inline: "nearest"});
           progress();
           if (!step.survivors.length) return;
@@ -340,9 +375,7 @@
   get("#ev-branch").onclick = () => start(run.selected);
   get("#ev-back").onclick = () => {
     [run, previous] = [previous, run];
-    const row = run.selected;
-    showGeneration(run.index);
-    choose(row);
+    showGeneration(run.index, run.selected, run.tip);
     progress();
   };
   get("#ev-pin").onclick = () => { pin = pin ? null : run.selected; inspect(); };
