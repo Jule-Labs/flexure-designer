@@ -62,6 +62,11 @@
 #ev-widths { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ev-verification:empty { display: none; }
 .ev-verification, #ev-result { overflow-wrap: anywhere; }
+#ev-pin-widths { font-size: 12px; }
+#ev-pin-widths summary { cursor: pointer; color: var(--workspace-active); font-weight: 650; }
+#ev-pin-widths th { text-align: right; padding: 5px 0; }
+#ev-pin-widths th:first-child { text-align: left; }
+#ev-pin-widths tbody tr { font-weight: normal; }
 #ev-copy { margin-top: auto; }
 @media (max-width: 940px) {
   .ev-main { grid-template-columns: 1fr; }
