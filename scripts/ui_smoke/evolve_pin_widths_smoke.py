@@ -50,10 +50,10 @@ def main():
             expect(row.locator("td")).to_have_text([selected.get(key, "—"), pinned.get(key, "—")])
 
         # Lock one selected blade width and confirm its comparison cell reflects it.
-        first_width = page.locator("#ev-widths input").first
-        first_width.check()
-        locked_cell = rows.first.locator("th, td").nth(1)
-        expect(locked_cell).to_contain_text("locked")
+        key = next(key for key in selected if key in pinned)
+        page.locator("#ev-widths input").nth(list(selected).index(key)).check()
+        shared = rows.filter(has=page.get_by_role("rowheader", name=key, exact=True))
+        expect(shared.locator("td")).to_have_text([selected[key] + " locked", pinned[key]])
 
         page.locator("#ev-pin").click()
         expect(details).to_be_hidden()
