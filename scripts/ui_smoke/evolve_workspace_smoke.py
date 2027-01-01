@@ -113,12 +113,12 @@ def main():
         expect(checks).to_contain_text("Simulation verified")
         expect(checks).to_contain_text("Previous result")
         cards.first.click()
-        expect(page.locator("#ev-pinned-checks")).to_contain_text("limit ≤ 2 N")
         for count in (2, 7):
             page.locator("#ev-count").fill(str(count))
             page.locator("#ev-run").click()
             expect(page.locator("#ev-run")).to_be_visible(timeout=30000)
             expect(page.locator("#ev-history button")).to_have_count(count)
+        expect(page.locator("#ev-pinned-checks")).to_contain_text("limit ≤ 2 N")
         expect(page.locator("#ev-pinned-checks")).to_contain_text("failed · 2.400 N")
         expect(page.locator("#ev-pinned-checks")).to_contain_text("Test result")
         page.locator("#ev-widths input").last.check()
