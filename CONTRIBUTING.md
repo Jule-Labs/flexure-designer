@@ -54,6 +54,21 @@ STUDIO_BASE=http://127.0.0.1:8078 uv run --with playwright python scripts/ui_smo
 node --test scripts/ui_smoke/indexer_measure_test.js
 ```
 
+### Evolve browser checks
+
+With Chrome installed, run the Linux CI browser checks locally from the
+repository root. The runner starts its own server on an available loopback
+port and stops it after the checks.
+
+```sh
+uv run --locked --with playwright==1.60.0 python scripts/ui_smoke/run_evolve_browser.py
+```
+
+Name new live checks `scripts/ui_smoke/evolve_*_smoke.py` and use the
+`STUDIO_BASE` environment variable for the server URL. Each script runs in
+its own process with a three-minute timeout. The offline gallery check
+`evolve_pin_smoke.py` takes a generated HTML file and runs separately.
+
 ## Submit a change
 
 Branch from the latest shared `main`. For example, with the shared repository configured as `origin`, start the comparison task with

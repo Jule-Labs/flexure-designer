@@ -45,6 +45,11 @@ jobs:
       - run: node --test scripts/ui_smoke/indexer_measure_test.js scripts/ui_smoke/gain_direction_test.js scripts/ui_smoke/force_curve_test.js scripts/ui_smoke/user_material_test.js scripts/ui_smoke/indexer_check_message_test.js scripts/ui_smoke/process_limits_test.js scripts/ui_smoke/imported_ids_test.js
       - name: Check worker lifecycle and solver dispatch
         run: uv run --locked pytest -q -m 'not slow' tests/flexure_designer_gen3/test_process_reliability.py
+      - name: Check Evolve in headless Chrome
+        if: runner.os == 'Linux'
+        run: |
+          uv run --locked pytest -q tests/test_evolve_browser_runner.py tests/flexure_designer_gen3/test_evolve_routes.py
+          uv run --locked --with playwright==1.60.0 python scripts/ui_smoke/run_evolve_browser.py
       - name: Build and verify the installed wheel
         run: |
           uv build --wheel
