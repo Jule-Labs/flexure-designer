@@ -63,6 +63,45 @@ def main():
                             "ok": False,
                             "value": 2.4,
                             "unit": "N",
+                            "limit": 2,
+                            "op": "<=",
+                            "source": "Test",
+                        },
+                        {
+                            "label": "Long miss",
+                            "ok": False,
+                            "value": 123.456789,
+                            "unit": "N",
+                            "limit": 100,
+                            "op": "<=",
+                            "source": "Test",
+                        },
+                        {
+                            "label": "Boundary miss",
+                            "ok": False,
+                            "value": 2.000004,
+                            "unit": "N",
+                            "limit": 2,
+                            "op": "<=",
+                            "source": "Test",
+                        },
+                        {
+                            "label": "Stiffness",
+                            "ok": None,
+                            "value": None,
+                            "unit": "N/mm",
+                            "op": ">=",
+                            "limit": 5,
+                            "source": "Test",
+                        },
+                        {
+                            "label": "Ratio",
+                            "ok": False,
+                            "value": 1.050001,
+                            "unit": ":1",
+                            "op": "±",
+                            "limit": 1,
+                            "tolerance_pct": 5,
                             "source": "Test",
                         }
                     ],
@@ -71,9 +110,14 @@ def main():
         )
         page.locator("#ev-verify").click()
         expect(page.locator("#ev-checks")).to_contain_text("Simulation failed · 2.400 N")
-        cards.last.click()
-        expect(page.locator("#ev-checks")).to_be_empty()
         checks = page.locator("#ev-checks")
+        expect(checks).to_contain_text("Force 2.4 N · limit ≤ 2 N")
+        expect(checks).to_contain_text("Long miss 123.46 N · limit ≤ 100 N")
+        expect(checks).to_contain_text("Boundary miss 2.000004 N · limit ≤ 2 N")
+        expect(checks).to_contain_text("Unknown · Stiffness — · limit ≥ 5 N/mm")
+        expect(checks).to_contain_text("Miss · Ratio 1.050001:1 · target 1:1 ± 5%")
+        cards.last.click()
+        expect(checks).to_be_empty()
         page.route(
             "**/builder/evolve/verify",
             lambda route: route.fulfill(
@@ -94,6 +138,7 @@ def main():
             page.locator("#ev-run").click()
             expect(page.locator("#ev-run")).to_be_visible(timeout=30000)
             expect(page.locator("#ev-history button")).to_have_count(count)
+        expect(page.locator("#ev-pinned-checks")).to_contain_text("limit ≤ 2 N")
         expect(page.locator("#ev-pinned-checks")).to_contain_text("failed · 2.400 N")
         expect(page.locator("#ev-pinned-checks")).to_contain_text("Test result")
         page.locator("#ev-widths input").last.check()

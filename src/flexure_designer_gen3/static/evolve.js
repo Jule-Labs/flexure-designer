@@ -223,13 +223,37 @@
       for (const c of v.checks) {
         const line = document.createElement("div");
         const state = c.ok == null ? "Unknown" : c.ok ? "Pass" : "Miss";
-        const value = c.value == null ? "—" : Number(Number(c.value).toPrecision(5)) + " " + (c.unit || "");
-        line.textContent = state + " · " + c.label + " " + value + " (" + c.source + ")";
+        const unit = c.unit === ":1" ? ":1" : c.unit ? " " + c.unit : "";
+        const value = c.value == null ? "—" : displayMeasurement(c) + unit;
+        let requirement = "";
+        if (Number.isFinite(c.limit)) {
+          if (c.op === "±") {
+            requirement = " · target " + c.limit + unit;
+            if (Number.isFinite(c.tolerance_pct)) requirement += " ± " + c.tolerance_pct + "%";
+          } else if (c.op === "<=" || c.op === ">=") {
+            requirement = " · limit " + (c.op === "<=" ? "≤ " : "≥ ") + c.limit + unit;
+          }
+        }
+        line.textContent = state + " · " + c.label + " " + value + requirement + " (" + c.source + ")";
         details.append(line);
       }
       details.append(v.notes.join(" "));
       result.append(details);
     }
+  }
+
+  function displayMeasurement(c) {
+    const rounded = Number(c.value.toPrecision(5));
+    if (c.ok) return rounded;
+    // Keep the original value if rounding could make a miss look acceptable.
+    if (c.ok !== false || !Number.isFinite(c.limit)) return c.value;
+    if (c.op === "<=" && rounded > c.limit) return rounded;
+    if (c.op === ">=" && rounded < c.limit) return rounded;
+    if (c.op === "±" && Number.isFinite(c.tolerance_pct)) {
+      const delta = c.limit * c.tolerance_pct / 100;
+      if (rounded < c.limit - delta || rounded > c.limit + delta) return rounded;
+    }
+    return c.value;
   }
 
   const design = ({family, widths}) => ({family, widths});

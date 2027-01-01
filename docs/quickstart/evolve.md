@@ -23,7 +23,10 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
    must remain, so this branch cannot switch to the direct layout. Leave at
    least one blade unlocked. **Previous run** switches between the last two runs.
 4. Choose **Verify in simulation** and expand the result to see the individual
-   checks. This can take several minutes. A promising screen can still fail
+   checks. Each selected or pinned result shows the bound next to the value.
+   For example, a target of 1:1 ± 5% accepts ratios from 0.95:1 to 1.05:1.
+   An unknown value appears as a dash while the requirement stays visible.
+   Simulation can take several minutes. A promising screen can still fail
    verification. Both are model predictions and require physical validation.
 5. Choose **Open copy in Freeform** to edit the selected guide alongside your
    original. **Save generation** downloads all survivors as an editable project.

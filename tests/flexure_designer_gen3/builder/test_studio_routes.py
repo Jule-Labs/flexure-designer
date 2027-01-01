@@ -149,6 +149,19 @@ def test_guide_end_to_end():
     _check_download(PAYLOAD)
 
 
+def test_full_checks_report_the_ratio_band_used_for_both_models():
+    candidate = {"output_k": {"x": 5000, "y": 10, "z": 35}, "notes": [], "checks": []}
+    brief = studio.Brief(**{**GUIDE, "tolerance": 3.5})
+    studio._full_checks(brief, candidate, _card(**{"G2.realized_ratio_in_over_out": 1.04}))
+    checks = {c["key"]: c for c in candidate["checks"]}
+    for key in ("ratio", "beam_ratio"):
+        assert checks[key]["tolerance_pct"] == 3.5
+        assert checks[key]["limit"] == brief.ratio
+    assert checks["ratio"]["ok"] is False
+    assert checks["beam_ratio"]["ok"] is True
+    assert "tolerance_pct" not in checks["stress"]
+
+
 def test_bad_ratio_bands_and_zero_slot_limit():
     for changes in ({"kind": "reducer", "ratio": 1.1, "tolerance": 90}, {"tolerance": 1e-20}):
         assert client.post("/api/studio/search", json={**GUIDE, **changes}).status_code == 422
