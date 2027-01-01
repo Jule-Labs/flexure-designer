@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from pathlib import Path
 from typing import Any
 
 from ..design_agent.bounded import bounded_evaluate
@@ -43,13 +44,22 @@ def verify(seed: int, ids: list[str]) -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--output", type=Path, help="Write a new report file instead of stdout.")
     parser.add_argument("ids", nargs="+", help="Parent or child IDs for this seed, in check order.")
     args = parser.parse_args()
     try:
+        path = args.output
+        if path and (path.exists() or path.is_symlink() or not path.parent.is_dir()):
+            raise ValueError("Choose a new report path in an existing directory.")
         report = verify(args.seed, args.ids)
-    except ValueError as exc:
+        text = json.dumps(report, indent=2, allow_nan=False)
+        if path:
+            with path.open("x", encoding="utf-8") as stream:
+                stream.write(text + "\n")
+        else:
+            print(text)
+    except (ValueError, OSError) as exc:
         parser.error(str(exc))
-    print(json.dumps(report, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

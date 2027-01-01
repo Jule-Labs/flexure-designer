@@ -88,8 +88,11 @@ For example, compare the switched child with its same-width sibling and
 their parent. Choose a new output filename.
 
 ```sh
-uv run python -m flexure_designer_gen3.builder.reducer_trial_verify --seed 17 c3-switch c3 p3 > trials-17.json
-jq '.trials[] | [.id, .family, .status, .scorecard.verdict]' trials-17.json
+uv run python -m flexure_designer_gen3.builder.reducer_trial_verify --seed 17 --output trials-17.json c3-switch c3 p3
+jq '.trials[] | .scorecard.gate_inputs as $g |
+    [.id, .family, $g["G2.realized_ratio_in_over_out_n8"].value,
+     $g["G2.realized_ratio_in_over_out_n16"].value,
+     $g["G5.payload_f1_hz"].value, $g["G5.oop_f1_hz"].value, .status]' trials-17.json
 ```
 
 The command regenerates each design from the seed using the current recipes.
@@ -100,10 +103,15 @@ changes both the drive attachment and the second coupler length.
 The command checks all IDs before running the first solver. Supply each ID
 once. The switched child ID depends on the seed. Each requested design gets
 one full simulation, in argument order, with a five-minute timeout per design.
-A completed report can contain a mix of results.
+Use `--output` to avoid overwriting an existing file. Without it the command
+prints JSON to standard output. The report is written after all simulations
+finish. For long runs, use one command and a separate filename per trial
+to preserve earlier results if interrupted.
 
 - `pass` means the full S6 simulation passed.
-- `fail` means a requirement failed. Inspect the scorecard diagnostics.
+- `fail` can indicate a missed requirement or a solver failure such as an
+  under-resolved mesh, unresolved anchor patch or divergent solve. Inspect
+  the scorecard diagnostics before drawing conclusions about the design.
 - `inconclusive` includes worker errors, timeouts and mesh disagreement or
   untrusted readings without another failure. The original verdict is retained.
 

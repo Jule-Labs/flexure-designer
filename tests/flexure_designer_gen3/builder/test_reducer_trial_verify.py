@@ -108,3 +108,27 @@ def test_switch_depends_on_seed_and_worker_error_preserves_later_results(monkeyp
     report = verify_trials.verify(4, ["c1-switch", "c1"])
     assert [row["status"] for row in report["trials"]] == ["inconclusive", "pass"]
     assert report["trials"][0]["scorecard"]["verdict"] == "error"
+
+
+def test_output_rejects_bad_ids_and_existing_files_without_solver_calls(tmp_path, monkeypatch):
+    path = tmp_path / "report.json"
+    argv = ["verify", "--seed", "17", "--output", str(path), "unknown"]
+    monkeypatch.setattr("sys.argv", argv)
+    calls = []
+
+    def evaluate(*args, **kwargs):
+        calls.append(1)
+        return _evaluation({"spec_id": SPEC_ID, "tier": "full", "verdict": "pass"})
+
+    monkeypatch.setattr(verify_trials, "bounded_evaluate", evaluate)
+    with pytest.raises(SystemExit):
+        verify_trials.main()
+    assert not path.exists()
+    argv[-1] = "c3"
+    verify_trials.main()
+    saved = path.read_bytes()
+    assert json.loads(saved)["trials"][0]["id"] == "c3"
+    with pytest.raises(SystemExit):
+        verify_trials.main()
+    assert path.read_bytes() == saved
+    assert len(calls) == 1
