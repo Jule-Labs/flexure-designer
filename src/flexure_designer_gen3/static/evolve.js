@@ -26,6 +26,10 @@
       <section>
         <div class="ev-line"><h3>Generations</h3><span>Leader force · survivors by family</span><button id="ev-save" disabled>Save generation</button></div>
         <div id="ev-history"></div>
+        <details id="ev-lineage" hidden>
+          <summary></summary>
+          <div></div>
+        </details>
         <div class="ev-line"><h3 id="ev-grid-title">Survivors</h3><select aria-label="Inspect any trial" id="ev-trials"></select>
           <span>Motion ×4</span><button id="ev-play"></button></div>
         <div id="ev-grid"></div>
@@ -63,6 +67,36 @@
   let frame;
   let pictures = [];
 
+  let displayedTip;
+  function showLineage(tip) {
+    const details = get("#ev-lineage");
+    const list = details.querySelector("div");
+    if (displayedTip !== tip) {
+      displayedTip = tip;
+      list.replaceChildren();
+      const path = [];
+      for (let trial = tip; trial; trial = run.rows.get(trial.parent)) path.unshift(trial);
+      details.hidden = path.length < 2;
+      details.querySelector("summary").textContent = "Trial history · " + title(tip) +
+        " · " + path.length + " designs";
+      for (const trial of path) {
+        const item = button("G" + trial.generation + " · " + title(trial), () => {
+          run.browsing = true;
+          selectTrial(trial, tip);
+        });
+        item.value = trial.id;
+        const score = document.createElement("small");
+        score.textContent = trial.status + " · " + force(trial);
+        if (trial.metrics?.failed.length) score.textContent += " · " + trial.metrics.failed.length + " missed";
+        item.append(score);
+        list.append(item);
+      }
+    }
+    for (const item of list.children) {
+      item.setAttribute("aria-pressed", item.value === trials.value);
+    }
+  }
+
   function animate(time = 0) {
     cancelAnimationFrame(frame);
     const t = playing ? 2 * (1 - Math.cos(time / 500)) : 4;
@@ -90,8 +124,14 @@
   }
 
   function choose(row) {
+    selectTrial(row, row);
+  }
+
+  function selectTrial(row, tip) {
     run.selected = row;
     trials.value = row.id;
+    run.tip = tip;
+    showLineage(tip);
     for (const card of get("#ev-grid").children) {
       card.setAttribute("aria-pressed", card.value === trials.value);
     }
@@ -318,9 +358,9 @@
             run.rows.set(row.id, row);
           }
           run.steps.push(step);
-          const selected = run.selected;
+          const {selected, tip} = run;
           showGeneration(follow ? step.generation : run.index);
-          if (!follow) choose(selected);
+          if (!follow) selectTrial(selected, tip);
           if (follow) get("#ev-history").lastChild.scrollIntoView({block: "nearest", inline: "nearest"});
           progress();
           if (!step.survivors.length) return;
@@ -341,8 +381,9 @@
   get("#ev-back").onclick = () => {
     [run, previous] = [previous, run];
     const row = run.selected;
+    const tip = run.tip;
     showGeneration(run.index);
-    choose(row);
+    selectTrial(row, tip);
     progress();
   };
   get("#ev-pin").onclick = () => { pin = pin ? null : run.selected; inspect(); };

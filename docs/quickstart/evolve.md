@@ -14,6 +14,13 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
    G0 screens four guides. G1 and G2 each add four children. Older guides can
    keep their place. Select a generation to see its survivors or use the trial
    menu to inspect candidates that dropped out.
+   Select **Compound #11** and expand **Trial history**. Each button shows a
+   design’s birth generation, screening status, estimated force and number
+   of missed checks. Select **Direct #6** to inspect its widths, then **Compound #11**
+   to return. The survivor grid stays on G2. A parent can survive several
+   generations before producing a child, so the numbers can skip generations.
+   Choosing a different card or trial starts a new path. Starting guides
+   have no ancestors. A branch begins its own history at G0.
 2. Pin **Compound #0**, then select **Direct #6** in G2. Compare the force,
    stress and missed checks. The moving outline interpolates between the rest
    and driven beam shapes with displacement exaggerated four times. **Pause**
