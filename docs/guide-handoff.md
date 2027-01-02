@@ -9,6 +9,11 @@ uv run python -m flexure_designer_gen3.builder.guide_handoff check examples/guid
 
 **Export** runs full Studio verification against the selected guide and its saved limits. It reads the resulting nominal DXF back and compares every cutout and the outline with the verified plate before writing the files. A failed or incomplete verification produces no handoff.
 
+If Studio reports a mounting hole in discarded material, move that hole
+onto the retained frame and verify again. A hole can clear every slot yet
+lie inside a loose cutout between the inner blades of a compound guide.
+Studio checks that the full rim remains on the plate after removing cutouts.
+
 The reader rejects a nonzero DXF insertion base (`$INSBASE`) on any axis. CAD programs that use this point when inserting a drawing can shift the plate even when its model-space outline matches. The exporter writes (0, 0, 0). The reader treats an omitted base as the origin.
 
 Keep `guide.dxf` and `manifest.json` together. The manifest includes the normalized selection, material, process, stock thickness, mounting holes, coordinate frame and verification scope. Its revision identifies the selection, including the requirements. A separate SHA-256 checksum identifies the exact DXF file. These identifiers help detect mix-ups. They do not authenticate the sender.

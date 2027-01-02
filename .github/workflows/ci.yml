@@ -32,6 +32,7 @@ jobs:
       - name: Check examples, mechanics and local API
         run: |
           uv run --locked pytest -q -m 'not slow' \
+            tests/flexure_designer_gen3/builder/test_custom_slot_holes.py \
             tests/flexure_designer_gen3/test_{generate_backend,server_generate,modal}.py \
             tests/flexure_designer_gen3/builder/test_{indexer*,plane_motion,studio_routes}.py \
             tests/flexure_designer_gen3/test_verify_on_demand_endpoint.py \

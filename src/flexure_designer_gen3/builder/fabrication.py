@@ -1238,6 +1238,16 @@ def refine_slot_plate(
         components_dropped = len(dropped_polys)
         keep_polys = ([largest] if largest is not None else []) + kept
         part = keep_polys[0] if len(keep_polys) == 1 else MultiPolygon(keep_polys)
+        if components_dropped and mounting_holes and comp.mounting_holes:
+            # A hole cut into a loose slug disappears along with that slug.
+            # Its centre is empty in either case, so check the retained rim.
+            boundary = part.boundary
+            for hole, disc in zip(comp.mounting_holes, hole_discs, strict=True):
+                if not boundary.covers(disc.exterior):
+                    raise ValueError(
+                        f"Mounting hole {hole.id!r} lies in discarded material. "
+                        "Move it onto the retained frame."
+                    )
         if components_dropped:
             logger.warning(
                 "refine_slot_plate: dropped %d trapped island(s) from the plate. "
