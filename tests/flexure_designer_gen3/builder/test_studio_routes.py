@@ -502,3 +502,17 @@ def test_printed_guide_full_plate_keeps_failed_limits():
     assert checks["force"]["value"] == pytest.approx(0.162, rel=0.03)
     assert result["status"] == "fails"
     assert client.post("/api/studio/export/dxf", json=selection).status_code == 409
+
+
+def test_studio_rejects_a_mounting_hole_in_a_discarded_guide_cutout(monkeypatch):
+    from flexure_designer_gen3.builder import guide_evolution
+
+    design = guide_evolution.control(17).selection.model_dump(mode="json")
+    design["spec"]["holes"] = [{"x": 64, "y": 45, "diameter": 2}]
+    monkeypatch.setattr(studio, "bounded_evaluate", lambda *a, **kw: pytest.fail("solver ran"))
+    for action in ("restore", "verify"):
+        response = client.post(f"/api/studio/{action}", json=design)
+        assert response.status_code == 422
+        assert "hole_1" in response.json()["detail"]
+        assert "discarded" in response.json()["detail"]
+    assert client.post("/api/studio/export/dxf", json=design).status_code == 409

@@ -1,8 +1,9 @@
 from dataclasses import replace
 
 import pytest
-from shapely.geometry import Point
+from shapely.geometry import Point, Polygon
 
+from flexure_designer_gen3.builder import guide_evolution, guide_search
 from flexure_designer_gen3.builder.composition import MountingHole
 from flexure_designer_gen3.builder.examples import get_example
 from flexure_designer_gen3.builder.fabrication import default_mounting_holes, refine_slot_plate
@@ -61,3 +62,26 @@ def test_rejects_supplied_hole_intersecting_slot():
     hole = MountingHole("through_slot", 9.5, 5.5, 0.5)
     with pytest.raises(ValueError, match="slot"):
         refine_slot_plate(replace(comp, mounting_holes=(hole,)))
+
+
+def test_dropped_explicit_hole_is_reported_but_holes_can_be_suppressed():
+    comp = guide_search.build(guide_evolution.control(17).selection, "compound")
+    comp = replace(comp, mounting_holes=(MountingHole("lost", 64, 45, 2),))
+
+    with pytest.raises(ValueError, match="lost.*discarded"):
+        refine_slot_plate(comp, process="laser")
+
+    plate, _ = refine_slot_plate(comp, process="laser", mounting_holes=False)
+    assert not plate.is_empty
+
+
+def test_retains_exact_frame_hole_ring_when_a_slug_drops():
+    comp = guide_search.build(guide_evolution.control(17).selection, "compound")
+    hole = default_mounting_holes(comp)[0]
+    comp = replace(comp, mounting_holes=(hole,))
+
+    plate, report = refine_slot_plate(comp, process="laser")
+
+    assert report["components_dropped"] > 0
+    expected_ring = Point(hole.x_mm, hole.y_mm).buffer(hole.diameter_mm / 2, quad_segs=32)
+    assert any(expected_ring.equals(Polygon(ring)) for ring in plate.interiors)
