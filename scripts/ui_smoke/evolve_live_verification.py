@@ -19,11 +19,17 @@ def main():
         expect(page.locator("#ev-name")).to_have_text("Compound #0")
         page.locator("#ev-pin").click()
 
+        selected = page.locator("#ev-checks")
+        pinned = page.locator("#ev-pinned-checks")
+        verify = page.locator("#ev-verify")
         # Observe the actual request. The solver has its own 240-second budget.
         with page.expect_response("**/builder/evolve/verify", timeout=300000) as pending:
-            page.locator("#ev-verify").click()
+            verify.click()
             trials.select_option("6")
             expect(page.locator("#ev-name")).to_have_text("Direct #6")
+            expect(selected).to_be_empty()
+            expect(pinned).to_have_text("Pinned Simulation in progress")
+            expect(verify).to_be_disabled()
         response = pending.value
         assert response.ok, response.status
         assert response.request.post_data_json == {
@@ -46,9 +52,8 @@ def main():
         force = checks["force"]["value"]
         assert math.isfinite(force) and force > 0
 
-        selected = page.locator("#ev-checks")
-        pinned = page.locator("#ev-pinned-checks")
         summary = f"Simulation verified · {force:.3f} N"
+        expect(verify).to_be_enabled()
         expect(pinned.locator("summary")).to_have_text("Pinned " + summary)
         expect(selected).to_be_empty()
         trials.select_option("0")

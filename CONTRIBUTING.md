@@ -61,7 +61,7 @@ with Compound #0. It reads the live full scorecard, including both plate mesh
 ratios, and compares the displayed force with the server response.
 
 Allow five minutes for the response. The solver alone has a four-minute
-budget, so this check runs separately from the short browser tests. Passing
+budget. Keep this opt-in script outside the short `evolve_*_smoke.py` suite. Passing
 confirms the simulated fixture and UI handoff. Review any frame or trapped
 island warnings separately before considering fabrication.
 
