@@ -836,6 +836,33 @@ def blade_root_burial_mm(
     return results
 
 
+def cut_fdm_mounting_holes(comp: "Composition", part, mech):
+    """Cut complete holes only after assembling the frame and any coupon hardware."""
+    import math
+
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+
+    if not comp.mounting_holes:
+        return part
+    boundary = part.boundary
+    for i, hole in enumerate(comp.mounting_holes):
+        x, y, diameter = hole.x_mm, hole.y_mm, hole.diameter_mm
+        label = f"Mounting hole {hole.id!r}"
+        if not all(math.isfinite(v) for v in (x, y, diameter)) or diameter <= 0:
+            raise ValueError(f"{label} needs finite coordinates and positive diameter")
+        center = Point(x, y)
+        radius = diameter / 2
+        if not mech.is_empty and mech.distance(center) <= radius:
+            raise ValueError(f"{label} touches the mechanism. Move it onto the frame.")
+        if not part.contains(center) or boundary.distance(center) <= radius:
+            raise ValueError(f"{label} must fit entirely inside the frame, clear of its edges.")
+        for other in comp.mounting_holes[:i]:
+            if math.hypot(x - other.x_mm, y - other.y_mm) <= radius + other.diameter_mm / 2:
+                raise ValueError(f"Mounting holes {other.id!r} and {hole.id!r} overlap or touch")
+    return part.difference(unary_union(mounting_hole_circles(comp)))
+
+
 def refine_for_fdm(comp: "Composition", frame_width_mm: float = 8.0,
                    frame_clearance_mm: float = 1.0, min_slot_mm: float | None = None):
     """Mechanism outline ∪ frame, minus mounting holes — the complete FDM part.
@@ -876,10 +903,7 @@ def refine_for_fdm(comp: "Composition", frame_width_mm: float = 8.0,
         frame = frame.difference(moat)
     solids = [g for g in (mech, frame) if not g.is_empty]
     part = unary_union(solids) if solids else mech
-    holes = mounting_hole_circles(comp)
-    if holes:
-        part = part.difference(unary_union(holes))
-    return part
+    return cut_fdm_mounting_holes(comp, part, mech)
 
 
 def frame_dropped_report(comp: "Composition", part) -> dict:

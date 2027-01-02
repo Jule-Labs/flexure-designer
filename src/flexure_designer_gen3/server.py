@@ -4223,7 +4223,12 @@ def _builder_fab_geometry(comp, technique: str, limits=None):
     or 'slot_plate_edm' (dense slot-plate at wire-EDM process floor)."""
     from flexure_designer_gen3.builder.export import composition_outline as _outline
     if technique == "fdm":
-        return _builder_refine_for_fdm(comp, min_slot_mm=limits.min_slot_mm if limits else None)
+        try:
+            return _builder_refine_for_fdm(
+                comp, min_slot_mm=limits.min_slot_mm if limits else None
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     if technique == "wire_edm":
         return _builder_refine_for_wire_edm(comp)
     if technique in ("slot_plate_fdm", "slot_plate_edm", "slot_plate_laser"):

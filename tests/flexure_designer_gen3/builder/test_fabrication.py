@@ -1,3 +1,5 @@
+import pytest
+
 from flexure_designer_gen3.builder.composition import (
     Anchor, Composition, EnvelopeRect, MountingHole,
     composition_from_dict, composition_to_dict,
@@ -88,6 +90,43 @@ def test_hole_circles_match_count_and_radius():
 
 
 from flexure_designer_gen3.builder.fabrication import refine_for_fdm
+
+
+@pytest.mark.parametrize("hole", [
+    MountingHole("open_space", 15, 10, 2),
+    MountingHole("edge", 3, -5, 2),
+    MountingHole("crossing", 3, -5.5, 2),
+    MountingHole("zero", 3, -2, 0),
+    MountingHole("negative", 3, -2, -2),
+    MountingHole("invalid", float("nan"), -2, 2),
+])
+def test_fdm_rejects_invalid_hole_with_id(hole):
+    comp = replace(get_example("parallel_guide"), mounting_holes=(hole,))
+    with pytest.raises(ValueError, match=hole.id):
+        refine_for_fdm(comp)
+
+
+def test_fdm_mounting_hole_cannot_cut_a_moving_member():
+    comp = get_example("parallel_guide")
+    center = composition_outline(comp).representative_point()
+    hole = MountingHole("moving", center.x, center.y, 1)
+    with pytest.raises(ValueError, match="moving.*mechanism"):
+        refine_for_fdm(replace(comp, mounting_holes=(hole,)))
+
+
+@pytest.mark.parametrize("dx", [2, 1.5])
+def test_fdm_rejects_touching_or_overlapping_holes(dx):
+    holes = (MountingHole("first", 3, -2, 2), MountingHole("second", 3 + dx, -2, 2))
+    with pytest.raises(ValueError, match="first.*second.*overlap or touch"):
+        refine_for_fdm(replace(get_example("parallel_guide"), mounting_holes=holes))
+
+
+def test_fdm_valid_default_holes_have_circular_rims():
+    comp = get_example("parallel_guide")
+    comp = replace(comp, mounting_holes=default_mounting_holes(comp))
+    part = refine_for_fdm(comp)
+    for disc in mounting_hole_circles(comp):
+        assert part.boundary.covers(disc.exterior)
 
 
 def test_refine_for_fdm_is_one_connected_part_with_holes():

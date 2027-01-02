@@ -2499,7 +2499,8 @@
             tip, and heat effects on thin webs. Match the limits to your sheet thickness.
           </div>
           <div class="fab-hint" id="fab-hint">Skeleton: minimal-material part. Slot plate: dense monolithic plate, slots define the flexures.</div>
-          <div class="menu-tech" style="padding-top:0;"><span id="fab-note" style="font-size:11px;color:var(--text-secondary);"></span></div>
+          <div class="menu-tech" style="padding-top:0;"><span id="fab-note" style="font-size:11px;color:var(--text-secondary);"></span>
+            <button type="button" class="btn" id="reset-frame-holes" hidden onclick="resetFrameHoles()">Reset frame holes</button></div>
         </div>
       </div>
 
@@ -4662,6 +4663,22 @@ function showEditWarning(msg, informational = false, durationMs = 5000) {
     setTimeout(() => el.classList.add("hidden"), 150);
     _toastTimer = null;
   }, durationMs);
+}
+
+async function showExportResponseError(response) {
+  const text = await response.text();
+  let message = text;
+  if (response.headers.get("content-type")?.includes("application/json")) {
+    try {
+      const {detail} = JSON.parse(text);
+      if (typeof detail === "string") message = detail;
+    } catch { /* Keep the original text for malformed responses. */ }
+  }
+  if (/^Mounting holes? /i.test(message) && document.getElementById("fab-technique").value === "fdm" &&
+      state.composition.mounting_holes?.length) {
+    message += " Choose Reset frame holes in Export to use automatic corner holes.";
+  }
+  showExportError(message);
 }
 
 function showExportError(msg) {
@@ -8354,15 +8371,9 @@ function _showExportLimits(response) {
 async function exportDxf() {
   // POST the current composition to the builder DXF export endpoint and
   // trigger a browser download as "flexure.dxf".
-  const technique = document.getElementById("fab-technique").value;
-  const r = await fetch("/api/builder/export/dxf?" + _exportQuery(technique), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(state.composition),
-  });
+  const r = await requestExport("dxf");
   if (!r.ok) {
-    const msg = await r.text();
-    showExportError(msg);
+    await showExportResponseError(r);
     return;
   }
   const blob = await r.blob();
@@ -8380,15 +8391,9 @@ async function exportDxf() {
 async function exportSvg() {
   // POST the current composition to the builder SVG export endpoint and
   // trigger a browser download as "flexure.svg".
-  const technique = document.getElementById("fab-technique").value;
-  const r = await fetch("/api/builder/export/svg?" + _exportQuery(technique), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(state.composition),
-  });
+  const r = await requestExport("svg");
   if (!r.ok) {
-    const msg = await r.text();
-    showExportError(msg);
+    await showExportResponseError(r);
     return;
   }
   const blob = await r.blob();
@@ -8407,15 +8412,9 @@ async function exportSolid(fmt) {
   // POST the composition to /api/builder/export/{3mf,print,stl}: the selected technique's
   // outline extruded to the sheet thickness. The server refuses (422) mixed
   // thicknesses or materials; the file name comes from Content-Disposition.
-  const technique = document.getElementById("fab-technique").value;
-  const r = await fetch("/api/builder/export/" + fmt + "?" + _exportQuery(technique), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(state.composition),
-  });
+  const r = await requestExport(fmt);
   if (!r.ok) {
-    const msg = await r.text();
-    showExportError(msg);
+    await showExportResponseError(r);
     return;
   }
   const cd = r.headers.get("Content-Disposition") || "";
@@ -8444,24 +8443,40 @@ async function onTechniqueChange() {
     state.realizedProcess = process;
     _processChanged();
   }
-  const note = document.getElementById("fab-note");
-  if (technique !== "fdm") { note.textContent = ""; return; }
-  // Populate a default bolt pattern if none exists yet.
-  if (!state.composition.mounting_holes || state.composition.mounting_holes.length === 0) {
-    try {
-      const r = await fetch("/api/builder/frame/default_holes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(state.composition),
-      });
-      if (r.ok) {
-        const data = await r.json();
-        state.composition.mounting_holes = data.mounting_holes;
-      }
-    } catch (_) { /* leave holes empty on failure */ }
+  refreshFrameNote();
+}
+
+function refreshFrameNote() {
+  const frame = document.getElementById("fab-technique").value === "fdm";
+  const n = state.composition.mounting_holes?.length || 0;
+  document.getElementById("fab-note").textContent = frame
+    ? (n ? n + " saved frame holes" : "4 automatic corner holes") : "";
+  document.getElementById("reset-frame-holes").hidden = !frame || !n;
+}
+
+function resetFrameHoles() {
+  if (!state.composition.mounting_holes?.length) return;
+  if (!confirm("Replace all saved frame holes with automatic corner holes? You can undo this change.")) return;
+  pushHistory();
+  state.composition.mounting_holes = [];
+  _afterHistoryRestore();
+  refreshFrameNote();
+}
+
+async function requestExport(format) {
+  const technique = document.getElementById("fab-technique").value;
+  const query = _exportQuery(technique);
+  // Calculate defaults on the same snapshot we export. Never save them as custom holes.
+  const body = structuredClone(state.composition);
+  const post = path => fetch("/api/builder/" + path, {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+  });
+  if (technique === "fdm" && !body.mounting_holes?.length) {
+    const response = await post("frame/default_holes");
+    if (!response.ok) return response;
+    body.mounting_holes = (await response.json()).mounting_holes;
   }
-  const n = (state.composition.mounting_holes || []).length;
-  note.textContent = "frame + " + n + " holes";
+  return post("export/" + format + "?" + query);
 }
 
 // ============================================================================
@@ -10882,7 +10897,7 @@ function toggleExportMenu(evt) {
   if (!menu) return;
   const willOpen = menu.hidden;
   menu.hidden = !willOpen;
-  if (willOpen) fitExportMenu();
+  if (willOpen) { refreshFrameNote(); fitExportMenu(); }
   if (btn) btn.setAttribute("aria-expanded", String(willOpen));
 }
 // Dismiss the export menu on outside click or Escape.

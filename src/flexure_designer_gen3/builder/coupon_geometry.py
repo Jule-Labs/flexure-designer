@@ -411,7 +411,10 @@ def _coupon_part_frame(comp: "Composition", *, rated_deflection_mm: float,
 
     # --- Step 1: fabricated base + frame, with room for the tab's hardware ---
     clearance = tab.frame_clearance_mm(d)
-    base = fabrication.refine_for_fdm(comp, tab.frame_width_mm, clearance)
+    # A hole may belong to the drive head, which does not exist until step 7.
+    base = fabrication.refine_for_fdm(
+        replace(comp, mounting_holes=()), tab.frame_width_mm, clearance
+    )
     if base.geom_type == "MultiPolygon":
         # A carved (blocked) mount tab can leave a tiny disconnected sliver
         # (see fabrication._route_mount_tab's "blocked" fallback) that has
@@ -593,26 +596,8 @@ def _coupon_part_frame(comp: "Composition", *, rated_deflection_mm: float,
     solid = unary_union(solids)
     part = solid.difference(unary_union(holes)) if holes else solid
 
-    # Mounting holes are RE-CHECKED here, LAST (M4) -- `refine_for_fdm`
-    # already cut them once while building `base`, but that happens BEFORE
-    # the drive-tab hardware (stem/shoulders/head/indicator boss) exists, so
-    # a later solid whose footprint crosses a hole's location silently
-    # re-fills it (subtracting from empty space is a no-op, then the union
-    # re-adds material there). Only actually cut again if a hole location is
-    # currently NOT void -- an unconditional redundant `.difference()` is a
-    # geometric no-op but still perturbs GEOS's exact output vertices, which
-    # would needlessly change `part.wkt` for every existing, already-correct
-    # kit. This makes the fix a true no-op (byte-identical) in that case and
-    # the actual cut when a solid really did re-fill a hole.
-    if comp.mounting_holes:
-        hole_discs = fabrication.mounting_hole_circles(comp)
-        # `.area` (not `.is_empty`) -- a hole disc already cut from `base`
-        # shares its exact boundary with `part` there, so the intersection
-        # is a zero-area touching geometry (a ring or sliver), not a truly
-        # empty one; `is_empty` would be False even with nothing to fix.
-        refilled = unary_union(hole_discs).intersection(part)
-        if refilled.area > 1e-9:
-            part = part.difference(unary_union(hole_discs))
+    # Cut last so a later hardware union cannot fill a mounting hole.
+    part = fabrication.cut_fdm_mounting_holes(comp, part, mech)
 
     if not part.is_valid or part.geom_type != "Polygon":
         # Attempt the standard shapely self-intersection repair BEFORE
