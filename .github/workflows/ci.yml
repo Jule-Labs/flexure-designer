@@ -50,6 +50,11 @@ jobs:
           uv build --wheel
           uv pip install --reinstall --no-deps dist/*.whl
           uv run --no-sync python -I scripts/check_wheel.py
+      - name: Check Evolve in headless Chrome
+        if: runner.os == 'Linux'
+        run: |
+          uv run --locked pytest -q tests/test_evolve_browser_runner.py tests/flexure_designer_gen3/test_evolve_routes.py
+          uv run --locked --with playwright==1.60.0 python scripts/ui_smoke/run_evolve_browser.py
 
   builder:
     runs-on: ubuntu-latest
