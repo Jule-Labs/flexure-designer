@@ -4196,8 +4196,19 @@ def _export_limits(comp, technique: str, process: str | None,
     each width and its limit, so the client can show it (issue #40).
     """
     headers = {}
-    if technique in ("raw", "wire_edm") and comp.mounting_holes:
-        headers["X-Flexure-Omitted-Holes"] = str(len(comp.mounting_holes))
+    # Raw outlines and the wire-EDM skeleton omit saved frame holes as well as
+    # holes drilled into bolted mount islands. FDM keeps frame holes, but still
+    # omits the mount-island holes. Slot-plate techniques realize the latter.
+    if technique in ("raw", "wire_edm", "fdm"):
+        omitted_holes = sum(
+            len(anchor.bolt_holes)
+            for anchor in comp.anchors
+            if anchor.role == "mount" and anchor.ground == "bolted"
+        )
+        if technique in ("raw", "wire_edm"):
+            omitted_holes += len(comp.mounting_holes or ())
+        if omitted_holes:
+            headers["X-Flexure-Omitted-Holes"] = str(omitted_holes)
     process = _TECHNIQUE_PROCESS.get(technique, process)
     if process is None:
         return None, headers

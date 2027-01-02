@@ -259,7 +259,7 @@ In Freeform, the process follows **Export → For**. Under the **Validation** ca
 
 These are nominal screening values, not the limits of your machine. Enter your own, for example from a test coupon. **Reset** restores the built-in values. The limits are kept per process and saved with the project.
 
-**Raw outline** and **Wire EDM: slots** omit frame mounting holes, even if you positioned them in Freeform. For a wire EDM plate with mounting holes, select **Slot plate — wire EDM** and check the exported centers before CAM. When either skeleton export skips holes saved in the design, the download message and the `X-Flexure-Omitted-Holes` response header give the count independently of process limit warnings.
+**Raw outline** and **Wire EDM: slots** omit frame mounting holes, even if you positioned them in Freeform. For a wire EDM plate with mounting holes, select **Slot plate — wire EDM** and check the exported centers before CAM. All three skeleton techniques, including **3D print: frame + mounting**, omit bolt holes on bolted anchors. The print frame includes frame holes only. When a skeleton export skips holes saved in the design, the download message and the `X-Flexure-Omitted-Holes` response header give the count independently of process limit warnings.
 
 For **Slot plate — laser**, check the web and slot limits against your material and sheet thickness. DXF and SVG contain nominal contours. Set kerf compensation in CAM and check pierces, lead-ins, loose cutouts that could tip, and heat effects near thin webs. These checks remain with the shop even when the gate passes.
 

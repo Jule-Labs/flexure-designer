@@ -2119,7 +2119,8 @@
   .gen-back-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
 
   /* hint line under technique selector */
-  #laser-hint, #no-mounts-hint { display: none; }
+  #laser-hint, #no-mounts-hint, #frame-bolts-hint { display: none; }
+  #export-menu:has(option[value="fdm"]:checked) #frame-bolts-hint { display: block; }
   #export-menu:has(option:is([value="raw"], [value="wire_edm"]):checked) #no-mounts-hint { display: block; }
   #export-menu:has(option[value="slot_plate_laser"]:checked) #laser-hint { display: block; }
   #export-menu:has(option[value="slot_plate_laser"]:checked) :is(#fab-hint, #fab-note) { display: none; }
@@ -2495,7 +2496,10 @@
             </select>
           </div>
           <div class="fab-hint" id="no-mounts-hint">
-            This technique omits mounting holes. Choose a slot plate or 3D print frame to include them.
+            This technique omits frame and anchor bolt holes. Choose a slot plate to include both.
+          </div>
+          <div class="fab-hint" id="frame-bolts-hint">
+            The frame omits bolt holes on bolted mounts. Choose a slot plate to include them.
           </div>
           <div class="fab-hint" id="laser-hint">
             <strong>Laser DXF and SVG</strong> use nominal dimensions. Set kerf compensation
@@ -8353,7 +8357,7 @@ function _showExportLimits(response) {
   const review = response.headers.get("X-Flexure-Laser-Review");
   const omitted = response.headers.get("X-Flexure-Omitted-Holes");
   const messages = [
-    omitted && `Export omitted ${omitted} mounting hole${omitted === "1" ? "" : "s"}. Choose a slot plate or 3D print frame to include them.`,
+    omitted && `Export omitted ${omitted} mounting hole${omitted === "1" ? "" : "s"}. Choose a slot plate to include all mounting holes.`,
     warning && "Exported with a warning. " + warning,
     review,
   ].filter(Boolean);
