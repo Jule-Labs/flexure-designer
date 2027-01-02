@@ -187,10 +187,22 @@ def test_guide_family_composition_notes(monkeypatch, family, has_interior_slug):
     assert ("interior slug" in notes) is has_interior_slug
 
 
+def test_studio_restore_reports_the_compound_guide_cutout():
+    selection = guide_evolution.control(17).selection
+    response = client.post("/api/studio/restore", json=selection.model_dump(mode="json"))
+    assert response.status_code == 200
+    candidate = response.json()["candidates"][0]
+    assert not candidate["verified"]
+    assert any("1 interior slug" in note for note in candidate["notes"])
+
+
 def test_removed_material_needs_positive_evidence_before_calling_it_a_slug():
     report = {"components_dropped": 1, "dropped_polys": [object()], "dropped_mechanism_area_mm2": 0}
     gate = {"geometry_passed": True, "checks_run": ["dropped_piece"]}
     assert "interior slug" in studio._removal_note(report, gate)
+    two = dict(report, components_dropped=2, dropped_polys=[object(), object()])
+    assert "2 interior slugs" in studio._removal_note(two, gate)
+    assert "Review" in studio._removal_note(dict(report, components_dropped=2), gate)
     assert "Review" in studio._removal_note(report, None)
     assert "Review" in studio._removal_note(report, dict(gate, checks_run=[]))
     assert "Review" in studio._removal_note(report, dict(gate, geometry_passed=False))
