@@ -31,7 +31,9 @@ def main():
             (
                 option
                 for option in options
-                if option["id"] not in survivors and "inconclusive" not in option["label"]
+                if int(option["id"]) > 1
+                and option["id"] not in survivors
+                and "inconclusive" not in option["label"]
             ),
             None,
         )
@@ -49,10 +51,14 @@ def main():
         before = page.evaluate("flexureWorkspace.project.inspect().active")
         with page.expect_download() as generation:
             page.locator("#ev-save").click()
+        assert generation.value.suggested_filename.endswith("-g2.flexure.json")
         group = json.loads(generation.value.path().read_text())
         assert {str(d["id"]) for d in group["designs"]} == survivors
         with page.expect_download() as download:
             page.locator("#ev-save-selected").click()
+        assert download.value.suggested_filename.endswith(
+            f"-trial-{candidate['id']}.flexure.json"
+        )
         assert page.evaluate("flexureWorkspace.project.inspect().active") == before
         saved = json.loads(download.value.path().read_text())
         assert saved["format"] == "flexure-designer-project"
@@ -67,18 +73,21 @@ def main():
         page.locator("#ev-close").click()
         assert page.evaluate("p => flexureWorkspace.project.openFile(p)", saved)
         page.wait_for_function(
-            """id => {
+            """() => {
                 const {active, designs} = flexureWorkspace.project.inspect();
-                return designs.length === 1 && active === id &&
-                    designs[0].id === id && designs[0].ready && !designs[0].problem;
+                return designs.length === 1 && active === designs[0].id &&
+                    designs[0].ready && !designs[0].problem;
             }""",
-            arg=design["id"],
             timeout=10000,
         )
         reopened = page.evaluate("() => flexureWorkspace.project.save()")
         reopened_design = reopened["designs"][0]
-        assert reopened_design["id"] == int(candidate["id"])
+        assert reopened["active"] == reopened_design["id"]
+        assert reopened_design["label"] == design["label"]
         assert reopened_design["data"]["settings"]["tuning"]["locked"] == [locked_label]
+        # Freeform omits the transport tags when serializing the live composition.
+        for key in ("modules", "anchors", "connections"):
+            assert reopened_design["data"]["composition"][key] == design["data"]["composition"][key]
         assert not errors, errors
         browser.close()
 
