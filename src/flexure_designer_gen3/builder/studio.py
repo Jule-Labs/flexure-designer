@@ -448,7 +448,27 @@ def _web_below_floor(web, process):
 
 
 def _measure(selection):
-    return _measure_composition(selection, selection.build())
+    candidate, plate, removal = _measure_composition(selection, selection.build())
+    if removal:
+        candidate["notes"].append(removal)
+    return candidate, plate
+
+
+def _removal_note(report, gate):
+    count = report.get("components_dropped", 0)
+    if not count:
+        return None
+    if (
+        gate
+        and gate.get("geometry_passed")
+        and "dropped_piece" in gate.get("checks_run", ())
+        and not any(f["check_id"] == "dropped_piece" for f in gate.get("failures", ()))
+        and len(report.get("dropped_polys", ())) == count
+        and report.get("dropped_mechanism_area_mm2") == 0
+    ):
+        noun = "interior slug" if count == 1 else "interior slugs"
+        return f"The model removed {count} {noun} without cutting into the moving mechanism."
+    return "The model removed disconnected material. Review the cut outline and geometry checks."
 
 
 def _measure_composition(selection, c):
@@ -550,7 +570,7 @@ def _measure_composition(selection, c):
         output_travel=_finite(travel),
         rotation_rad=_finite(out[2]) if out else None,
         motion=_motion(c, s.stroke),
-    ), plate
+    ), plate, _removal_note(report, gate)
 
 
 def _folded_arms(layout, ratio):
@@ -833,7 +853,7 @@ def verify(selection: Selection):
 @compliant_body_model()
 def _verify_composition(selection, comp):
     """Use one geometry for the beam, slot plate and independent full checks."""
-    candidate, plate = _measure_composition(selection, comp)
+    candidate, plate, removal = _measure_composition(selection, comp)
     # Running Gmsh in the main thread of an isolated child also keeps the
     # local web server responsive during the two mesh refinements.
     card = bounded_evaluate(
@@ -843,4 +863,7 @@ def _verify_composition(selection, comp):
         timeout_s=240.0,
     )
     _full_checks(selection.spec, candidate, card)
+    # The finalist summary uses the first note to explain a failed simulation.
+    if removal:
+        candidate["notes"].append(removal)
     return candidate, plate
