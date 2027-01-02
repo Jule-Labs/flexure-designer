@@ -218,3 +218,13 @@ def test_export_dxf_wire_edm_technique(client) -> None:
     # raw outline. (DXF bytes always differ by a random fingerprint GUID, so compare
     # structure, not bytes.)
     assert n_we > n_raw >= 1, f"wire_edm should add slot loops vs raw: raw={n_raw} we={n_we}"
+
+
+@pytest.mark.parametrize("fmt", ["dxf", "svg", "stl", "3mf", "print"])
+def test_fdm_export_rejects_hole_in_open_space(client, fmt):
+    payload = composition_to_dict(get_example("parallel_guide"))
+    payload["mounting_holes"] = [{"id": "lost", "x_mm": 15, "y_mm": 10, "diameter_mm": 2}]
+    response = client.post(f"/api/builder/export/{fmt}?technique=fdm", json=payload)
+    assert response.status_code == 422
+    assert "lost" in response.json()["detail"]
+    assert "frame" in response.json()["detail"]

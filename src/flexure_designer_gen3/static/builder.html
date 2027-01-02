@@ -4664,6 +4664,18 @@ function showEditWarning(msg, informational = false, durationMs = 5000) {
   }, durationMs);
 }
 
+async function showExportResponseError(response) {
+  const text = await response.text();
+  let message = text;
+  if (response.headers.get("content-type")?.includes("application/json")) {
+    try {
+      const {detail} = JSON.parse(text);
+      if (typeof detail === "string") message = detail;
+    } catch { /* Keep the original text for malformed responses. */ }
+  }
+  showExportError(message);
+}
+
 function showExportError(msg) {
   const el = document.getElementById("export-toast");
   if (!el) return;
@@ -8361,8 +8373,7 @@ async function exportDxf() {
     body: JSON.stringify(state.composition),
   });
   if (!r.ok) {
-    const msg = await r.text();
-    showExportError(msg);
+    await showExportResponseError(r);
     return;
   }
   const blob = await r.blob();
@@ -8387,8 +8398,7 @@ async function exportSvg() {
     body: JSON.stringify(state.composition),
   });
   if (!r.ok) {
-    const msg = await r.text();
-    showExportError(msg);
+    await showExportResponseError(r);
     return;
   }
   const blob = await r.blob();
@@ -8414,8 +8424,7 @@ async function exportSolid(fmt) {
     body: JSON.stringify(state.composition),
   });
   if (!r.ok) {
-    const msg = await r.text();
-    showExportError(msg);
+    await showExportResponseError(r);
     return;
   }
   const cd = r.headers.get("Content-Disposition") || "";
