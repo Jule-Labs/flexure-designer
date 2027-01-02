@@ -37,6 +37,17 @@ After a pass, compare **Linear plate ratio** at the top with **Ratio at stroke**
 
 Export works only for the exact design that passed, in the same server session. Restart the app or reopen a brief, and you run verification again.
 
+## Removed plate material in Studio and Evolve
+
+In the simulation details, an **interior slug** is material cut free inside
+the plate. For example, the default [Evolve](evolve.md) Compound #0 guide
+leaves one such cutout. The plate model removes it without cutting into
+the moving guide. Plan how to handle the loose piece during cutting.
+
+A request to review disconnected material means the checks could not
+establish that distinction. Inspect the cut outline and geometry checks
+before fabrication. These notes leave the mechanical verdict unchanged.
+
 ## Freeform builder
 
 Freeform shows one status word in the **Validation** card. Choose **Validate** to fill it.

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from flexure_designer_gen3 import studio_routes
-from flexure_designer_gen3.builder import studio
+from flexure_designer_gen3.builder import guide_evolution, guide_search, studio
 from flexure_designer_gen3.builder.design_bench import DesignScorecard, Num
 from flexure_designer_gen3.builder.lowering import _cb_flags, compliant_body_model
 from flexure_designer_gen3.server import app
@@ -173,6 +173,30 @@ def test_absolute_stiffness_and_rotation_are_independent_requirements():
     assert by_key["k_cross"]["ok"] is True
     assert by_key["k_z"]["ok"] is False
     assert by_key["rotation"]["ok"] is False
+
+
+@pytest.mark.parametrize(("family", "has_interior_slug"), [("compound", True), ("direct", False)])
+def test_guide_family_composition_notes(monkeypatch, family, has_interior_slug):
+    req = guide_evolution.control(17)
+    comp = guide_search.build(req.selection, family)
+    monkeypatch.setattr(studio, "bounded_evaluate", lambda *args, **kwargs: _card(verdict="fail"))
+    measured, _ = studio._verify_composition(req.selection, comp)
+    assert measured["status"] == "fails"
+    assert "interior slug" not in measured["notes"][0]
+    notes = " ".join(measured["notes"]).lower()
+    assert ("interior slug" in notes) is has_interior_slug
+
+
+def test_removed_material_needs_positive_evidence_before_calling_it_a_slug():
+    report = {"components_dropped": 1, "dropped_polys": [object()], "dropped_mechanism_area_mm2": 0}
+    gate = {"geometry_passed": True, "checks_run": ["dropped_piece"]}
+    assert "interior slug" in studio._removal_note(report, gate)
+    assert "Review" in studio._removal_note(report, None)
+    assert "Review" in studio._removal_note(report, dict(gate, checks_run=[]))
+    assert "Review" in studio._removal_note(report, dict(gate, geometry_passed=False))
+    failed = dict(gate, failures=[{"check_id": "dropped_piece"}])
+    assert "Review" in studio._removal_note(report, failed)
+    assert "Review" in studio._removal_note(dict(report, dropped_mechanism_area_mm2=1), gate)
 
 
 @pytest.mark.slow
