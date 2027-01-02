@@ -4195,9 +4195,12 @@ def _export_limits(comp, technique: str, process: str | None,
     An export below the limits is allowed. The ``X-Flexure-Limit-Warning`` header then names
     each width and its limit, so the client can show it (issue #40).
     """
+    headers = {}
+    if technique in ("raw", "wire_edm") and comp.mounting_holes:
+        headers["X-Flexure-Omitted-Holes"] = str(len(comp.mounting_holes))
     process = _TECHNIQUE_PROCESS.get(technique, process)
     if process is None:
-        return None, {}
+        return None, headers
     limits = _resolve_limits(process, min_feature_mm, min_slot_mm)
     misses = []
     for f in _limit_failures(comp, process, limits):
@@ -4210,10 +4213,11 @@ def _export_limits(comp, technique: str, process: str | None,
             misses.append(f"slot of {slot:.3g} mm is below the wire_edm minimum slot "
                           f"({limits.min_slot_mm:g} mm)")
     if not misses:
-        return limits, {}
+        return limits, headers
     text = "Not manufacturing-ready. " + " ".join(m.rstrip(".") + "." for m in misses)
     text = "".join(c if " " <= c <= "~" else "?" for c in text)   # header-safe
-    return limits, {"X-Flexure-Limit-Warning": text[:2000]}
+    headers["X-Flexure-Limit-Warning"] = text[:2000]
+    return limits, headers
 
 
 def _builder_fab_geometry(comp, technique: str, limits=None):
