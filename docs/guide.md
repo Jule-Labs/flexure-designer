@@ -279,7 +279,7 @@ in Python or on the command line with a composition JSON file.
 
 In Freeform, choose a technique under **Export → For**, then **Download 3MF (3D print)** or **Download STL**. The file holds the same outline as the DXF of that technique, extruded to the sheet thickness. The outline lies in XY and the thickness runs along +Z, so each blade prints as a vertical wall that bends about Z. Each separate part becomes its own object.
 
-For an FDM frame, place the entire mounting hole inside solid frame material. Leave space between the rim and every edge, moving part and other hole. If export names a misplaced hole, move it or reduce its diameter. A centre in open space between the frame and the mechanism would leave no hole in the print. Check the remaining wall thickness against your printing process.
+For an FDM frame, place the entire mounting hole inside solid frame material. Leave space between the rim and every edge, moving part and other hole. Grounded islands also count as mechanism material. Freeform recalculates the four automatic corner holes for each frame export. If an older project has misplaced saved holes, choose **Reset frame holes** in Export to replace the entire pattern with automatic corners. Undo restores the saved pattern. A centre in open space between the frame and the mechanism would leave no hole in the print. Check the remaining wall thickness against your printing process.
 
 The 3MF is in millimetres. It records the material name, sheet thickness and technique, but the material name does not change the print. The STL has no unit or material, so its file name gives the thickness and material, for example `flexure-3mm-petg.stl`. Neither file contains print settings. Choose walls, infill and layer height in the slicer.
 
