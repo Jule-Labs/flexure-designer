@@ -173,6 +173,30 @@ def test_geometry_bytes_match_composition_bytes() -> None:
     assert n_geom == n_comp >= 1, f"DXF LWPOLYLINE mismatch: {n_geom} vs {n_comp}"
 
 
+@pytest.mark.parametrize("route", ["dxf", "svg", "stl", "3mf", "print"])
+@pytest.mark.parametrize(
+    "technique,with_holes,expected",
+    [("raw", True, "4"), ("wire_edm", True, "4"), ("raw", False, None),
+     ("wire_edm", False, None), ("fdm", True, None), ("slot_plate_edm", True, None)],
+)
+def test_export_omitted_mounting_holes(client, route, technique, with_holes, expected) -> None:
+    """Only count saved holes skipped by the selected export technique."""
+    from dataclasses import replace
+    from flexure_designer_gen3.builder.fabrication import default_mounting_holes
+
+    comp = get_example("parallel_guide")
+    if with_holes:
+        comp = replace(comp, mounting_holes=default_mounting_holes(comp))
+    url = f"/api/builder/export/{route}?technique={technique}"
+    if technique == "wire_edm":
+        url += "&min_slot_mm=5"
+    response = client.post(url, json=composition_to_dict(comp))
+    assert response.status_code == 200, response.text
+    assert response.headers.get("x-flexure-omitted-holes") == expected
+    if technique == "wire_edm":
+        assert "x-flexure-limit-warning" in response.headers
+
+
 def test_export_dxf_fdm_technique(client) -> None:
     """technique=fdm returns the framed part (more entities than raw)."""
     import ezdxf, io as _io

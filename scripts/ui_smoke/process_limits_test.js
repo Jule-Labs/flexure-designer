@@ -121,3 +121,21 @@ test("manufacturing-ready needs the mechanical result too", () => {
   assert.match(row, /✓ meets the limits/);
   assert.doesNotMatch(row, /manufacturing-ready/);
 });
+
+test("omitted mounting holes and process warnings appear together after export", () => {
+  const calls = [];
+  const ctx = {showEditWarning: (...args) => calls.push(args)};
+  vm.runInNewContext(extract(html, "_showExportLimits"), ctx);
+  const headers = new Map();
+  ctx._showExportLimits({headers});
+  assert.equal(calls.length, 0);
+  headers.set("X-Flexure-Omitted-Holes", "1");
+  ctx._showExportLimits({headers});
+  assert.match(calls[0][0], /omitted 1 mounting hole\./);
+  assert.equal(calls[0][1], false);
+  headers.set("X-Flexure-Omitted-Holes", "4");
+  headers.set("X-Flexure-Limit-Warning", "Slot too narrow.");
+  ctx._showExportLimits({headers});
+  assert.match(calls[1][0], /omitted 4 mounting holes\./);
+  assert.match(calls[1][0], /Slot too narrow/);
+});

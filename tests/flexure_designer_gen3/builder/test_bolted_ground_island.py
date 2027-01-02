@@ -308,10 +308,27 @@ def test_suggest_route(client, suggestion):
     assert r.status_code == 400
 
 
+@pytest.mark.parametrize("technique", ["raw", "wire_edm", "fdm"])
+@pytest.mark.parametrize("frame", [False, True])
+def test_export_reports_skipped_bolts(client, good_holes, technique, frame):
+    from dataclasses import replace
+    from flexure_designer_gen3.builder.fabrication import default_mounting_holes
+
+    comp = _post(m1=_bolted(good_holes))
+    if frame:
+        comp = replace(comp, mounting_holes=default_mounting_holes(comp))
+    response = client.post(f"/api/builder/export/dxf?technique={technique}",
+                           json=composition_to_dict(comp))
+    assert response.status_code == 200, response.text
+    skipped = len(good_holes) + (0 if technique == "fdm" else len(comp.mounting_holes))
+    assert response.headers["X-Flexure-Omitted-Holes"] == str(skipped)
+
+
 def test_export_cuts_both_pieces(client, good_holes):
     body = composition_to_dict(_post(m1=_bolted(good_holes)))
     r = client.post("/api/builder/export/dxf?technique=slot_plate_laser", json=body)
     assert r.status_code == 200
+    assert "X-Flexure-Omitted-Holes" not in r.headers
     import io
 
     import ezdxf
