@@ -46,6 +46,27 @@ uv build --wheel
 
 The builder suite can take a long time. Use `uv run pytest -m slow` for explicitly marked studies. Some historical archive tests require solver runs that are outside this preview. A missing historical run is not evidence that a design works.
 
+### Check a live Evolve simulation
+
+With Chrome installed and the [desktop server](README.md) running, use this
+opt-in check when changing the Evolve verification route or results panel.
+
+```sh
+STUDIO_BASE=http://127.0.0.1:8078 uv run --locked --with playwright==1.60.0 python scripts/ui_smoke/evolve_live_verification.py
+```
+
+The check pins Compound #0 in the default seed 17 run and starts verification.
+It selects Direct #6 while the solver runs, then checks that the result stays
+with Compound #0. It reads the live full scorecard, including both plate mesh
+ratios, and compares the displayed force with the server response.
+
+Allow five minutes for the response. The solver alone has a four-minute
+budget. Keep this opt-in script outside the short `evolve_*_smoke.py` suite. Passing
+confirms the simulated fixture and UI handoff. Review any frame or trapped
+island warnings separately before considering fabrication.
+
+### Other browser checks
+
 For a browser check, keep the local server running, install Chrome and run the following in a second terminal. The browser scripts require Playwright. The CSV tests require Node.js.
 
 ```sh
