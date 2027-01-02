@@ -47,3 +47,11 @@ Shared widths carry over when switching families. Added blades start at nominal
 width before mutation. The experiment samples widths from 0.6 to 2 mm and
 accepts 1–12 generations per run, including G0. A branch needs at least two
 generations to produce children.
+
+## Keep one guide
+
+Select a trial and choose **Save selected guide** to download an editable
+project containing just that guide and its current blade locks. This works
+even if the guide dropped out of the survivors. The download leaves your
+open project alone. Trials without editable geometry cannot be saved.
+Use **Save generation** when you want the full set of survivors instead.

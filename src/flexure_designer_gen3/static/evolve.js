@@ -41,6 +41,7 @@
         <button id="ev-verify">Verify in simulation</button>
         <div id="ev-checks" class="ev-verification" role="status"></div>
         <div id="ev-pinned-checks" class="ev-verification" role="status"></div>
+        <button id="ev-save-selected">Save selected guide</button>
         <button id="ev-copy" class="primary">Open copy in Freeform</button>
         <small>Screening estimates only. Check finalists before fabrication. Your original stays in the project.</small>
       </div>
@@ -198,6 +199,7 @@
     }
     update();
     get("#ev-copy").disabled = !row.data;
+    get("#ev-save-selected").disabled = !row.data;
     const verify = get("#ev-verify");
     verify.disabled = !!verifying || !row.data;
     verify.textContent = verifying ? "Verifying " + title(verifying) + "…" : "Verify in simulation";
@@ -354,8 +356,7 @@
     return data;
   }
 
-  get("#ev-save").onclick = () => {
-    const ids = run.steps[run.index].survivors;
+  function downloadProject(ids, suffix, label) {
     const designs = ids.map(id => {
       const row = run.rows.get(id);
       return {id, label: title(row) + " · " + row.status, route: "/builder", parentId: null, data: editable(row)};
@@ -363,13 +364,20 @@
     const project = {
       format: "flexure-designer-project", version: 1, units: "mm", designs,
       active: ids.includes(run.selected.id) ? run.selected.id : ids[0],
-      name: "Evolve · " + run.label + " · G" + run.index
+      name: "Evolve · " + run.label + " · " + label
     };
     const link = document.createElement("a");
-    link.download = "evolve-" + run.params.seed + "-g" + run.index + ".flexure.json";
+    link.download = "evolve-" + run.params.seed + "-" + suffix + ".flexure.json";
     link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], {type: "application/json"}));
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  get("#ev-save").onclick = () => {
+    downloadProject(run.steps[run.index].survivors, "g" + run.index, "G" + run.index);
+  };
+  get("#ev-save-selected").onclick = () => {
+    const row = run.selected;
+    downloadProject([row.id], "trial-" + row.id, title(row));
   };
   get("#ev-copy").onclick = () => {
     const row = run.selected;
