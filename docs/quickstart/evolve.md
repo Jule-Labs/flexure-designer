@@ -30,6 +30,14 @@ layouts. It cannot evolve an arbitrary Freeform drawing.
    Reopen it with **Project → Open project**. The run history, pins and simulation
    results only live in the current editor session.
 
+## Keep one guide
+
+Select a trial and choose **Save selected guide** to download an editable
+project containing just that guide and its current blade locks. This works
+even if the guide dropped out of the survivors. The download leaves your
+open project alone. Trials without editable geometry cannot be saved.
+Use **Save generation** when you want the full set of survivors instead.
+
 ## How selection works
 
 Survivors rank by fewest missed checks, then lowest input force, then smallest
